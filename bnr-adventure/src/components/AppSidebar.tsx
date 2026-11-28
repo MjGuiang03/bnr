@@ -83,7 +83,7 @@ export default function AppSidebar({ currentUser, isOpen, onClose, onLogout }: A
       )}
 
       <aside
-        className={`fixed lg:sticky top-16 z-40 h-[calc(100vh-4rem)] w-64 bg-[#14251c] text-white flex flex-col justify-between p-4 border-r border-white/10 transition-transform duration-300 ease-in-out shrink-0 select-none ${
+        className={`fixed lg:sticky top-16 z-40 h-[calc(100vh-4rem)] w-56 bg-[#14251c] text-white flex flex-col justify-between p-3 border-r border-white/10 transition-transform duration-300 ease-in-out shrink-0 select-none ${
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -91,7 +91,7 @@ export default function AppSidebar({ currentUser, isOpen, onClose, onLogout }: A
         <div className="overflow-y-auto space-y-3 no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {navSections.map((section, idx) => (
             <div key={section.title} className={idx > 0 ? 'pt-2.5 border-t border-white/10' : ''}>
-              <p className="text-[10px] uppercase font-bold tracking-[0.2em] text-[#d7dfc8]/60 px-3 mb-1 flex items-center justify-between">
+              <p className="text-[11px] font-medium text-[#d7dfc8]/50 px-2.5 mb-1 flex items-center justify-between">
                 <span>{section.title}</span>
               </p>
 
@@ -103,22 +103,22 @@ export default function AppSidebar({ currentUser, isOpen, onClose, onLogout }: A
                       key={href}
                       href={href}
                       onClick={onClose}
-                      className={`group flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-150 ${
+                      className={`group flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] leading-5 transition-colors duration-150 ${
                         active
-                          ? 'bg-gradient-to-r from-white/20 to-white/10 text-white shadow-sm font-bold border-l-2 border-[#d7dfc8]'
-                          : 'text-white/70 hover:bg-white/10 hover:text-white'
+                          ? 'bg-white/12 text-white font-medium'
+                          : 'text-white/70 hover:bg-white/8 hover:text-white font-normal'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <Icon
-                          className={`w-4 h-4 transition-colors ${
+                          className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                             active ? 'text-[#d7dfc8]' : 'text-white/50 group-hover:text-[#d7dfc8]'
                           }`}
                         />
-                        <span>{label}</span>
+                        <span className="truncate">{label}</span>
                       </div>
                       {badge && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#c56a43] text-white font-bold">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#c56a43] text-white font-medium">
                           {badge}
                         </span>
                       )}
@@ -132,21 +132,21 @@ export default function AppSidebar({ currentUser, isOpen, onClose, onLogout }: A
           {/* Admin Management Section (conditional) */}
           {currentUser?.role === 'ADMIN' && (
             <div className="pt-2.5 border-t border-white/10">
-              <p className="text-[10px] uppercase font-bold tracking-[0.2em] text-amber-300/70 px-3 mb-1">
+              <p className="text-[11px] font-medium text-amber-300/65 px-2.5 mb-1">
                 Administration
               </p>
               <nav className="space-y-0.5">
                 <Link
                   href="/admin"
                   onClick={onClose}
-                  className={`group flex items-center gap-3 px-3 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-150 ${
+                  className={`group flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] leading-5 transition-colors duration-150 ${
                     isActive('/admin')
-                      ? 'bg-amber-400/20 text-amber-200 shadow-sm font-bold border-l-2 border-amber-400'
-                      : 'text-amber-300/80 hover:bg-amber-400/10 hover:text-amber-200'
+                      ? 'bg-amber-400/15 text-amber-200 font-medium'
+                      : 'text-amber-300/80 hover:bg-amber-400/10 hover:text-amber-200 font-normal'
                   }`}
                 >
-                  <Shield className="w-4 h-4 text-amber-400" />
-                  <span>Admin Console</span>
+                  <Shield className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate">Admin Console</span>
                 </Link>
               </nav>
             </div>

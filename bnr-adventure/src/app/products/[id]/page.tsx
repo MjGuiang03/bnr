@@ -2,31 +2,20 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ShoppingCart, Star } from 'lucide-react';
+import { products } from '@/lib/products';
 
-async function getProduct(id: string) {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/products/${id}`, {
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) {
-    return null;
-  }
-  return res.json();
-}
-
-export async function generateStaticParams() {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/products`);
-  const products = await res.json();
+export function generateStaticParams() {
   return products.map((product: any) => ({
     id: product.id,
   }));
 }
 
-export default async function ProductDetailPage({
+export default function ProductDetailPage({
   params,
 }: {
   params: { id: string };
 }) {
-  const product = await getProduct(params.id);
+  const product = products.find((p) => p.id === params.id);
 
   if (!product) {
     notFound();

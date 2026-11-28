@@ -1,11 +1,7 @@
 import ProductCard from '@/components/ProductCard';
+import { products } from '@/lib/products';
 
-export default async function ProductsPage() {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/products`, {
-    next: { revalidate: 3600 },
-  });
-  const products = await res.json();
-
+export default function ProductsPage() {
   const categories = Array.from(new Set<string>(products.map((p: any) => p.category)));
 
   return (
