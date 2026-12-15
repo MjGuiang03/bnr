@@ -331,22 +331,31 @@ const defaultSupportTickets: SupportTicket[] = [
   },
 ];
 
-// In-memory fallback for server-side execution
-let memoryStore: Record<string, string> = {
-  'bnr-adventures': JSON.stringify(defaultAdventures),
-  'bnr-users': JSON.stringify(defaultUsers),
-  'bnr-bookings': JSON.stringify([]),
-  'bnr-announcements': JSON.stringify([]),
-  'bnr-batches': JSON.stringify(defaultBatches),
-  'bnr-payments': JSON.stringify(defaultReceipts),
-  'bnr-notifications': JSON.stringify(defaultNotifications),
-  'bnr-waivers': JSON.stringify(defaultWaivers),
-  'bnr-reviews': JSON.stringify(defaultReviews),
-  'bnr-audit-logs': JSON.stringify(defaultAuditLogs),
-  'bnr-system-config': JSON.stringify(defaultSystemConfig),
-  'bnr-support-tickets': JSON.stringify(defaultSupportTickets),
-  'bnr-videos': JSON.stringify([]),
+// Shared in-memory fallback across Next.js route bundles for server-side execution
+const globalForDb = globalThis as unknown as {
+  __bnrMemoryStore?: Record<string, string>;
 };
+
+const memoryStore: Record<string, string> =
+  globalForDb.__bnrMemoryStore ?? {
+    'bnr-adventures': JSON.stringify(defaultAdventures),
+    'bnr-users': JSON.stringify(defaultUsers),
+    'bnr-bookings': JSON.stringify([]),
+    'bnr-announcements': JSON.stringify([]),
+    'bnr-batches': JSON.stringify(defaultBatches),
+    'bnr-payments': JSON.stringify(defaultReceipts),
+    'bnr-notifications': JSON.stringify(defaultNotifications),
+    'bnr-waivers': JSON.stringify(defaultWaivers),
+    'bnr-reviews': JSON.stringify(defaultReviews),
+    'bnr-audit-logs': JSON.stringify(defaultAuditLogs),
+    'bnr-system-config': JSON.stringify(defaultSystemConfig),
+    'bnr-support-tickets': JSON.stringify(defaultSupportTickets),
+    'bnr-videos': JSON.stringify([]),
+  };
+
+if (!globalForDb.__bnrMemoryStore) {
+  globalForDb.__bnrMemoryStore = memoryStore;
+}
 
 const storage = {
   getItem: (key: string): string | null => {
