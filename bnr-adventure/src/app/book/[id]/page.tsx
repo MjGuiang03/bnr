@@ -22,7 +22,7 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react';
-import { getAdventureById, createPaymentReceipt } from '@/lib/db';
+import { getAdventureById, createPaymentReceipt, upsertBookingLocal } from '@/lib/db';
 import { Adventure, PaymentMethod } from '@/types';
 
 type BookingStep = 1 | 2 | 3;
@@ -161,6 +161,7 @@ export default function BookingPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not create your booking.');
 
+      await upsertBookingLocal(data);
       setCreatedBookingId(data.id);
       setStep(2);
       setIsPaymentModalOpen(true);

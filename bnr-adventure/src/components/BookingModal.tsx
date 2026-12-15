@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Adventure, PaymentMethod } from '@/types';
-import { createPaymentReceipt } from '@/lib/db';
+import { createPaymentReceipt, upsertBookingLocal } from '@/lib/db';
 import {
   X,
   Calendar,
@@ -172,7 +172,8 @@ export default function BookingModal({
         throw new Error(data.error || 'Unable to confirm booking at this moment.');
       }
 
-      // Move to Payment Modal step (do NOT redirect yet)
+      // Persist booking into client storage & move to Payment Modal step (do NOT redirect yet)
+      await upsertBookingLocal(data);
       setCreatedBookingId(data.id);
       setStep(2);
     } catch (err: any) {

@@ -617,6 +617,18 @@ export async function getBookingById(bookingId: string): Promise<Booking | null>
   return bookings.find((b) => b.id === bookingId) || null;
 }
 
+export async function upsertBookingLocal(booking: Booking): Promise<void> {
+  const bookings = await getAllBookings();
+  const idx = bookings.findIndex((b) => b.id === booking.id);
+  if (idx >= 0) {
+    bookings[idx] = { ...bookings[idx], ...booking };
+  } else {
+    bookings.push(booking);
+  }
+  storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+  invalidateCachePrefix('bookings:');
+}
+
 export async function getAllBookings(): Promise<Booking[]> {
   return withCache('bookings:all', CACHE_TTL.SHORT, async () => {
     const data = storage.getItem(storageKeys.BOOKINGS);

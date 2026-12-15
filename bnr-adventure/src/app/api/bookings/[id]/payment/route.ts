@@ -34,17 +34,11 @@ export async function POST(
     }
 
     const booking = await getBookingById(bookingId);
-    if (!booking) {
-      return NextResponse.json(
-        { error: 'Booking not found' },
-        { status: 404 }
-      );
-    }
 
     const newReceipt = await createPaymentReceipt({
       bookingId,
-      userId: userId || booking.userId,
-      adventureTitle: adventureTitle || booking.adventureTitle,
+      userId: userId || booking?.userId || 'guest',
+      adventureTitle: adventureTitle || booking?.adventureTitle || 'Expedition',
       amount: Number(amount),
       paymentMethod,
       referenceNumber,

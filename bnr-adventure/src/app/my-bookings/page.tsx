@@ -6,7 +6,7 @@ import { useAppAuth } from '@/hooks/useAppAuth';
 import AppHeader from '@/components/AppHeader';
 import AppSidebar from '@/components/AppSidebar';
 import { Booking, Review } from '@/types';
-import { getAllReviews, createReview } from '@/lib/db';
+import { getAllReviews, createReview, getBookingsByUser } from '@/lib/db';
 import {
   Calendar,
   Users,
@@ -40,11 +40,17 @@ export default function MyBookingsPage() {
 
   const loadData = async (userId: string) => {
     try {
-      const [bookingsRes, revList] = await Promise.all([
-        fetch(`/api/bookings?userId=${userId}`).then((r) => r.json()),
+      const [apiBookings, localBookings, revList] = await Promise.all([
+        fetch(`/api/bookings?userId=${userId}`).then((r) => r.json()).catch(() => []),
+        getBookingsByUser(userId),
         getAllReviews(),
       ]);
-      setBookings(Array.isArray(bookingsRes) ? bookingsRes : []);
+      const mergedMap = new Map<string, Booking>();
+      if (Array.isArray(apiBookings)) {
+        apiBookings.forEach((b: Booking) => mergedMap.set(b.id, b));
+      }
+      localBookings.forEach((b) => mergedMap.set(b.id, { ...mergedMap.get(b.id), ...b }));
+      setBookings(Array.from(mergedMap.values()));
       setReviews(revList);
     } catch {
       setError('Failed to load bookings.');
