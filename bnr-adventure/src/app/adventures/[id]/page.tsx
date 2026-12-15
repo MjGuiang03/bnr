@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { getAdventureById } from '@/lib/db';
+import { getAdventureById, getAllVideos } from '@/lib/db';
 import {
   ArrowLeft,
   Users,
@@ -12,20 +12,25 @@ import {
   CheckCircle2,
   ShieldCheck,
   Compass,
-  Sparkles,
-  ArrowRight
+  ArrowRight,
+  Video
 } from 'lucide-react';
-import { Adventure } from '@/types';
+import { Adventure, VideoItem } from '@/types';
 
 export default function AdventureDetailPage({ params }: { params: { id: string } }) {
   const [adventure, setAdventure] = useState<Adventure | null>(null);
+  const [trailVideos, setTrailVideos] = useState<VideoItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (params?.id) {
-      getAdventureById(params.id)
-        .then((data) => {
+      Promise.all([
+        getAdventureById(params.id),
+        getAllVideos({ placement: 'adventure', adventureId: params.id, activeOnly: true }),
+      ])
+        .then(([data, vids]) => {
           if (data) setAdventure(data);
+          setTrailVideos(vids);
         })
         .finally(() => setLoading(false));
     }
@@ -54,10 +59,10 @@ export default function AdventureDetailPage({ params }: { params: { id: string }
             The adventure you requested is unavailable, expired, or has ended.
           </p>
           <Link
-            href="/adventures"
+            href="/home"
             className="inline-flex w-full items-center justify-center rounded-full bg-[#183a2b] px-5 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#204937] transition-all"
           >
-            Browse All Expeditions
+            Back to Home
           </Link>
         </div>
       </div>
@@ -67,16 +72,16 @@ export default function AdventureDetailPage({ params }: { params: { id: string }
   const durationHours = Math.floor(adventure.duration / 60) || adventure.duration;
 
   return (
-    <div className="min-h-screen bg-[#f4f0e6] text-[#1b241e] antialiased">
+    <div className="min-h-screen bg-[#f4f0e6] text-[#1b241e] antialiased font-manrope">
       {/* ── TOP NAV BAR ── */}
       <header className="sticky top-0 z-30 border-b border-[#183a2b]/10 bg-[#f4f0e6]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
-            href="/adventures"
-            className="inline-flex items-center gap-2 rounded-full border border-[#183a2b]/15 bg-white/70 px-4 py-1.5 text-xs font-semibold text-[#183a2b] hover:bg-white hover:border-[#183a2b]/30 transition-all"
+            href="/home"
+            className="inline-flex items-center gap-2 rounded-full border border-[#183a2b]/15 bg-white/80 px-4 py-1.5 text-xs font-semibold text-[#183a2b] hover:bg-white hover:border-[#183a2b]/30 transition-all"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>All Expeditions</span>
+            <span>Back to Home</span>
           </Link>
 
           <Link href="/home" className="flex items-center gap-2 font-display font-bold text-base text-[#183a2b]">
@@ -88,219 +93,180 @@ export default function AdventureDetailPage({ params }: { params: { id: string }
             href={`/book/${adventure.id}`}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#183a2b] px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#204937] transition-all"
           >
-            <span>Reserve Slot</span>
+            <span>Book Now</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </header>
 
       {/* ── MAIN CONTAINER ── */}
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        {/* Breadcrumb & Tags */}
-        <div className="mb-4 flex flex-wrap items-center gap-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-[#c56a43]">
-            {adventure.category || 'Outdoor Trek'}
-          </span>
-          <span className="text-xs text-[#183a2b]/30">•</span>
-          <span className="rounded-full bg-[#183a2b]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#183a2b]">
-            {adventure.difficulty} Grade
-          </span>
-          {adventure.location && (
-            <>
-              <span className="text-xs text-[#183a2b]/30">•</span>
-              <span className="inline-flex items-center gap-1 text-xs text-[#667068] font-medium">
-                <MapPin className="w-3.5 h-3.5 text-[#c56a43]" />
-                {adventure.location}
-              </span>
-            </>
-          )}
-        </div>
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10">
+        {/* ── PRIMARY SECTION: HERO IMAGE + KEY BOOKING INFO & CTA ── */}
+        <section className="rounded-[28px] border border-[#183a2b]/12 bg-white p-5 sm:p-8 shadow-sm">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Hero Image */}
+            <div className="lg:col-span-7 relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#183a2b]/10">
+              <img
+                src={adventure.imageUrl}
+                alt={adventure.title}
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute top-3 left-3 flex items-center gap-2">
+                <span className="rounded-full bg-[#183a2b]/85 backdrop-blur-md px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#d7dfc8]">
+                  {adventure.category || 'Expedition'}
+                </span>
+                <span className="rounded-full bg-white/90 backdrop-blur-md px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#183a2b]">
+                  {adventure.difficulty}
+                </span>
+              </div>
+            </div>
 
-        {/* Title */}
-        <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-medium tracking-tight text-[#183a2b] leading-[1.08] max-w-4xl">
-          {adventure.title}
-        </h1>
+            {/* Primary Info: Name, Price, Key Trip Info, Main CTA */}
+            <div className="lg:col-span-5 flex flex-col justify-between space-y-6">
+              <div>
+                <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#183a2b] leading-[1.1]">
+                  {adventure.title}
+                </h1>
 
-        {/* Hero Image Card */}
-        <div className="relative mt-8 aspect-[16/9] max-h-[520px] w-full overflow-hidden rounded-[28px] border border-[#183a2b]/10 bg-slate-200 shadow-md">
-          <img
-            src={adventure.imageUrl}
-            alt={adventure.title}
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#10271c]/70 via-transparent to-transparent" />
+                <div className="mt-4 flex items-baseline gap-2 pb-5 border-b border-[#183a2b]/10">
+                  <span className="font-display text-4xl font-bold text-[#183a2b]">
+                    ₱{adventure.price.toLocaleString()}
+                  </span>
+                  <span className="text-xs text-[#667068]">per participant</span>
+                </div>
+              </div>
 
-          <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8 flex items-center gap-3">
-            <div className="rounded-full bg-white/95 backdrop-blur-md px-5 py-2 text-xs font-bold text-[#183a2b] shadow-md border border-white/20">
-              ₱{adventure.price.toLocaleString()} <span className="font-normal text-[#667068]">/ participant</span>
+              {/* Key Trip Info */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-2xl bg-[#f4f0e6]/70 p-3.5 border border-[#183a2b]/8">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#667068] flex items-center gap-1">
+                    <MapPin className="w-3 h-3 text-[#c56a43]" /> Location
+                  </div>
+                  <div className="font-semibold text-[#183a2b] mt-1 truncate">
+                    {adventure.location || 'Philippines'}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#f4f0e6]/70 p-3.5 border border-[#183a2b]/8">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#667068] flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-[#c56a43]" /> Duration
+                  </div>
+                  <div className="font-semibold text-[#183a2b] mt-1">{durationHours} Hours</div>
+                </div>
+
+                <div className="rounded-2xl bg-[#f4f0e6]/70 p-3.5 border border-[#183a2b]/8">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#667068] flex items-center gap-1">
+                    <Users className="w-3 h-3 text-[#c56a43]" /> Capacity
+                  </div>
+                  <div className="font-semibold text-[#183a2b] mt-1">
+                    Max {adventure.maxParticipants} Pax
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#f4f0e6]/70 p-3.5 border border-[#183a2b]/8">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#667068] flex items-center gap-1">
+                    <Compass className="w-3 h-3 text-[#c56a43]" /> Grade
+                  </div>
+                  <div className="font-semibold text-[#183a2b] mt-1">{adventure.difficulty}</div>
+                </div>
+              </div>
+
+              {/* Primary CTA */}
+              <div className="space-y-2.5 pt-1">
+                <Link
+                  href={`/book/${adventure.id}`}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#183a2b] py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#204937] active:scale-[0.99] transition-all"
+                >
+                  <span>Book This Adventure</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <p className="text-[11px] text-center text-[#667068] flex items-center justify-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                  Includes DENR permits &amp; accredited local coordinators
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Quick Highlights Strip */}
-        <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-4 text-center">
-            <Clock className="w-4 h-4 text-[#c56a43] mx-auto mb-1.5" />
-            <div className="text-[10px] uppercase font-bold tracking-wider text-[#667068]">Duration</div>
-            <div className="font-display text-lg font-bold text-[#183a2b] mt-0.5">{durationHours} Hours</div>
-          </div>
+        {/* ── SECONDARY DETAILS (LIGHTER, PLACED LOWER) ── */}
+        <div className="space-y-6">
+          {/* Overview */}
+          <section className="rounded-2xl border border-[#183a2b]/10 bg-white/80 p-6 sm:p-7">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-[#667068] mb-2">
+              About This Expedition
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed text-[#1b241e]/80">
+              {adventure.description}
+            </p>
+          </section>
 
-          <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-4 text-center">
-            <Users className="w-4 h-4 text-[#c56a43] mx-auto mb-1.5" />
-            <div className="text-[10px] uppercase font-bold tracking-wider text-[#667068]">Capacity</div>
-            <div className="font-display text-lg font-bold text-[#183a2b] mt-0.5">Max {adventure.maxParticipants} Pax</div>
-          </div>
-
-          <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-4 text-center">
-            <Compass className="w-4 h-4 text-[#c56a43] mx-auto mb-1.5" />
-            <div className="text-[10px] uppercase font-bold tracking-wider text-[#667068]">Difficulty</div>
-            <div className="font-display text-lg font-bold text-[#183a2b] mt-0.5">{adventure.difficulty}</div>
-          </div>
-
-          <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-4 text-center">
-            <ShieldCheck className="w-4 h-4 text-[#c56a43] mx-auto mb-1.5" />
-            <div className="text-[10px] uppercase font-bold tracking-wider text-[#667068]">Coordination</div>
-            <div className="font-display text-lg font-bold text-[#183a2b] mt-0.5">BNR Certified</div>
-          </div>
-        </div>
-
-        {/* ── 2-COLUMN BODY ── */}
-        <div className="mt-12 grid grid-cols-1 lg:grid-cols-3 gap-10">
-          {/* Left 2 Cols: Description & Details */}
-          <div className="lg:col-span-2 space-y-8">
-            {/* Overview */}
-            <section className="rounded-3xl border border-[#183a2b]/10 bg-white p-7 sm:p-9 shadow-sm">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="w-2 h-2 rounded-full bg-[#c56a43]" />
-                <h2 className="text-xs font-bold uppercase tracking-widest text-[#183a2b]/70">
-                  Expedition Overview
-                </h2>
-              </div>
-              <p className="text-base sm:text-lg leading-relaxed text-[#1b241e]/80 font-manrope">
-                {adventure.description}
-              </p>
-            </section>
-
-            {/* Inclusions */}
-            {adventure.includes && adventure.includes.length > 0 && (
-              <section className="rounded-3xl border border-[#183a2b]/10 bg-white p-7 sm:p-9 shadow-sm">
-                <h3 className="font-display text-xl font-bold text-[#183a2b] mb-1">
-                  What’s Included in This Package
+          {/* Trail Videos (if any) */}
+          {trailVideos.length > 0 && (
+            <section className="rounded-2xl border border-[#183a2b]/10 bg-white/80 p-6 sm:p-7 space-y-4">
+              <div className="flex items-center gap-2">
+                <Video className="w-4 h-4 text-[#c56a43]" />
+                <h3 className="text-xs font-bold uppercase tracking-widest text-[#667068]">
+                  Trail Reels &amp; Footage
                 </h3>
-                <p className="text-xs text-[#667068] mb-6 font-manrope">
-                  All necessary logistics, fees, and safety preparations are arranged in advance.
-                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {trailVideos.map((vid) => (
+                  <div
+                    key={vid.id}
+                    className="overflow-hidden rounded-2xl border border-[#183a2b]/10 bg-[#10271c]"
+                  >
+                    <video
+                      src={vid.videoUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="w-full aspect-video object-cover bg-black"
+                    />
+                    <div className="px-4 py-2 text-xs font-medium text-white">
+                      {vid.title}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Inclusions & Requirements side by side */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {adventure.includes && adventure.includes.length > 0 && (
+              <section className="rounded-2xl border border-[#183a2b]/10 bg-white/80 p-6">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-[#667068] mb-4">
+                  Package Inclusions
+                </h3>
+                <div className="space-y-2.5">
                   {adventure.includes.map((item: string, idx: number) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-3 rounded-2xl border border-[#183a2b]/10 bg-[#f4f0e6]/40 p-3.5"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[#183a2b] shrink-0 mt-0.5" />
-                      <span className="text-xs sm:text-sm font-medium text-[#1b241e] font-manrope">{item}</span>
+                    <div key={idx} className="flex items-center gap-2.5 text-xs text-[#1b241e]/85">
+                      <CheckCircle2 className="w-4 h-4 text-[#183a2b] shrink-0" />
+                      <span>{item}</span>
                     </div>
                   ))}
                 </div>
               </section>
             )}
 
-            {/* Requirements / Trail Essentials */}
             {adventure.requirements && adventure.requirements.length > 0 && (
-              <section className="rounded-3xl border border-[#183a2b]/10 bg-white p-7 sm:p-9 shadow-sm">
-                <h3 className="font-display text-xl font-bold text-[#183a2b] mb-1">
-                  Trail Essentials & Guidelines
+              <section className="rounded-2xl border border-[#183a2b]/10 bg-white/80 p-6">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-[#667068] mb-4">
+                  What to Bring &amp; Guidelines
                 </h3>
-                <p className="text-xs text-[#667068] mb-6 font-manrope">
-                  Recommended equipment and mindset to ensure a smooth, safe outdoor experience.
-                </p>
-
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {adventure.requirements.map((req: string, idx: number) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-3 rounded-2xl border border-[#c56a43]/20 bg-[#c56a43]/5 p-3.5"
-                    >
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#183a2b] text-[10px] font-bold text-white">
+                    <div key={idx} className="flex items-start gap-2.5 text-xs text-[#1b241e]/85">
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#183a2b]/10 text-[10px] font-bold text-[#183a2b] mt-0.5">
                         {idx + 1}
                       </span>
-                      <span className="text-xs sm:text-sm text-[#1b241e] font-manrope">{req}</span>
+                      <span>{req}</span>
                     </div>
                   ))}
                 </div>
               </section>
             )}
-
-            {/* BNR Trail Philosophy Note */}
-            <div className="rounded-3xl border border-white/10 bg-[#183a2b] p-7 sm:p-9 text-white">
-              <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#d7dfc8] font-bold mb-2">
-                <Sparkles className="w-4 h-4 text-[#d7dfc8]" />
-                The BNR Standard
-              </div>
-              <h4 className="font-display text-2xl font-medium">Leave No Trace & Community Respect</h4>
-              <p className="mt-2 text-xs sm:text-sm text-white/75 font-manrope leading-relaxed">
-                Every Biyahe Ni Ray expedition follows strict Leave-No-Trace principles. We support local indigenous guides, respect cultural traditions, and ensure that Philippine trails remain clean and protected for generations to come.
-              </p>
-            </div>
-          </div>
-
-          {/* Right 1 Col: Sticky Booking Card */}
-          <div>
-            <div className="sticky top-24 rounded-3xl border border-[#183a2b]/15 bg-white p-7 sm:p-8 shadow-xl">
-              <div className="text-center pb-6 border-b border-[#183a2b]/10">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#667068]">
-                  Fixed Package Rate
-                </div>
-                <div className="font-display text-4xl sm:text-5xl font-bold text-[#183a2b] mt-1">
-                  ₱{adventure.price.toLocaleString()}
-                </div>
-                <div className="text-xs text-[#667068] font-manrope mt-1">all-inclusive per joiner</div>
-              </div>
-
-              {/* Perks Checklist */}
-              <div className="my-6 space-y-3 font-manrope">
-                <div className="flex items-center gap-2.5 text-xs text-[#1b241e]/80">
-                  <CheckCircle2 className="w-4 h-4 text-[#183a2b] shrink-0" />
-                  <span>DENR Permits & Tourism Fees Pre-Arranged</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-[#1b241e]/80">
-                  <CheckCircle2 className="w-4 h-4 text-[#183a2b] shrink-0" />
-                  <span>Accredited Local Coordinators & Guides</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-[#1b241e]/80">
-                  <CheckCircle2 className="w-4 h-4 text-[#183a2b] shrink-0" />
-                  <span>First-Aid & Emergency Trail Support</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-[#1b241e]/80">
-                  <CheckCircle2 className="w-4 h-4 text-[#183a2b] shrink-0" />
-                  <span>Solo Joiners and Small Groups Welcome</span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <Link
-                href={`/book/${adventure.id}`}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#183a2b] py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#204937] active:scale-[0.99] transition-all"
-              >
-                <span>Book This Adventure</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-
-              <Link
-                href="/adventures"
-                className="mt-3 inline-flex w-full items-center justify-center rounded-full border border-[#183a2b]/20 bg-transparent py-2.5 text-xs font-semibold text-[#183a2b] hover:bg-[#183a2b]/5 transition-all"
-              >
-                Explore Other Destinations
-              </Link>
-
-              {/* BNR Badge Footer */}
-              <div className="mt-8 pt-6 border-t border-[#183a2b]/10 text-center">
-                <div className="inline-flex items-center gap-2 text-[10px] font-bold tracking-widest uppercase text-[#667068]">
-                  <Mountain className="w-3.5 h-3.5 text-[#c56a43]" />
-                  <span>Biyahe Ni Ray · Est. 2017</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </main>

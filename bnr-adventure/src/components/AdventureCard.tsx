@@ -48,7 +48,7 @@ export default function AdventureCard({ adventure }: { adventure: Adventure }) {
       {/* Image container */}
       <div className="relative h-56 overflow-hidden bg-[#183a2b]/5">
         <Image
-          src={adventure.imageUrl}
+          src={adventure.imageUrl || 'https://images.unsplash.com/photo-1551632811-561732d1e306?w=800&h=600&fit=crop'}
           alt={adventure.title}
           fill
           className="object-cover group-hover:scale-105 transition-transform duration-500"

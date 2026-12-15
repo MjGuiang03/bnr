@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { updateBookingStatus, getBookingById, getBookingsByUser } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET(
   request: NextRequest,
@@ -13,7 +14,9 @@ export async function GET(
         { status: 404 }
       );
     }
-    return NextResponse.json(booking);
+    return NextResponse.json(booking, {
+      headers: cacheHeaders(15, 30, 'private'),
+    });
   } catch (error) {
     console.error('Get booking by id error:', error);
     return NextResponse.json(

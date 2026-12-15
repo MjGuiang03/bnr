@@ -345,7 +345,7 @@ export default function AdminOverviewPage() {
             <h3 className="font-display text-lg font-bold text-[#183a2b] mb-4">Quick Management</h3>
             <div className="space-y-2.5">
               <Link
-                href="/admin/schedules"
+                href="/admin/adventures"
                 className="flex items-center justify-between p-3.5 rounded-2xl bg-[#f4f0e6]/60 border border-[#183a2b]/8 hover:border-[#183a2b]/20 hover:bg-[#f4f0e6] transition-all group"
               >
                 <div className="flex items-center gap-3">
@@ -353,8 +353,8 @@ export default function AdminOverviewPage() {
                     <CalendarDays className="w-4 h-4 text-[#d7dfc8]" />
                   </div>
                   <div>
-                    <div className="font-bold text-xs text-[#183a2b]">Departure Batches</div>
-                    <div className="text-[10px] text-[#667068]">Schedule weekends &amp; quotas</div>
+                    <div className="font-bold text-xs text-[#183a2b]">Adventures &amp; Schedules</div>
+                    <div className="text-[10px] text-[#667068]">Manage slots, guides &amp; batches</div>
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-[#183a2b] group-hover:translate-x-1 transition-transform" />

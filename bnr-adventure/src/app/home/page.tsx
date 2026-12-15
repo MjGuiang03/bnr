@@ -105,9 +105,9 @@ export default function HomePage() {
               </div>
             </section>
 
-            {/* Adventure List */}
-            <section>
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
+            {/* Adventure List — Unified Cohesive Container */}
+            <section className="rounded-[28px] border border-[#183a2b]/10 bg-[#faf8f5] p-5 sm:p-8 shadow-sm">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#183a2b]/10 mb-5">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c56a43]">Available Trails</p>
                   <h2 className="font-display text-2xl sm:text-4xl font-medium text-[#183a2b] tracking-tight mt-1">
@@ -127,7 +127,7 @@ export default function HomePage() {
               </div>
 
               {/* Category Tabs */}
-              <div className="flex flex-wrap gap-2 mb-7">
+              <div className="flex flex-wrap gap-2 mb-6">
                 {categories.map((cat) => (
                   <button
                     key={cat}

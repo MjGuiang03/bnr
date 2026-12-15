@@ -16,7 +16,9 @@ import {
   AuditLog,
   SystemConfig,
   SupportTicket,
+  VideoItem,
 } from '@/types';
+import { CACHE_TTL, withCache, invalidateCache, invalidateCachePrefix } from './cache';
 
 // Initial fallback mock data
 const defaultAdventures: Adventure[] = [
@@ -343,6 +345,7 @@ let memoryStore: Record<string, string> = {
   'bnr-audit-logs': JSON.stringify(defaultAuditLogs),
   'bnr-system-config': JSON.stringify(defaultSystemConfig),
   'bnr-support-tickets': JSON.stringify(defaultSupportTickets),
+  'bnr-videos': JSON.stringify([]),
 };
 
 const storage = {
@@ -392,6 +395,7 @@ const storageKeys = {
   AUDIT_LOGS: 'bnr-audit-logs',
   SYSTEM_CONFIG: 'bnr-system-config',
   SUPPORT_TICKETS: 'bnr-support-tickets',
+  VIDEOS: 'bnr-videos',
   SAVED_PREFIX: 'bnr-saved-',
   CURRENT_USER: 'bnr-current-user',
 };
@@ -399,19 +403,21 @@ const storageKeys = {
 // --- Adventure CRUD ---
 
 export async function getAllAdventures(activeOnly: boolean = true): Promise<Adventure[]> {
-  const data = storage.getItem(storageKeys.ADVENTURES);
-  let adventures: Adventure[] = [];
-  if (data) {
-    try {
-      adventures = JSON.parse(data) as Adventure[];
-    } catch (e) {
+  return withCache(`adventures:${activeOnly ? 'active' : 'all'}`, CACHE_TTL.MEDIUM, async () => {
+    const data = storage.getItem(storageKeys.ADVENTURES);
+    let adventures: Adventure[] = [];
+    if (data) {
+      try {
+        adventures = JSON.parse(data) as Adventure[];
+      } catch (e) {
+        adventures = defaultAdventures;
+      }
+    } else {
       adventures = defaultAdventures;
+      storage.setItem(storageKeys.ADVENTURES, JSON.stringify(adventures));
     }
-  } else {
-    adventures = defaultAdventures;
-    storage.setItem(storageKeys.ADVENTURES, JSON.stringify(adventures));
-  }
-  return activeOnly ? adventures.filter((a) => a.active) : adventures;
+    return activeOnly ? adventures.filter((a) => a.active) : adventures;
+  });
 }
 
 export async function getAdventureById(id: string): Promise<Adventure | null> {
@@ -434,6 +440,7 @@ export async function createAdventure(
 
   adventures.push(newAdventure);
   storage.setItem(storageKeys.ADVENTURES, JSON.stringify(adventures));
+  invalidateCachePrefix('adventures:');
   return newAdventure;
 }
 
@@ -452,6 +459,7 @@ export async function updateAdventure(
   };
 
   storage.setItem(storageKeys.ADVENTURES, JSON.stringify(adventures));
+  invalidateCachePrefix('adventures:');
   return adventures[index];
 }
 
@@ -462,25 +470,28 @@ export async function deleteAdventure(id: string): Promise<boolean> {
 
   adventures.splice(index, 1);
   storage.setItem(storageKeys.ADVENTURES, JSON.stringify(adventures));
+  invalidateCachePrefix('adventures:');
   return true;
 }
 
 // --- User Management ---
 
 export async function getAllUsers(): Promise<User[]> {
-  const data = storage.getItem(storageKeys.USERS);
-  let users: User[] = [];
-  if (data) {
-    try {
-      users = JSON.parse(data);
-    } catch (e) {
+  return withCache('users:all', CACHE_TTL.MEDIUM, async () => {
+    const data = storage.getItem(storageKeys.USERS);
+    let users: User[] = [];
+    if (data) {
+      try {
+        users = JSON.parse(data);
+      } catch (e) {
+        users = defaultUsers;
+      }
+    } else {
       users = defaultUsers;
+      storage.setItem(storageKeys.USERS, JSON.stringify(users));
     }
-  } else {
-    users = defaultUsers;
-    storage.setItem(storageKeys.USERS, JSON.stringify(users));
-  }
-  return users;
+    return users;
+  });
 }
 
 export async function getUserById(userId: string): Promise<User | null> {
@@ -516,6 +527,7 @@ export async function createUser(
 
   users.push(newUser);
   storage.setItem(storageKeys.USERS, JSON.stringify(users));
+  invalidateCachePrefix('users:');
   return newUser;
 }
 
@@ -529,6 +541,7 @@ export async function updateUser(
 
   Object.assign(user, data, { updatedAt: new Date().toISOString() });
   storage.setItem(storageKeys.USERS, JSON.stringify(users));
+  invalidateCachePrefix('users:');
 
   const current = getCurrentUser();
   if (current && current.id === userId) {
@@ -549,6 +562,7 @@ export async function updateUserRole(
   user.updatedAt = new Date().toISOString();
 
   storage.setItem(storageKeys.USERS, JSON.stringify(users));
+  invalidateCachePrefix('users:');
   return true;
 }
 
@@ -585,6 +599,7 @@ export async function createBooking(
 
   bookings.push(newBooking);
   storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+  invalidateCachePrefix('bookings:');
   return newBooking;
 }
 
@@ -594,13 +609,15 @@ export async function getBookingById(bookingId: string): Promise<Booking | null>
 }
 
 export async function getAllBookings(): Promise<Booking[]> {
-  const data = storage.getItem(storageKeys.BOOKINGS);
-  if (!data) return [];
-  try {
-    return JSON.parse(data) as Booking[];
-  } catch (e) {
-    return [];
-  }
+  return withCache('bookings:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.BOOKINGS);
+    if (!data) return [];
+    try {
+      return JSON.parse(data) as Booking[];
+    } catch (e) {
+      return [];
+    }
+  });
 }
 
 export async function getBookingsByUser(userId: string): Promise<Booking[]> {
@@ -610,7 +627,7 @@ export async function getBookingsByUser(userId: string): Promise<Booking[]> {
 
 export async function updateBookingStatus(
   bookingId: string,
-  status: 'confirmed' | 'pending' | 'cancelled'
+  status: 'confirmed' | 'pending' | 'completed' | 'cancelled'
 ): Promise<boolean> {
   const bookings = await getAllBookings();
   const booking = bookings.find((b) => b.id === bookingId);
@@ -620,6 +637,7 @@ export async function updateBookingStatus(
   booking.updatedAt = new Date().toISOString();
 
   storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+  invalidateCachePrefix('bookings:');
   return true;
 }
 
@@ -648,17 +666,20 @@ export async function createAnnouncement(
 
   announcements.unshift(newAnnouncement);
   storage.setItem(storageKeys.ANNOUNCEMENTS, JSON.stringify(announcements));
+  invalidateCachePrefix('announcements:');
   return newAnnouncement;
 }
 
 export async function getAllAnnouncements(): Promise<Announcement[]> {
-  const data = storage.getItem(storageKeys.ANNOUNCEMENTS);
-  if (!data) return [];
-  try {
-    return JSON.parse(data);
-  } catch (e) {
-    return [];
-  }
+  return withCache('announcements:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.ANNOUNCEMENTS);
+    if (!data) return [];
+    try {
+      return JSON.parse(data);
+    } catch (e) {
+      return [];
+    }
+  });
 }
 
 export async function deleteAnnouncement(announcementId: string): Promise<boolean> {
@@ -667,6 +688,7 @@ export async function deleteAnnouncement(announcementId: string): Promise<boolea
   if (index === -1) return false;
   announcements.splice(index, 1);
   storage.setItem(storageKeys.ANNOUNCEMENTS, JSON.stringify(announcements));
+  invalidateCachePrefix('announcements:');
   return true;
 }
 
@@ -728,13 +750,15 @@ export async function getCoordinatorStats(coordinatorId: string) {
 // --- Payment Receipt Management ---
 
 export async function getAllPaymentReceipts(): Promise<PaymentReceipt[]> {
-  const data = storage.getItem(storageKeys.PAYMENTS);
-  if (!data) return defaultReceipts;
-  try {
-    return JSON.parse(data) as PaymentReceipt[];
-  } catch (e) {
-    return defaultReceipts;
-  }
+  return withCache('payments:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.PAYMENTS);
+    if (!data) return defaultReceipts;
+    try {
+      return JSON.parse(data) as PaymentReceipt[];
+    } catch (e) {
+      return defaultReceipts;
+    }
+  });
 }
 
 export async function getPaymentReceiptById(id: string): Promise<PaymentReceipt | null> {
@@ -760,6 +784,7 @@ export async function createPaymentReceipt(
 
   receipts.unshift(newReceipt);
   storage.setItem(storageKeys.PAYMENTS, JSON.stringify(receipts));
+  invalidateCachePrefix('payments:');
 
   // Update associated booking paymentStatus
   const bookings = await getAllBookings();
@@ -768,6 +793,7 @@ export async function createPaymentReceipt(
     booking.paymentStatus = 'payment_submitted';
     booking.updatedAt = new Date().toISOString();
     storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+    invalidateCachePrefix('bookings:');
   }
 
   return newReceipt;
@@ -791,6 +817,7 @@ export async function updatePaymentReceiptStatus(
   }
 
   storage.setItem(storageKeys.PAYMENTS, JSON.stringify(receipts));
+  invalidateCachePrefix('payments:');
 
   // Also update corresponding booking status
   const bookingId = receipts[index].bookingId;
@@ -805,6 +832,7 @@ export async function updatePaymentReceiptStatus(
     }
     booking.updatedAt = new Date().toISOString();
     storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+    invalidateCachePrefix('bookings:');
   }
 
   return receipts[index];
@@ -813,13 +841,15 @@ export async function updatePaymentReceiptStatus(
 // --- Departure Batch Management ---
 
 export async function getAllDepartureBatches(): Promise<DepartureBatch[]> {
-  const data = storage.getItem(storageKeys.BATCHES);
-  if (!data) return defaultBatches;
-  try {
-    return JSON.parse(data) as DepartureBatch[];
-  } catch (e) {
-    return defaultBatches;
-  }
+  return withCache('batches:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.BATCHES);
+    if (!data) return defaultBatches;
+    try {
+      return JSON.parse(data) as DepartureBatch[];
+    } catch (e) {
+      return defaultBatches;
+    }
+  });
 }
 
 export async function getDepartureBatchById(id: string): Promise<DepartureBatch | null> {
@@ -846,6 +876,7 @@ export async function createDepartureBatch(
 
   batches.push(newBatch);
   storage.setItem(storageKeys.BATCHES, JSON.stringify(batches));
+  invalidateCachePrefix('batches:');
   return newBatch;
 }
 
@@ -864,6 +895,7 @@ export async function updateDepartureBatch(
   };
 
   storage.setItem(storageKeys.BATCHES, JSON.stringify(batches));
+  invalidateCachePrefix('batches:');
   return batches[index];
 }
 
@@ -874,21 +906,24 @@ export async function deleteDepartureBatch(id: string): Promise<boolean> {
 
   batches.splice(index, 1);
   storage.setItem(storageKeys.BATCHES, JSON.stringify(batches));
+  invalidateCachePrefix('batches:');
   return true;
 }
 
 // --- Notification Management ---
 
 export async function getAllNotifications(userId?: string): Promise<Notification[]> {
-  const data = storage.getItem(storageKeys.NOTIFICATIONS);
-  let notifs = defaultNotifications;
-  if (data) {
-    try {
-      notifs = JSON.parse(data) as Notification[];
-    } catch (e) {
-      notifs = defaultNotifications;
+  const notifs = await withCache('notifications:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.NOTIFICATIONS);
+    if (data) {
+      try {
+        return JSON.parse(data) as Notification[];
+      } catch (e) {
+        return defaultNotifications;
+      }
     }
-  }
+    return defaultNotifications;
+  });
   if (!userId) return notifs;
   return notifs.filter((n) => n.userId === userId || n.userId === 'all');
 }
@@ -906,6 +941,7 @@ export async function createNotification(
 
   notifs.unshift(newNotif);
   storage.setItem(storageKeys.NOTIFICATIONS, JSON.stringify(notifs));
+  invalidateCachePrefix('notifications:');
   return newNotif;
 }
 
@@ -915,6 +951,7 @@ export async function markNotificationAsRead(id: string): Promise<boolean> {
   if (!notif) return false;
   notif.read = true;
   storage.setItem(storageKeys.NOTIFICATIONS, JSON.stringify(notifs));
+  invalidateCachePrefix('notifications:');
   return true;
 }
 
@@ -926,19 +963,22 @@ export async function markAllNotificationsAsRead(userId: string): Promise<boolea
     }
   });
   storage.setItem(storageKeys.NOTIFICATIONS, JSON.stringify(notifs));
+  invalidateCachePrefix('notifications:');
   return true;
 }
 
 // --- Waiver Management ---
 
 export async function getAllWaivers(): Promise<BookingWaiver[]> {
-  const data = storage.getItem(storageKeys.WAIVERS);
-  if (!data) return defaultWaivers;
-  try {
-    return JSON.parse(data) as BookingWaiver[];
-  } catch (e) {
-    return defaultWaivers;
-  }
+  return withCache('waivers:all', CACHE_TTL.MEDIUM, async () => {
+    const data = storage.getItem(storageKeys.WAIVERS);
+    if (!data) return defaultWaivers;
+    try {
+      return JSON.parse(data) as BookingWaiver[];
+    } catch (e) {
+      return defaultWaivers;
+    }
+  });
 }
 
 export async function getWaiverByBookingId(bookingId: string): Promise<BookingWaiver | null> {
@@ -965,6 +1005,7 @@ export async function submitWaiver(
   }
 
   storage.setItem(storageKeys.WAIVERS, JSON.stringify(waivers));
+  invalidateCachePrefix('waivers:');
 
   // Update booking waiverSigned flag
   const bookings = await getAllBookings();
@@ -973,6 +1014,7 @@ export async function submitWaiver(
     booking.waiverSigned = true;
     booking.updatedAt = new Date().toISOString();
     storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+    invalidateCachePrefix('bookings:');
   }
 
   return newWaiver;
@@ -988,19 +1030,22 @@ export async function toggleBookingCheckIn(bookingId: string, checkedIn: boolean
   booking.checkedIn = checkedIn;
   booking.updatedAt = new Date().toISOString();
   storage.setItem(storageKeys.BOOKINGS, JSON.stringify(bookings));
+  invalidateCachePrefix('bookings:');
   return true;
 }
 
 // --- Saved Wishlist Management ---
 
 export async function getSavedAdventureIds(userId: string): Promise<string[]> {
-  const data = storage.getItem(`${storageKeys.SAVED_PREFIX}${userId}`);
-  if (!data) return ['1']; // Seed one saved trail for immediate discovery
-  try {
-    return JSON.parse(data) as string[];
-  } catch {
-    return [];
-  }
+  return withCache(`saved:${userId}`, CACHE_TTL.MEDIUM, async () => {
+    const data = storage.getItem(`${storageKeys.SAVED_PREFIX}${userId}`);
+    if (!data) return ['1']; // Seed one saved trail for immediate discovery
+    try {
+      return JSON.parse(data) as string[];
+    } catch {
+      return [];
+    }
+  });
 }
 
 export async function toggleSavedAdventure(userId: string, adventureId: string): Promise<string[]> {
@@ -1010,21 +1055,24 @@ export async function toggleSavedAdventure(userId: string, adventureId: string):
     ? current.filter((id) => id !== adventureId)
     : [...current, adventureId];
   storage.setItem(`${storageKeys.SAVED_PREFIX}${userId}`, JSON.stringify(updated));
+  invalidateCache(`saved:${userId}`);
   return updated;
 }
 
 // --- Reviews & Summit Logbook ---
 
 export async function getAllReviews(adventureId?: string): Promise<Review[]> {
-  const data = storage.getItem(storageKeys.REVIEWS);
-  let reviews = defaultReviews;
-  if (data) {
-    try {
-      reviews = JSON.parse(data) as Review[];
-    } catch {
-      reviews = defaultReviews;
+  const reviews = await withCache('reviews:all', CACHE_TTL.MEDIUM, async () => {
+    const data = storage.getItem(storageKeys.REVIEWS);
+    if (data) {
+      try {
+        return JSON.parse(data) as Review[];
+      } catch {
+        return defaultReviews;
+      }
     }
-  }
+    return defaultReviews;
+  });
   return adventureId ? reviews.filter((r) => r.adventureId === adventureId) : reviews;
 }
 
@@ -1039,19 +1087,22 @@ export async function createReview(
   };
   reviews.unshift(newReview);
   storage.setItem(storageKeys.REVIEWS, JSON.stringify(reviews));
+  invalidateCachePrefix('reviews:');
   return newReview;
 }
 
 // --- Audit Logs ---
 
 export async function getAllAuditLogs(): Promise<AuditLog[]> {
-  const data = storage.getItem(storageKeys.AUDIT_LOGS);
-  if (!data) return defaultAuditLogs;
-  try {
-    return JSON.parse(data) as AuditLog[];
-  } catch {
-    return defaultAuditLogs;
-  }
+  return withCache('audit-logs:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.AUDIT_LOGS);
+    if (!data) return defaultAuditLogs;
+    try {
+      return JSON.parse(data) as AuditLog[];
+    } catch {
+      return defaultAuditLogs;
+    }
+  });
 }
 
 export async function createAuditLog(
@@ -1065,19 +1116,22 @@ export async function createAuditLog(
   };
   logs.unshift(newLog);
   storage.setItem(storageKeys.AUDIT_LOGS, JSON.stringify(logs));
+  invalidateCachePrefix('audit-logs:');
   return newLog;
 }
 
 // --- System Configuration ---
 
 export async function getSystemConfig(): Promise<SystemConfig> {
-  const data = storage.getItem(storageKeys.SYSTEM_CONFIG);
-  if (!data) return defaultSystemConfig;
-  try {
-    return JSON.parse(data) as SystemConfig;
-  } catch {
-    return defaultSystemConfig;
-  }
+  return withCache('config:system', CACHE_TTL.LONG, async () => {
+    const data = storage.getItem(storageKeys.SYSTEM_CONFIG);
+    if (!data) return defaultSystemConfig;
+    try {
+      return JSON.parse(data) as SystemConfig;
+    } catch {
+      return defaultSystemConfig;
+    }
+  });
 }
 
 export async function updateSystemConfig(
@@ -1090,21 +1144,24 @@ export async function updateSystemConfig(
     updatedAt: new Date().toISOString(),
   };
   storage.setItem(storageKeys.SYSTEM_CONFIG, JSON.stringify(updated));
+  invalidateCache('config:system');
   return updated;
 }
 
 // --- Support Tickets ---
 
 export async function getAllSupportTickets(userId?: string): Promise<SupportTicket[]> {
-  const data = storage.getItem(storageKeys.SUPPORT_TICKETS);
-  let tickets = defaultSupportTickets;
-  if (data) {
-    try {
-      tickets = JSON.parse(data) as SupportTicket[];
-    } catch {
-      tickets = defaultSupportTickets;
+  const tickets = await withCache('support-tickets:all', CACHE_TTL.SHORT, async () => {
+    const data = storage.getItem(storageKeys.SUPPORT_TICKETS);
+    if (data) {
+      try {
+        return JSON.parse(data) as SupportTicket[];
+      } catch {
+        return defaultSupportTickets;
+      }
     }
-  }
+    return defaultSupportTickets;
+  });
   return userId ? tickets.filter((t) => t.userId === userId) : tickets;
 }
 
@@ -1120,6 +1177,7 @@ export async function createSupportTicket(
   };
   tickets.unshift(newTicket);
   storage.setItem(storageKeys.SUPPORT_TICKETS, JSON.stringify(tickets));
+  invalidateCachePrefix('support-tickets:');
   return newTicket;
 }
 
@@ -1129,5 +1187,79 @@ export async function resolveSupportTicket(id: string): Promise<boolean> {
   if (!ticket) return false;
   ticket.status = 'resolved';
   storage.setItem(storageKeys.SUPPORT_TICKETS, JSON.stringify(tickets));
+  invalidateCachePrefix('support-tickets:');
   return true;
+}
+
+// --- Video Management (Landing Page & Adventures) ---
+
+export async function getAllVideos(filters?: {
+  placement?: 'landing' | 'adventure';
+  adventureId?: string;
+  activeOnly?: boolean;
+}): Promise<VideoItem[]> {
+  const videos = await withCache('videos:all', CACHE_TTL.MEDIUM, async () => {
+    const data = storage.getItem(storageKeys.VIDEOS);
+    if (data) {
+      try {
+        return JSON.parse(data) as VideoItem[];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+
+  return videos.filter((v) => {
+    if (filters?.activeOnly && !v.active) return false;
+    if (filters?.placement && v.placement !== filters.placement) return false;
+    if (filters?.adventureId && v.adventureId !== filters.adventureId) return false;
+    return true;
+  });
+}
+
+export async function createVideo(
+  videoData: Omit<VideoItem, 'id' | 'createdAt' | 'updatedAt'>
+): Promise<VideoItem> {
+  const videos = await getAllVideos();
+  const newVideo: VideoItem = {
+    ...videoData,
+    id: `video-${Date.now()}`,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  videos.unshift(newVideo);
+  storage.setItem(storageKeys.VIDEOS, JSON.stringify(videos));
+  invalidateCachePrefix('videos:');
+  return newVideo;
+}
+
+export async function updateVideo(
+  id: string,
+  updates: Partial<VideoItem>
+): Promise<VideoItem | null> {
+  const videos = await getAllVideos();
+  const index = videos.findIndex((v) => v.id === id);
+  if (index === -1) return null;
+
+  videos[index] = {
+    ...videos[index],
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
+  storage.setItem(storageKeys.VIDEOS, JSON.stringify(videos));
+  invalidateCachePrefix('videos:');
+  return videos[index];
+}
+
+export async function deleteVideo(id: string): Promise<VideoItem | null> {
+  const videos = await getAllVideos();
+  const index = videos.findIndex((v) => v.id === id);
+  if (index === -1) return null;
+
+  const [removed] = videos.splice(index, 1);
+  storage.setItem(storageKeys.VIDEOS, JSON.stringify(videos));
+  invalidateCachePrefix('videos:');
+  return removed;
 }

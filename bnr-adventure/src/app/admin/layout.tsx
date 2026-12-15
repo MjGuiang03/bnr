@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Mountain,
   Calendar,
-  CalendarDays,
   CreditCard,
   ClipboardList,
   Users,
@@ -21,6 +20,7 @@ import {
   BarChart3,
   ShieldAlert,
   Settings,
+  Video,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -47,10 +47,10 @@ const adminNavSections: AdminNavSection[] = [
   {
     title: 'Operations & Trails',
     items: [
-      { href: '/admin/adventures', label: 'Adventures', icon: Mountain },
+      { href: '/admin/adventures', label: 'Adventures & Schedules', icon: Mountain },
       { href: '/admin/bookings', label: 'Bookings', icon: Calendar },
-      { href: '/admin/schedules', label: 'Schedules', icon: CalendarDays },
       { href: '/admin/coordinators', label: 'Trail Manifests', icon: ClipboardList },
+      { href: '/admin/videos', label: 'Videos & Media', icon: Video },
     ],
   },
   {

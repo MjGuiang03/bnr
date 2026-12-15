@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdventureById } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET(
   request: NextRequest,
@@ -15,7 +16,9 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(adventure);
+    return NextResponse.json(adventure, {
+      headers: cacheHeaders(60, 120),
+    });
   } catch (error) {
     console.error('Get adventure error:', error);
     return NextResponse.json(

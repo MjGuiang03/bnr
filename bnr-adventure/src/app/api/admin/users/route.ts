@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllUsers, createUser, updateUserRole, getUserByEmail } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 import { UserRole } from '@/types';
 
 // GET: List all users for admin
 export async function GET(request: NextRequest) {
   try {
     const users = await getAllUsers();
-    return NextResponse.json(users);
+    return NextResponse.json(users, {
+      headers: cacheHeaders(30, 60, 'private'),
+    });
   } catch (error) {
     console.error('Get users error:', error);
     return NextResponse.json(

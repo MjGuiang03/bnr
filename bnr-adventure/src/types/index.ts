@@ -25,6 +25,7 @@ export interface Adventure {
   title: string;
   description: string;
   imageUrl: string;
+  videoUrl?: string;
   category: string;
   price: number;
   duration: number;
@@ -53,7 +54,7 @@ export interface Booking {
   participantCount: number;
   price?: number;
   date: string;
-  status: 'confirmed' | 'pending' | 'cancelled';
+  status: 'confirmed' | 'pending' | 'completed' | 'cancelled';
   paymentStatus?: 'unpaid' | 'payment_submitted' | 'verified' | 'rejected';
   batchId?: string;
   checkedIn?: boolean;
@@ -138,6 +139,7 @@ export interface BookingWaiver {
 
 export interface Review {
   id: string;
+  bookingId?: string;
   adventureId: string;
   adventureTitle: string;
   userId: string;
@@ -188,4 +190,17 @@ export interface SupportTicket {
   message: string;
   status: 'open' | 'resolved';
   createdAt: string;
+}
+
+export interface VideoItem {
+  id: string;
+  title: string;
+  videoUrl: string;
+  r2Key?: string;
+  placement: 'landing' | 'adventure';
+  adventureId?: string;
+  adventureTitle?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
 }

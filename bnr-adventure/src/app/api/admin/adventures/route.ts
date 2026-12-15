@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdventures } from '@/lib/adventures';
-import { createAdventure as dbCreateAdventure, deleteAdventure as dbDeleteAdventure } from '@/lib/db';
+import { getAllAdventures, createAdventure as dbCreateAdventure } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 // GET: List all adventures (for admin)
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const activeOnly = searchParams.get('active') !== 'false';
-    const adventures = await getAdventures(activeOnly);
-    return NextResponse.json(adventures);
+    const adventures = await getAllAdventures(activeOnly);
+    return NextResponse.json(adventures, {
+      headers: cacheHeaders(30, 60, 'private'),
+    });
   } catch (error) {
     console.error('Get adventures error:', error);
     return NextResponse.json(

@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllAuditLogs, createAuditLog } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET() {
   try {
     const logs = await getAllAuditLogs();
-    return NextResponse.json({ logs });
+    return NextResponse.json(
+      { logs },
+      { headers: cacheHeaders(15, 30, 'private') }
+    );
   } catch (error) {
     return NextResponse.json(
       { error: 'Failed to fetch audit logs' },

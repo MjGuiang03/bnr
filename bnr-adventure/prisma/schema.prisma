@@ -1,0 +1,240 @@
+// Prisma Schema for Biyahe Ni Ray (BNR Adventure Platform)
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  COORDINATOR
+  ADMIN
+}
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  name              String
+  password          String?
+  phone             String?
+  emergencyContact  String?
+  role              UserRole @default(USER)
+  avatar            String?
+  savedAdventureIds String[] @default([])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  bookings       Booking[]
+  paymentReceipts PaymentReceipt[]
+  reviews        Review[]
+  waivers        BookingWaiver[]
+  supportTickets SupportTicket[]
+}
+
+model Adventure {
+  id              String   @id @default(cuid())
+  title           String
+  description     String
+  imageUrl        String
+  videoUrl        String?
+  category        String
+  price           Int
+  duration        Int
+  maxParticipants Int
+  difficulty      String   @default("Moderate")
+  location        String
+  includes        String[] @default([])
+  requirements    String[] @default([])
+  featured        Boolean  @default(false)
+  active          Boolean  @default(true)
+  coordinatorId   String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  batches  DepartureBatch[]
+  bookings Booking[]
+  reviews  Review[]
+  videos   Video[]
+}
+
+model Video {
+  id          String   @id @default(cuid())
+  title       String
+  videoUrl    String
+  r2Key       String?
+  placement   String   @default("landing") // "landing" | "adventure"
+  adventureId String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  adventure Adventure? @relation(fields: [adventureId], references: [id], onDelete: Cascade)
+}
+
+model DepartureBatch {
+  id              String   @id @default(cuid())
+  adventureId     String
+  adventureTitle  String
+  departureDate   String
+  returnDate      String
+  coordinatorId   String
+  coordinatorName String
+  maxCapacity     Int
+  bookedSlots     Int      @default(0)
+  price           Int
+  status          String   @default("open") // "open" | "almost_full" | "sold_out" | "completed" | "cancelled"
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  adventure Adventure @relation(fields: [adventureId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+}
+
+model Booking {
+  id               String   @id @default(cuid())
+  userId           String
+  adventureId      String
+  adventureTitle   String
+  participantNames String[] @default([])
+  participantCount Int      @default(1)
+  price            Int?
+  date             String
+  status           String   @default("pending") // "confirmed" | "pending" | "cancelled"
+  paymentStatus    String?  @default("unpaid") // "unpaid" | "payment_submitted" | "verified" | "rejected"
+  batchId          String?
+  checkedIn        Boolean  @default(false)
+  waiverSigned     Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  adventure Adventure       @relation(fields: [adventureId], references: [id], onDelete: Cascade)
+  batch     DepartureBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  receipts  PaymentReceipt[]
+  waiver    BookingWaiver?
+}
+
+model PaymentReceipt {
+  id              String    @id @default(cuid())
+  bookingId       String
+  userId          String
+  adventureTitle  String
+  amount          Int
+  paymentMethod   String
+  referenceNumber String
+  receiptUrl      String
+  r2Key           String?
+  notes           String?
+  status          String    @default("submitted") // "submitted" | "verified" | "rejected"
+  rejectionReason String?
+  submittedAt     DateTime  @default(now())
+  verifiedAt      DateTime?
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Announcement {
+  id            String   @id @default(cuid())
+  title         String
+  content       String
+  coordinatorId String
+  targetRole    String   @default("all") // "all" | "users" | "coordinators" | "admins"
+  priority      String   @default("low") // "low" | "medium" | "high"
+  startDate     String
+  endDate       String
+  isRead        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   // "booking" | "advisory" | "payment" | "coordinator"
+  read      Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+}
+
+model BookingWaiver {
+  id                    String   @id @default(cuid())
+  bookingId             String   @unique
+  userId                String
+  participantName       String
+  emergencyContactName  String
+  emergencyContactPhone String
+  relationship          String
+  medicalConditions     String?
+  allergies             String?
+  signedAt              DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id             String   @id @default(cuid())
+  adventureId    String
+  adventureTitle String
+  userId         String
+  userName       String
+  rating         Int
+  comment        String
+  summitDate     String
+  createdAt      DateTime @default(now())
+
+  adventure Adventure @relation(fields: [adventureId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actorName String
+  actorRole String
+  action    String
+  category  String
+  targetId  String
+  details   String
+  timestamp DateTime @default(now())
+}
+
+model SystemConfig {
+  id                 String   @id @default("default")
+  organizationName   String   @default("Biyahe Ni Ray")
+  tagline            String   @default("Philippine Trail Expeditions")
+  supportEmail       String   @default("support@biyaheniray.ph")
+  emergencyHotline   String   @default("+63 917 123 4567")
+  gcashName          String   @default("Ray M. (Biyahe Ni Ray)")
+  gcashNumber        String   @default("0917 849 2831")
+  mayaName           String   @default("Biyahe Ni Ray Inc.")
+  mayaNumber         String   @default("0918 732 9401")
+  bdoAccountName     String   @default("Biyahe Ni Ray Travel & Tours")
+  bdoAccountNumber   String   @default("0049 8102 3847")
+  bpiAccountName     String   @default("Biyahe Ni Ray Tours")
+  bpiAccountNumber   String   @default("2940 1829 34")
+  depositPercentage  Int      @default(50)
+  cancellationPolicy String
+  updatedAt          DateTime @updatedAt
+}
+
+model SupportTicket {
+  id        String   @id @default(cuid())
+  userId    String
+  userName  String
+  userEmail String
+  bookingId String?
+  subject   String
+  message   String
+  status    String   @default("open") // "open" | "resolved"
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

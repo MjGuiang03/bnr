@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllSupportTickets, createSupportTicket, resolveSupportTicket } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId') || undefined;
     const tickets = await getAllSupportTickets(userId);
-    return NextResponse.json({ tickets });
+    return NextResponse.json(
+      { tickets },
+      { headers: cacheHeaders(15, 30, 'private') }
+    );
   } catch (error) {
     return NextResponse.json(
       { error: 'Failed to fetch support tickets' },

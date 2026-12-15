@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSystemConfig, updateSystemConfig } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET() {
   try {
     const config = await getSystemConfig();
-    return NextResponse.json({ config });
+    return NextResponse.json(
+      { config },
+      { headers: cacheHeaders(30, 60, 'private') }
+    );
   } catch (error) {
     return NextResponse.json(
       { error: 'Failed to load system configuration' },

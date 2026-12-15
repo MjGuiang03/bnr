@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllAnnouncements, createAnnouncement } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET() {
   try {
     const announcements = await getAllAnnouncements();
-    return NextResponse.json(announcements);
+    return NextResponse.json(announcements, {
+      headers: cacheHeaders(30, 60),
+    });
   } catch (error) {
     console.error('Get announcements error:', error);
     return NextResponse.json(

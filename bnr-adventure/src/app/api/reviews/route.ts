@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllReviews, createReview } from '@/lib/db';
+import { cacheHeaders } from '@/lib/cache';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const adventureId = searchParams.get('adventureId') || undefined;
     const reviews = await getAllReviews(adventureId);
-    return NextResponse.json({ reviews });
+    return NextResponse.json(
+      { reviews },
+      { headers: cacheHeaders(60, 120) }
+    );
   } catch (error) {
     return NextResponse.json(
       { error: 'Failed to fetch reviews' },
@@ -18,7 +22,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { adventureId, adventureTitle, userId, userName, rating, comment, summitDate } = body;
+    const { bookingId, adventureId, adventureTitle, userId, userName, rating, comment, summitDate } = body;
 
     if (!adventureId || !rating || !comment) {
       return NextResponse.json(
@@ -28,6 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     const review = await createReview({
+      bookingId: bookingId || undefined,
       adventureId,
       adventureTitle: adventureTitle || 'Expedition Trail',
       userId: userId || 'guest',

@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Calendar,
-  History,
   Settings,
   Compass,
   Shield,
@@ -13,7 +12,6 @@ import {
   User as UserIcon,
   Bell,
   Heart,
-  Award,
   HelpCircle,
 } from 'lucide-react';
 
@@ -57,8 +55,6 @@ export default function AppSidebar({ currentUser, isOpen, onClose, onLogout }: A
       items: [
         { href: '/my-bookings', label: 'My Bookings', icon: Calendar },
         { href: '/saved', label: 'Saved Trails', icon: Heart },
-        { href: '/history', label: 'Trip History', icon: History },
-        { href: '/logbook', label: 'Summit Logbook', icon: Award },
       ],
     },
     {

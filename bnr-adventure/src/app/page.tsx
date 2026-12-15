@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { getAllAdventures } from '@/lib/db';
+import { getAllAdventures, getAllVideos } from '@/lib/db';
 import { initializeSampleData } from '@/lib/initialData';
-import { Adventure } from '@/types';
+import { Adventure, VideoItem } from '@/types';
 import AuthModal from '@/components/AuthModal';
 import {
   Compass,
@@ -27,14 +27,21 @@ import {
 export default function LandingPage() {
   const router = useRouter();
   const [adventures, setAdventures] = useState<Adventure[]>([]);
+  const [landingVideos, setLandingVideos] = useState<VideoItem[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
 
   useEffect(() => {
     initializeSampleData()
-      .then(() => getAllAdventures(true))
-      .then((data) => setAdventures(data))
+      .then(() => Promise.all([
+        getAllAdventures(true),
+        getAllVideos({ placement: 'landing', activeOnly: true }),
+      ]))
+      .then(([data, vids]) => {
+        setAdventures(data);
+        setLandingVideos(vids);
+      })
       .catch((err) => console.error(err));
 
     const syncUser = () => {
@@ -339,6 +346,45 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
+
+        {/* ── TRAIL VIDEOS (DYNAMIC FROM ADMIN MEDIA) ── */}
+        {landingVideos.length > 0 && (
+          <section className="mx-auto w-[min(1340px,calc(100%-48px))] pt-20">
+            <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c56a43]">
+                  On the trail
+                </p>
+                <h2 className="font-display mt-2 text-[clamp(32px,4.5vw,56px)] font-medium leading-[0.98] tracking-[-0.045em] text-[#183a2b]">
+                  Moments in motion.
+                </h2>
+              </div>
+            </div>
+
+            <div className={`grid gap-6 ${landingVideos.length === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
+              {landingVideos.map((vid) => (
+                <div
+                  key={vid.id}
+                  className="overflow-hidden rounded-[24px] border border-[#183a2b]/15 bg-[#10271c] shadow-[0_18px_45px_rgba(24,58,43,0.14)]"
+                >
+                  <video
+                    src={vid.videoUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full aspect-video object-cover bg-black"
+                  />
+                  <div className="px-5 py-3.5 text-white flex items-center justify-between">
+                    <span className="font-display text-sm font-medium">{vid.title}</span>
+                    <span className="text-[10px] uppercase tracking-widest text-[#d7dfc8]/75 font-bold">
+                      BNR Reel
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── PHOTO GALLERY ── */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 bg-[#e5eadb] p-3 sm:p-6 mt-16" aria-label="Adventure gallery">
