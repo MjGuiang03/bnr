@@ -28,14 +28,25 @@ import {
   updateDepartureBatch,
   deleteDepartureBatch,
   getAllUsers,
-} from '@/lib/db';
-import { Adventure, DepartureBatch, User } from '@/types';
+} from '@/frontend/data/client';
+import { Adventure, DepartureBatch, User, durationText } from '@/shared/types';
+import Dialog from '@/frontend/components/ui/Dialog';
+import AdventureMediaFields from '@/frontend/components/admin/AdventureMediaFields';
+import { useConfirm } from '@/frontend/components/ui/useConfirm';
+import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
+import LoadError from '@/frontend/components/admin/LoadError';
+import TripForm, { TripDraft, tripDuration } from '@/frontend/components/admin/TripForm';
 
+import { batchFormSchema, dateRowSchema, check, todayPH } from '@/shared/validation';
+import { useFormValidation } from '@/frontend/hooks/useFormValidation';
+import FieldError from '@/frontend/components/ui/FieldError';
 export default function AdminAdventuresPage() {
   const [adventures, setAdventures] = useState<Adventure[]>([]);
   const [batches, setBatches] = useState<DepartureBatch[]>([]);
   const [coordinators, setCoordinators] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'routes' | 'batches'>('routes');
   const [searchTerm, setSearchTerm] = useState('');
@@ -46,34 +57,37 @@ export default function AdminAdventuresPage() {
   // Create Adventure Modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    imageUrl: '',
-    category: 'Hiking',
-    price: '',
-    duration: '',
-    maxParticipants: '',
-    difficulty: 'Moderate' as 'Easy' | 'Moderate' | 'Hard',
-    location: '',
-    includes: 'Accredited Guide, DENR Permits, Environmental Fees',
-    requirements: 'Trek shoes, 2L water, Trail snacks',
-    coordinatorId: '',
-    featured: false,
-    active: true,
-  });
+  const [createError, setCreateError] = useState<string | null>(null);
+  // Bumped each time the modal opens so the form starts fresh.
+  const [createFormKey, setCreateFormKey] = useState(0);
+  const openCreateModal = () => {
+    setCreateError(null);
+    setNewAdvDates([]);
+    setNewPhotos([]);
+    setNewVideoUrl('');
+    setCreateFormKey((k) => k + 1);
+    setIsCreateModalOpen(true);
+  };
 
   // Create Batch Modal
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
   const [selectedAdventureId, setSelectedAdventureId] = useState('');
-  const [departureDate, setDepartureDate] = useState('');
-  const [returnDate, setReturnDate] = useState('');
+  const [dateRows, setDateRows] = useState<DateRow[]>([emptyRow()]);
+  // Media for a new adventure: photos[0] is the cover.
+  const [newPhotos, setNewPhotos] = useState<string[]>([]);
+  const [newVideoUrl, setNewVideoUrl] = useState('');
+  // Optional departure dates entered while creating a new adventure.
+  const [newAdvDates, setNewAdvDates] = useState<DateRow[]>([]);
   const [selectedCoordinatorId, setSelectedCoordinatorId] = useState('');
   const [maxCapacity, setMaxCapacity] = useState(15);
   const [rate, setRate] = useState(2500);
+  const batchV = useFormValidation(batchFormSchema, { adventureId: selectedAdventureId, maxCapacity, price: rate });
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [advList, batchList, userList] = await Promise.all([
         getAllAdventures(false),
@@ -93,11 +107,9 @@ export default function AdminAdventuresPage() {
       }
       if (staff.length > 0) {
         if (!selectedCoordinatorId) setSelectedCoordinatorId(staff[0].id);
-        if (!formData.coordinatorId) {
-          setFormData((prev) => ({ ...prev, coordinatorId: staff[0].id }));
-        }
       }
     } catch (e) {
+      setLoadError(friendlyError(e, 'We couldn’t load adventures.'));
       console.error(e);
     } finally {
       setLoading(false);
@@ -122,71 +134,83 @@ export default function AdminAdventuresPage() {
   };
 
   const handleDeleteAdventure = async (id: string, title: string) => {
-    if (!confirm(`Are you sure you want to delete "${title}"?`)) return;
+    if (!(await confirm({ title: `Delete "${title}"?`, message: 'Joiners will no longer see this trip. Its bookings, payments and reviews are kept.', confirmLabel: 'Delete', danger: true }))) return;
+    setDeleteError(null);
     try {
       await deleteAdventure(id);
       await loadData();
     } catch (e) {
       console.error(e);
+      setDeleteError(ruleOrFriendlyError(e, `We couldn’t delete "${title}". Try again.`));
     }
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateSubmit = async (draft: TripDraft) => {
+    setCreateError(null);
+
+    // Checks the browser can't do on its own; messages say what to fix.
+    if (!draft.title) return setCreateError('Give the trip a name.');
+    if (!draft.price || draft.price < 1) return setCreateError('Enter a price per joiner.');
+    if (!draft.location) return setCreateError('Add where the trip goes.');
+    const datesToAdd = newAdvDates.filter((r) => r.dep || r.ret);
+    const rowError = validateRows(datesToAdd);
+    if (rowError) return setCreateError(rowError);
+
     setSubmitting(true);
     try {
       const userStr = localStorage.getItem('bnr-current-user');
       const fallbackUserId = userStr ? JSON.parse(userStr).id : 'user-1';
-      const assignedGuideId = formData.coordinatorId || fallbackUserId;
+      const assignedGuideId = draft.coordinatorId || fallbackUserId;
+      const { label: durationLabel, minutes } = tripDuration(draft);
 
-      await createAdventure(
+      const created = await createAdventure(
         {
-          title: formData.title,
-          description: formData.description,
+          title: draft.title,
+          description: draft.description,
           imageUrl:
-            formData.imageUrl ||
+            newPhotos[0] ||
             'https://images.unsplash.com/photo-1551632811-561732d1e306?w=800',
-          category: formData.category,
-          price: Number(formData.price) || 2500,
-          duration: Number(formData.duration) * 60 || 480,
-          maxParticipants: Number(formData.maxParticipants) || 15,
-          difficulty: formData.difficulty,
-          location: formData.location || 'Philippines',
-          includes: formData.includes
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          requirements: formData.requirements
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          featured: formData.featured,
-          active: formData.active,
+          images: newPhotos.slice(1),
+          videoUrl: newVideoUrl || undefined,
+          category: draft.category,
+          price: Number(draft.price),
+          duration: minutes,
+          durationLabel,
+          maxParticipants: draft.maxParticipants,
+          difficulty: draft.difficulty,
+          location: draft.location,
+          includes: draft.includes,
+          requirements: draft.requirements,
+          featured: draft.featured,
+          active: draft.active,
           coordinatorId: assignedGuideId,
         },
         assignedGuideId
       );
 
+      const coord = coordinators.find((c) => c.id === assignedGuideId);
+      for (const r of datesToAdd) {
+        await createDepartureBatch({
+          adventureId: created.id,
+          adventureTitle: created.title,
+          departureDate: r.dep,
+          returnDate: r.ret,
+          coordinatorId: assignedGuideId,
+          coordinatorName: coord?.name || 'Trail Coordinator',
+          maxCapacity: created.maxParticipants,
+          price: created.price,
+          status: 'open',
+        });
+      }
+      setNewAdvDates([]);
+      setNewPhotos([]);
+      setNewVideoUrl('');
+
       setIsCreateModalOpen(false);
-      setFormData({
-        title: '',
-        description: '',
-        imageUrl: '',
-        category: 'Hiking',
-        price: '',
-        duration: '',
-        maxParticipants: '',
-        difficulty: 'Moderate',
-        location: '',
-        includes: 'Accredited Guide, DENR Permits, Environmental Fees',
-        requirements: 'Trek shoes, 2L water, Trail snacks',
-        coordinatorId: coordinators[0]?.id || '',
-        featured: false,
-        active: true,
-      });
       await loadData();
     } catch (err) {
       console.error(err);
+      setCreateError(friendlyError(err, 'We couldn’t save this trip. Try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -203,10 +227,25 @@ export default function AdminAdventuresPage() {
     }
   };
 
+  const openBatchModal = (advId?: string) => {
+    const id = advId || selectedAdventureId || adventures[0]?.id || '';
+    if (id) handleAdventureChange(id);
+    setDateRows([emptyRow()]);
+    setBatchError(null);
+    setIsBatchModalOpen(true);
+  };
+
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAdventureId || !departureDate || !returnDate || !selectedCoordinatorId) {
-      alert('Please fill out all required schedule fields.');
+    const rows = dateRows.filter((r) => r.dep || r.ret);
+    if (!batchV.submit()) return;
+    if (!selectedAdventureId || !selectedCoordinatorId || rows.length === 0) {
+      setBatchError('Pick a trip and add at least one departure date.');
+      return;
+    }
+    const rowError = validateRows(rows);
+    if (rowError) {
+      setBatchError(rowError);
       return;
     }
 
@@ -214,26 +253,28 @@ export default function AdminAdventuresPage() {
     const coord = coordinators.find((c) => c.id === selectedCoordinatorId);
 
     try {
-      await createDepartureBatch({
-        adventureId: selectedAdventureId,
-        adventureTitle: adv?.title || 'Expedition Route',
-        departureDate,
-        returnDate,
-        coordinatorId: selectedCoordinatorId,
-        coordinatorName: coord?.name || 'Trail Coordinator',
-        maxCapacity: Number(maxCapacity),
-        price: Number(rate),
-        status: 'open',
-      });
+      for (const r of rows) {
+        await createDepartureBatch({
+          adventureId: selectedAdventureId,
+          adventureTitle: adv?.title || 'Expedition Route',
+          departureDate: r.dep,
+          returnDate: r.ret,
+          coordinatorId: selectedCoordinatorId,
+          coordinatorName: coord?.name || 'Trail Coordinator',
+          maxCapacity: Number(maxCapacity),
+          price: Number(rate),
+          status: 'open',
+        });
+      }
 
       setIsBatchModalOpen(false);
-      setDepartureDate('');
-      setReturnDate('');
+      setBatchError(null);
+      setDateRows([emptyRow()]);
       setActiveTab('batches');
       await loadData();
     } catch (e) {
       console.error(e);
-      alert('Failed to schedule departure batch.');
+      setBatchError('Couldn’t save these departures. Try again.');
     }
   };
 
@@ -250,13 +291,15 @@ export default function AdminAdventuresPage() {
   };
 
   const handleDeleteBatch = async (batchId: string) => {
-    if (!confirm('Are you sure you want to remove this departure batch?')) return;
+    if (!(await confirm({ title: 'Remove this departure?', confirmLabel: 'Remove', danger: true }))) return;
     setActionLoading(batchId);
+    setDeleteError(null);
     try {
       await deleteDepartureBatch(batchId);
       await loadData();
     } catch (e) {
       console.error(e);
+      setDeleteError(ruleOrFriendlyError(e, 'We couldn’t remove this departure. Try again.'));
     } finally {
       setActionLoading(null);
     }
@@ -294,115 +337,105 @@ export default function AdminAdventuresPage() {
   const activeRoutesCount = adventures.filter((a) => a.active).length;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 font-manrope">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
       {/* ── HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c56a43]">
-            Expeditions, Slots &amp; Schedules
-          </p>
-          <h1 className="font-display text-3xl font-bold text-[#183a2b] tracking-tight mt-1">
-            Adventures &amp; Schedules
+        <div className="phone:hidden">
+          <h1 className="font-display text-2xl font-medium text-forest tracking-tight">
+            Adventures and departures
           </h1>
-          <p className="text-xs text-[#667068] mt-1">
-            Manage expedition routes, assign lead guides, monitor slot availability, and schedule weekend departure batches.
+          <p className="text-sm text-muted mt-0.5">
+            Add trips, assign coordinators, and schedule departures
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto phone:self-stretch">
           <button
             onClick={loadData}
-            className="p-2.5 rounded-xl border border-[#183a2b]/20 bg-white hover:bg-[#183a2b]/5 text-[#183a2b] transition-all shadow-sm"
+            className="p-2.5 rounded-xl border border-forest/20 bg-white hover:bg-forest/5 text-forest transition-colors"
             title="Refresh data"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
           <button
-            onClick={() => setIsBatchModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#183a2b]/20 bg-white px-4 py-2.5 text-xs font-bold text-[#183a2b] shadow-sm hover:bg-[#f4f0e6] transition-all"
+            onClick={() => openBatchModal()}
+            className="inline-flex items-center gap-2 rounded-xl border border-forest/20 bg-white px-4 py-2.5 text-xs font-medium text-forest hover:bg-sand transition-colors phone:flex-1 phone:justify-center phone:text-sm"
           >
-            <CalendarDays className="w-4 h-4 text-[#c56a43]" />
-            <span>Schedule Batch</span>
+            <CalendarDays className="w-4 h-4 text-muted" />
+            <span>Schedule batch</span>
           </button>
 
           <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#183a2b] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#285740] transition-all"
+            onClick={openCreateModal}
+            className="inline-flex items-center fab gap-2 rounded-xl bg-forest px-4 py-2.5 text-xs font-medium text-white hover:bg-forest-light transition-colors"
           >
-            <Plus className="w-4 h-4 text-[#d7dfc8]" />
-            <span>Add Adventure</span>
+            <Plus className="w-4 h-4" />
+            <span>Add adventure</span>
           </button>
         </div>
       </div>
 
+      {loadError && <LoadError message={loadError} onRetry={loadData} retrying={loading} />}
+      {deleteError && (
+        <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">{deleteError}</p>
+      )}
+
       {/* ── KPI METRICS ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-[#183a2b]/10 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-[#667068] text-xs mb-2">
-            <span className="font-bold uppercase tracking-wider">Active Routes</span>
-            <Mountain className="w-4 h-4 text-[#183a2b]" />
+      <div className="snap-row [--snap:44%] grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
+          <p className="text-sm text-muted mb-1">Active routes</p>
+          <div className="font-display text-2xl font-medium tabular-nums text-forest">
+            {activeRoutesCount} <span className="text-sm font-normal text-muted">/ {adventures.length}</span>
           </div>
-          <div className="font-display text-2xl sm:text-3xl font-bold text-[#183a2b]">
-            {activeRoutesCount} <span className="text-sm font-normal text-[#667068]">/ {adventures.length}</span>
-          </div>
-          <p className="text-[10px] text-[#667068] mt-1">Published on explorer catalog</p>
+          <p className="text-sm text-muted mt-0.5">Published on explorer catalog</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#183a2b]/10 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-[#667068] text-xs mb-2">
-            <span className="font-bold uppercase tracking-wider">Open Batches</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="font-display text-2xl sm:text-3xl font-bold text-emerald-700">
+        <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
+          <p className="text-sm text-muted mb-1">Open batches</p>
+          <div className="font-display text-2xl font-medium tabular-nums text-forest">
             {countOpenBatches}
           </div>
-          <p className="text-[10px] text-[#667068] mt-1">Accepting hiker slots</p>
+          <p className="text-sm text-muted mt-0.5">Accepting hiker slots</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#183a2b]/10 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-[#667068] text-xs mb-2">
-            <span className="font-bold uppercase tracking-wider">Booked Slots</span>
-            <Users className="w-4 h-4 text-[#183a2b]" />
-          </div>
-          <div className="font-display text-2xl sm:text-3xl font-bold text-[#183a2b]">
+        <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
+          <p className="text-sm text-muted mb-1">Booked slots</p>
+          <div className="font-display text-2xl font-medium tabular-nums text-forest">
             {totalBookedSeats}
           </div>
-          <p className="text-[10px] text-[#667068] mt-1">Across {batches.length} scheduled batches</p>
+          <p className="text-sm text-muted mt-0.5">Across {batches.length} scheduled batches</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#183a2b]/10 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-[#667068] text-xs mb-2">
-            <span className="font-bold uppercase tracking-wider">Sold Out</span>
-            <XCircle className="w-4 h-4 text-[#c56a43]" />
-          </div>
-          <div className="font-display text-2xl sm:text-3xl font-bold text-[#c56a43]">
+        <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
+          <p className="text-sm text-muted mb-1">Sold out</p>
+          <div className="font-display text-2xl font-medium tabular-nums text-clay">
             {countSoldOut}
           </div>
-          <p className="text-[10px] text-[#667068] mt-1">Quota &amp; van capacity full</p>
+          <p className="text-sm text-muted mt-0.5">Quota &amp; van capacity full</p>
         </div>
       </div>
 
       {/* ── VIEW TABS + SEARCH & FILTER BAR ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#183a2b]/10 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-forest/10 phone:gap-3 phone:rounded-none phone:border-0 phone:bg-transparent phone:p-0">
         {/* View Switcher */}
-        <div className="flex gap-1 bg-[#f4f0e6] p-1 rounded-xl w-fit">
+        <div className="flex gap-1 bg-sand p-1 rounded-xl w-fit phone:w-full phone:bg-forest/[0.06] phone:[&>*]:flex-1 phone:[&>*]:px-1">
           <button
             onClick={() => setActiveTab('routes')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors ${
               activeTab === 'routes'
-                ? 'bg-[#183a2b] text-white shadow-sm'
-                : 'text-[#667068] hover:text-[#183a2b]'
+                ? 'bg-forest text-white shadow-sm'
+                : 'text-muted hover:text-forest'
             }`}
           >
             Expedition Routes ({adventures.length})
           </button>
           <button
             onClick={() => setActiveTab('batches')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors ${
               activeTab === 'batches'
-                ? 'bg-[#183a2b] text-white shadow-sm'
-                : 'text-[#667068] hover:text-[#183a2b]'
+                ? 'bg-forest text-white shadow-sm'
+                : 'text-muted hover:text-forest'
             }`}
           >
             Departure Batches ({batches.length})
@@ -412,26 +445,26 @@ export default function AdminAdventuresPage() {
         {/* Search + Contextual Filters */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 lg:justify-end">
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-[#667068] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search route, location, guide..."
+              placeholder="Search route, location, guide…"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#f4f0e6]/50 border border-[#183a2b]/15 text-xs text-[#183a2b] outline-none focus:border-[#183a2b]"
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-sand/50 border border-forest/15 text-xs text-forest outline-none focus:border-forest"
             />
           </div>
 
           {activeTab === 'routes' ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="chip-row flex flex-wrap gap-1.5">
               {categories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setCategoryFilter(cat)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider transition-all ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     categoryFilter === cat
-                      ? 'bg-[#183a2b] text-white'
-                      : 'bg-white text-[#667068] border border-[#183a2b]/15 hover:bg-gray-50'
+                      ? 'bg-forest text-white'
+                      : 'bg-white text-muted border border-forest/15 hover:bg-gray-50'
                   }`}
                 >
                   {cat}
@@ -439,20 +472,20 @@ export default function AdminAdventuresPage() {
               ))}
             </div>
           ) : (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="chip-row flex flex-wrap gap-1.5">
               {[
                 { id: 'all', label: 'All' },
                 { id: 'open', label: 'Open' },
-                { id: 'almost_full', label: 'Almost Full' },
-                { id: 'sold_out', label: 'Sold Out' },
+                { id: 'almost_full', label: 'Almost full' },
+                { id: 'sold_out', label: 'Sold out' },
               ].map(({ id, label }) => (
                 <button
                   key={id}
                   onClick={() => setBatchStatusFilter(id)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider transition-all ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     batchStatusFilter === id
-                      ? 'bg-[#183a2b] text-white'
-                      : 'bg-white text-[#667068] border border-[#183a2b]/15 hover:bg-gray-50'
+                      ? 'bg-forest text-white'
+                      : 'bg-white text-muted border border-forest/15 hover:bg-gray-50'
                   }`}
                 >
                   {label}
@@ -467,14 +500,19 @@ export default function AdminAdventuresPage() {
       {activeTab === 'routes' && (
         <>
           {loading ? (
-            <div className="py-20 text-center text-xs text-[#667068]">
+            <div className="py-10 text-center text-xs text-muted">
               Loading expedition records...
             </div>
           ) : filteredAdventures.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 phone:grid-cols-1 phone:gap-3">
               {filteredAdventures.map((adv) => {
                 const linkedBatches = batches.filter((b) => b.adventureId === adv.id);
-                const nextBatch = linkedBatches.find((b) => b.status === 'open') || linkedBatches[0];
+                const today = new Date().toISOString().slice(0, 10);
+                const upcoming = linkedBatches
+                  .filter((b) => b.departureDate >= today && b.status !== 'cancelled' && b.status !== 'completed')
+                  .sort((x, y) => x.departureDate.localeCompare(y.departureDate));
+                const upcomingCount = upcoming.length;
+                const nextBatch = upcoming.find((b) => b.status !== 'sold_out') || upcoming[0] || linkedBatches[0];
                 const booked = nextBatch ? nextBatch.bookedSlots : 0;
                 const capacity = nextBatch ? nextBatch.maxCapacity : adv.maxParticipants;
                 const occupancyPct = capacity > 0 ? Math.round((booked / capacity) * 100) : 0;
@@ -482,11 +520,11 @@ export default function AdminAdventuresPage() {
                 return (
                   <div
                     key={adv.id}
-                    className="bg-white rounded-3xl border border-[#183a2b]/10 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+                    className="bg-white rounded-2xl border border-forest/10 overflow-hidden transition-colors flex flex-col justify-between"
                   >
                     <div>
                       {/* Cover Image & Badges */}
-                      <div className="relative h-44 bg-[#183a2b]/10 overflow-hidden">
+                      <div className="relative h-32 bg-forest/10 overflow-hidden">
                         <img
                           src={adv.imageUrl}
                           alt={adv.title}
@@ -495,11 +533,11 @@ export default function AdminAdventuresPage() {
                         <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
 
                         <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                          <span className="px-2.5 py-1 rounded-full bg-[#183a2b]/85 text-[#d7dfc8] text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm">
+                          <span className="px-2.5 py-1 rounded-full bg-forest/85 text-moss text-xs font-medium">
                             {adv.category}
                           </span>
                           <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm ${
+                            className={`px-2.5 py-1 rounded-full text-xs font-medium ${
                               adv.difficulty === 'Easy'
                                 ? 'bg-emerald-100/95 text-emerald-800'
                                 : adv.difficulty === 'Hard'
@@ -516,7 +554,7 @@ export default function AdminAdventuresPage() {
                             value={adv.active ? 'open' : 'closed'}
                             disabled={actionLoading === adv.id}
                             onChange={(e) => handleToggleActive(adv, e.target.value === 'open')}
-                            className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border focus:outline-none cursor-pointer shadow-sm ${
+                            className={`px-3 py-1 rounded-full text-xs font-medium border focus:outline-none cursor-pointer ${
                               adv.active
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                                 : 'bg-gray-100 text-gray-700 border-gray-300'
@@ -529,20 +567,20 @@ export default function AdminAdventuresPage() {
                       </div>
 
                       {/* Card Content */}
-                      <div className="p-5 space-y-4">
+                      <div className="px-4 py-3 space-y-3">
                         <div>
-                          <h3 className="font-display text-lg font-bold text-[#183a2b] leading-snug">
+                          <h3 className="font-display text-lg font-medium text-forest leading-snug">
                             {adv.title}
                           </h3>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#667068] mt-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted mt-1">
                             <span className="flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-[#c56a43] shrink-0" />
+                              <MapPin className="w-3.5 h-3.5 text-clay shrink-0" />
                               {adv.location}
                             </span>
                             <span>•</span>
                             <span className="flex items-center gap-1">
                               <Clock className="w-3.5 h-3.5 shrink-0" />
-                              {Math.round(adv.duration / 60)} hrs
+                              {durationText(adv)}
                             </span>
                           </div>
                         </div>
@@ -550,16 +588,16 @@ export default function AdminAdventuresPage() {
                         {/* Slot Availability */}
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="text-[#667068] flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-[#183a2b]" /> Slot Availability:
+                            <span className="text-muted flex items-center gap-1">
+                              <Users className="w-3.5 h-3.5 text-forest" /> Slot Availability:
                             </span>
-                            <span className="font-bold text-[#183a2b]">
+                            <span className="font-medium text-forest">
                               {booked} / {capacity} Pax ({capacity - booked > 0 ? `${capacity - booked} left` : 'Full'})
                             </span>
                           </div>
-                          <div className="w-full bg-[#f4f0e6] h-2 rounded-full overflow-hidden">
+                          <div className="w-full bg-sand h-2 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-500 ${
+                              className={`h-full rounded-full transition-colors duration-500 ${
                                 occupancyPct >= 100
                                   ? 'bg-rose-600'
                                   : occupancyPct >= 75
@@ -569,10 +607,15 @@ export default function AdminAdventuresPage() {
                               style={{ width: `${Math.min(occupancyPct, 100)}%` }}
                             />
                           </div>
+                          {upcomingCount > 1 && (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-clay">
+                              <CalendarDays className="w-3.5 h-3.5" /> {upcomingCount} upcoming dates
+                            </span>
+                          )}
                           {nextBatch && (
-                            <span className="text-[10px] text-[#667068] block">
-                              Next Departure:{' '}
-                              <strong className="text-[#183a2b]">
+                            <span className="text-xs text-muted block">
+                              Next departure:{' '}
+                              <strong className="text-forest">
                                 {new Date(nextBatch.departureDate).toLocaleDateString('en-PH', {
                                   month: 'short',
                                   day: 'numeric',
@@ -585,31 +628,40 @@ export default function AdminAdventuresPage() {
                       </div>
                     </div>
 
-                    {/* Card Footer */}
-                    <div className="px-5 py-4 bg-[#faf8f5] border-t border-[#183a2b]/10 flex items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase text-[#667068] block">
-                          Rate
-                        </span>
-                        <span className="font-display font-bold text-base text-[#183a2b]">
+                    {/* Card Footer: price, then actions (add dates is the main one; edit/delete are icons) */}
+                    <div className="flex items-center justify-between gap-3 border-t border-forest/10 px-4 py-3">
+                      <p className="min-w-0 leading-tight">
+                        <span className="block font-display text-lg font-medium text-forest tabular-nums">
                           ₱{adv.price.toLocaleString()}
                         </span>
-                      </div>
+                        <span className="text-xs text-muted">per joiner</span>
+                      </p>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openBatchModal(adv.id)}
+                          className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-forest/[0.07] px-3 text-xs font-medium text-forest transition-colors hover:bg-forest hover:text-white"
+                        >
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          Add dates
+                        </button>
                         <Link
                           href={`/admin/adventures/${adv.id}`}
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-[#183a2b]/20 bg-white hover:bg-[#183a2b] hover:text-white text-[#183a2b] font-bold transition-all text-xs"
+                          aria-label={`Edit ${adv.title}`}
+                          title="Edit trip"
+                          className="grid h-9 w-9 place-items-center rounded-lg border border-forest/15 text-forest transition-colors hover:border-forest/40 hover:bg-forest/5"
                         >
-                          <Edit className="w-3.5 h-3.5" />
-                          Edit
+                          <Edit className="h-4 w-4" />
                         </Link>
                         <button
+                          type="button"
                           onClick={() => handleDeleteAdventure(adv.id, adv.title)}
-                          className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 transition-colors"
-                          title="Delete adventure"
+                          aria-label={`Delete ${adv.title}`}
+                          title="Delete trip"
+                          className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-rose-50 hover:text-rose-700"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -618,7 +670,7 @@ export default function AdminAdventuresPage() {
               })}
             </div>
           ) : (
-            <div className="bg-white rounded-3xl border border-[#183a2b]/10 py-16 text-center text-xs text-[#667068] shadow-sm">
+            <div className="bg-white rounded-2xl border border-forest/10 py-10 text-center text-xs text-muted">
               No adventures found matching your criteria.
             </div>
           )}
@@ -629,28 +681,28 @@ export default function AdminAdventuresPage() {
       {activeTab === 'batches' && (
         <>
           {loading ? (
-            <div className="py-20 text-center text-xs font-semibold text-[#667068]">
+            <div className="py-10 text-center text-xs font-medium text-muted">
               Loading departure schedules...
             </div>
           ) : filteredBatches.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-[#183a2b]/10 p-16 text-center shadow-sm">
-              <CalendarDays className="w-12 h-12 text-[#183a2b]/30 mx-auto mb-3" />
-              <h3 className="font-display text-xl font-bold text-[#183a2b]">
-                No Scheduled Batches Found
+            <div className="bg-white rounded-2xl border border-forest/10 p-16 phone:px-6 phone:py-10 text-center">
+              <CalendarDays className="w-12 h-12 text-forest/30 mx-auto mb-3" />
+              <h3 className="font-display text-xl font-medium text-forest">
+                No scheduled batches found
               </h3>
-              <p className="text-xs text-[#667068] mt-1 mb-6">
+              <p className="text-xs text-muted mt-1 mb-6">
                 Schedule a weekend departure batch to begin accepting reservations for this trail.
               </p>
               <button
-                onClick={() => setIsBatchModalOpen(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#183a2b] text-white text-xs font-bold uppercase tracking-wider"
+                onClick={() => openBatchModal()}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-forest text-white text-xs font-medium"
               >
-                <Plus className="w-4 h-4 text-[#d7dfc8]" />
-                Schedule First Batch
+                <Plus className="w-4 h-4" />
+                Schedule first batch
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 phone:grid-cols-1 phone:gap-3">
               {filteredBatches.map((batch) => {
                 const occupancyPct = Math.round(
                   ((batch.bookedSlots || 0) / batch.maxCapacity) * 100
@@ -660,15 +712,15 @@ export default function AdminAdventuresPage() {
                 return (
                   <div
                     key={batch.id}
-                    className="bg-white rounded-3xl border border-[#183a2b]/10 p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+                    className="bg-white rounded-2xl border border-forest/10 p-6 phone:p-4 transition-colors flex flex-col justify-between"
                   >
                     <div>
                       <div className="flex items-center justify-between mb-3">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-[#c56a43]">
+                        <span className="text-xs font-medium text-clay">
                           Batch #{batch.id.slice(-6)}
                         </span>
                         <span
-                          className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                          className={`px-3 py-1 rounded-full text-xs font-medium border ${
                             batch.status === 'open'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                               : batch.status === 'almost_full'
@@ -682,12 +734,12 @@ export default function AdminAdventuresPage() {
                         </span>
                       </div>
 
-                      <h3 className="font-display text-lg font-bold text-[#183a2b] mb-1 leading-snug">
+                      <h3 className="font-display text-lg font-medium text-forest mb-1 leading-snug">
                         {batch.adventureTitle}
                       </h3>
 
-                      <div className="flex items-center gap-2 text-xs text-[#667068] mb-4">
-                        <Calendar className="w-3.5 h-3.5 text-[#c56a43] shrink-0" />
+                      <div className="flex items-center gap-2 text-xs text-muted mb-4">
+                        <Calendar className="w-3.5 h-3.5 text-clay shrink-0" />
                         <span>
                           {new Date(batch.departureDate).toLocaleDateString('en-PH', {
                             month: 'short',
@@ -705,16 +757,16 @@ export default function AdminAdventuresPage() {
                       {/* Slot Capacity Progress */}
                       <div className="space-y-1.5 mb-6">
                         <div className="flex justify-between text-xs">
-                          <span className="text-[#667068] flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-[#183a2b]" /> Slot Occupancy:
+                          <span className="text-muted flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5 text-forest" /> Slot Occupancy:
                           </span>
-                          <span className="font-bold text-[#183a2b]">
+                          <span className="font-medium text-forest">
                             {batch.bookedSlots || 0} / {batch.maxCapacity} ({occupancyPct}%)
                           </span>
                         </div>
-                        <div className="w-full bg-[#f4f0e6] h-2 rounded-full overflow-hidden">
+                        <div className="w-full bg-sand h-2 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
+                            className={`h-full rounded-full transition-colors duration-500 ${
                               isFull
                                 ? 'bg-rose-600'
                                 : occupancyPct >= 75
@@ -727,10 +779,10 @@ export default function AdminAdventuresPage() {
                       </div>
                     </div>
 
-                    <div className="pt-4 border-t border-[#183a2b]/10 flex items-center justify-between">
-                      <div className="font-display font-bold text-base text-[#183a2b]">
+                    <div className="pt-4 border-t border-forest/10 flex items-center justify-between">
+                      <div className="font-display font-medium text-base text-forest">
                         ₱{batch.price.toLocaleString()}
-                        <span className="text-[10px] font-normal text-[#667068] block">
+                        <span className="text-xs font-normal text-muted block">
                           per explorer
                         </span>
                       </div>
@@ -740,11 +792,11 @@ export default function AdminAdventuresPage() {
                           value={batch.status}
                           disabled={actionLoading === batch.id}
                           onChange={(e) => handleBatchStatusChange(batch.id, e.target.value as any)}
-                          className="px-2.5 py-1.5 rounded-xl border border-[#183a2b]/15 bg-white text-xs font-semibold text-[#183a2b] focus:outline-none"
+                          className="px-2.5 py-1.5 rounded-xl border border-forest/15 bg-white text-xs font-medium text-forest focus:outline-none"
                         >
                           <option value="open">Open</option>
-                          <option value="almost_full">Almost Full</option>
-                          <option value="sold_out">Sold Out</option>
+                          <option value="almost_full">Almost full</option>
+                          <option value="sold_out">Sold out</option>
                           <option value="completed">Completed</option>
                           <option value="cancelled">Cancelled</option>
                         </select>
@@ -769,264 +821,56 @@ export default function AdminAdventuresPage() {
       )}
 
       {/* ── CREATE ADVENTURE MODAL ── */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl bg-[#faf8f5] rounded-[28px] border border-[#183a2b]/15 p-6 sm:p-8 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-[#183a2b]/10 mb-6">
-              <div>
-                <h2 className="font-display text-2xl font-bold text-[#183a2b]">
-                  Add New Expedition Route
-                </h2>
-                <p className="text-xs text-[#667068] mt-0.5">
-                  Publish a mountain trek, cave exploration, or community trip
-                </p>
-              </div>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateSubmit} className="space-y-4 text-xs font-manrope">
-              <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Adventure Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Mt. Pulag Akiki-Ambangeg Circuit"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none focus:border-[#183a2b]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                  >
-                    <option value="Hiking">Hiking</option>
-                    <option value="Community">Community</option>
-                    <option value="Caving">Caving</option>
-                    <option value="Camping">Camping</option>
-                    <option value="Waterfalls">Waterfalls</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                    Difficulty Grade
-                  </label>
-                  <select
-                    value={formData.difficulty}
-                    onChange={(e) =>
-                      setFormData({ ...formData, difficulty: e.target.value as any })
-                    }
-                    className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                  >
-                    <option value="Easy">Easy (Beginner)</option>
-                    <option value="Moderate">Moderate (Intermediate)</option>
-                    <option value="Hard">Hard (Major Climb)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                    Rate (₱ PHP) *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="2500"
-                    value={formData.price}
-                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                    Duration (Hours)
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="8"
-                    value={formData.duration}
-                    onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
-                    className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                    Max Slots (Pax)
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="15"
-                    value={formData.maxParticipants}
-                    onChange={(e) =>
-                      setFormData({ ...formData, maxParticipants: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Location (Province / Peak) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Benguet & Nueva Vizcaya, Philippines"
-                  value={formData.location}
-                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Cover Photo Image URL
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://images.unsplash.com/..."
-                  value={formData.imageUrl}
-                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Description / Itinerary Summary
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Write an inviting, thoughtful overview of this trail experience..."
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Inclusions (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  value={formData.includes}
-                  onChange={(e) => setFormData({ ...formData, includes: e.target.value })}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-2.5 text-sm text-[#183a2b] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Requirements (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  value={formData.requirements}
-                  onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-2.5 text-sm text-[#183a2b] outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-6 pt-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.active}
-                    onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                    className="rounded text-[#183a2b] focus:ring-[#183a2b]"
-                  />
-                  <span className="font-bold text-[#183a2b]">Open for Booking</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.featured}
-                    onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
-                    className="rounded text-[#183a2b] focus:ring-[#183a2b]"
-                  />
-                  <span className="font-bold text-[#183a2b]">Feature on Landing Page</span>
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-6 border-t border-[#183a2b]/10">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-[#183a2b]/20 text-[#183a2b] font-bold hover:bg-gray-100"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-6 py-2.5 rounded-xl bg-[#183a2b] text-white font-bold hover:bg-[#285740] shadow-md disabled:opacity-50"
-                >
-                  {submitting ? 'Creating...' : 'Save & Publish Adventure'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="Add a trip"
+        description="Publish a hike, cave trip or community trip."
+        size="lg"
+        dismissible={false}
+      >
+        <TripForm
+          key={createFormKey}
+          coordinators={coordinators}
+          knownLocations={Array.from(new Set(adventures.map((a) => a.location).filter(Boolean)))}
+          knownCategories={adventures.map((a) => a.category)}
+          submitting={submitting}
+          error={createError}
+          onSubmit={handleCreateSubmit}
+          onCancel={() => setIsCreateModalOpen(false)}
+          mediaSlot={
+            <AdventureMediaFields
+              photos={newPhotos}
+              onPhotosChange={setNewPhotos}
+              videoUrl={newVideoUrl}
+              onVideoChange={setNewVideoUrl}
+            />
+          }
+          datesSlot={<DateRowsEditor rows={newAdvDates} onChange={setNewAdvDates} allowEmpty />}
+        />
+      </Dialog>
 
       {/* ── SCHEDULE NEW BATCH MODAL ── */}
-      {isBatchModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setIsBatchModalOpen(false)}
-        >
-          <div
-            className="bg-[#faf8f5] rounded-3xl border border-[#183a2b]/20 p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
+      <Dialog
+        open={isBatchModalOpen}
+        onClose={() => { setIsBatchModalOpen(false); setBatchError(null); }}
+        title="Schedule a departure"
+        dismissible={false}
+      >
+            <form onSubmit={handleCreateBatch} noValidate className="space-y-4">
+              {batchError && (
+                <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">{batchError}</p>
+              )}
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#c56a43] block">
-                  New Departure Date
-                </span>
-                <h3 className="text-xl font-display font-bold text-[#183a2b]">
-                  Schedule Expedition Batch
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsBatchModalOpen(false)}
-                className="p-1.5 rounded-full bg-[#f4f0e6] hover:bg-[#183a2b]/10 text-[#183a2b] transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateBatch} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-[#183a2b]/75 block mb-1.5">
-                  Select Adventure Route *
+                <label className="text-xs font-medium text-forest/75 block mb-1.5">
+                  Adventure
                 </label>
                 <select
                   required
                   value={selectedAdventureId}
                   onChange={(e) => handleAdventureChange(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-2xl border border-[#183a2b]/20 bg-white text-xs font-semibold text-[#183a2b] focus:outline-none focus:ring-2 focus:ring-[#183a2b]"
+                  {...batchV.field('adventureId')}
+                  className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white text-xs font-medium text-forest focus:outline-none focus:ring-2 focus:ring-forest"
                 >
                   {adventures.map((adv) => (
                     <option key={adv.id} value={adv.id}>
@@ -1034,85 +878,177 @@ export default function AdminAdventuresPage() {
                     </option>
                   ))}
                 </select>
+                <FieldError {...batchV.errorProps('adventureId')} />
+              </div>
+
+              <div>
+                <p className="text-xs font-medium text-forest/75 mb-1.5">Departure dates</p>
+                <DateRowsEditor rows={dateRows} onChange={setDateRows} />
+                <p className="text-sm text-muted mt-1.5">Each date becomes its own departure with the capacity and price below.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-[#183a2b]/75 block mb-1.5">
-                    Departure Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={departureDate}
-                    onChange={(e) => setDepartureDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-2xl border border-[#183a2b]/20 bg-white text-xs font-semibold text-[#183a2b] focus:outline-none focus:ring-2 focus:ring-[#183a2b]"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-[#183a2b]/75 block mb-1.5">
-                    Return Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={returnDate}
-                    onChange={(e) => setReturnDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-2xl border border-[#183a2b]/20 bg-white text-xs font-semibold text-[#183a2b] focus:outline-none focus:ring-2 focus:ring-[#183a2b]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-[#183a2b]/75 block mb-1.5">
-                    Max Slot Capacity
+                  <label className="text-xs font-medium text-forest/75 block mb-1.5">
+                    Max slot capacity
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min="1"
                     max="100"
                     required
                     value={maxCapacity}
                     onChange={(e) => setMaxCapacity(Number(e.target.value))}
-                    className="w-full px-4 py-2 rounded-2xl border border-[#183a2b]/20 bg-white text-xs font-semibold text-[#183a2b] focus:outline-none focus:ring-2 focus:ring-[#183a2b]"
+                    {...batchV.field('maxCapacity')}
+                    className="w-full px-4 py-2 rounded-2xl border border-forest/20 bg-white text-xs font-medium text-forest focus:outline-none focus:ring-2 focus:ring-forest"
                   />
+                  <FieldError {...batchV.errorProps('maxCapacity')} />
                 </div>
                 <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-[#183a2b]/75 block mb-1.5">
+                  <label className="text-xs font-medium text-forest/75 block mb-1.5">
                     Price Rate (₱)
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min="100"
                     step="50"
                     required
                     value={rate}
                     onChange={(e) => setRate(Number(e.target.value))}
-                    className="w-full px-4 py-2 rounded-2xl border border-[#183a2b]/20 bg-white text-xs font-semibold text-[#183a2b] focus:outline-none focus:ring-2 focus:ring-[#183a2b]"
+                    {...batchV.field('price')}
+                    className="w-full px-4 py-2 rounded-2xl border border-forest/20 bg-white text-xs font-medium text-forest focus:outline-none focus:ring-2 focus:ring-forest"
                   />
+                  <FieldError {...batchV.errorProps('price')} />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-4">
+              <div className="sheet-actions flex justify-end gap-2 pt-4">
                 <button
                   type="button"
-                  onClick={() => setIsBatchModalOpen(false)}
-                  className="px-4 py-2 rounded-full border border-[#183a2b]/20 text-xs font-bold text-[#183a2b] hover:bg-[#183a2b]/5 transition-colors"
+                  onClick={() => { setIsBatchModalOpen(false); setBatchError(null); }}
+                  className="px-4 py-2 rounded-full border border-forest/20 text-xs font-medium text-forest hover:bg-forest/5 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-full bg-[#183a2b] hover:bg-[#10271c] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
+                  className="px-5 py-2 rounded-full bg-forest hover:bg-forest-deep text-white text-xs font-medium transition-colors"
                 >
-                  Schedule Batch
+                  {dateRows.filter((r) => r.dep).length > 1
+                    ? `Schedule ${dateRows.filter((r) => r.dep).length} departures`
+                    : 'Schedule departure'}
                 </button>
               </div>
             </form>
-          </div>
+      </Dialog>
+      {confirmDialog}
+    </main>
+  );
+}
+
+type DateRow = { key: string; dep: string; ret: string };
+const emptyRow = (): DateRow => ({ key: Math.random().toString(36).slice(2), dep: '', ret: '' });
+
+function validateRows(rows: DateRow[]): string | null {
+  for (const r of rows) {
+    const c = check(dateRowSchema, r);
+    if (!c.ok) return c.error;
+  }
+  const deps = rows.map((r) => r.dep);
+  if (new Set(deps).size !== deps.length) return 'Two departures have the same start date.';
+  return null;
+}
+
+// Editable list of departure/return date pairs.
+function DateRowsEditor({
+  rows,
+  onChange,
+  allowEmpty = false,
+}: {
+  rows: DateRow[];
+  onChange: (rows: DateRow[]) => void;
+  allowEmpty?: boolean;
+}) {
+  const update = (key: string, patch: Partial<DateRow>) =>
+    onChange(
+      rows.map((r) => {
+        if (r.key !== key) return r;
+        const next = { ...r, ...patch };
+        // Keep the return date valid when the departure moves past it.
+        if (patch.dep && (!next.ret || next.ret < patch.dep)) next.ret = patch.dep;
+        return next;
+      })
+    );
+  const remove = (key: string) => onChange(rows.filter((r) => r.key !== key));
+  // A row shows its problem when the person leaves one of its date fields, never while picking.
+  // The message hides as soon as the row is valid again.
+  const [captured, setCaptured] = useState<Record<string, string | undefined>>({});
+  const problem = (r: DateRow) => {
+    const c = check(dateRowSchema, r);
+    return c.ok ? undefined : c.error;
+  };
+  const touch = (r: DateRow) => setCaptured((m) => ({ ...m, [r.key]: problem(r) }));
+  const rowError = (r: DateRow) => (problem(r) ? captured[r.key] ?? null : null);
+  const input =
+    'w-full px-3 py-2 rounded-xl border border-forest/20 bg-white text-xs font-medium text-forest focus:outline-none focus:ring-2 focus:ring-forest';
+
+  return (
+    <div className="space-y-2">
+      {rows.length > 0 && (
+        <div className="grid grid-cols-[1fr_1fr_32px] phone:grid-cols-[1fr_1fr_44px] gap-2 phone:gap-1.5 text-2xs font-medium text-muted">
+          <span>Departs</span>
+          <span>Returns</span>
+          <span />
         </div>
       )}
-    </main>
+      {rows.map((r, i) => (
+        <div key={r.key}>
+        <div className="grid grid-cols-[1fr_1fr_32px] phone:grid-cols-[1fr_1fr_44px] gap-2 phone:gap-1.5 items-center">
+          <input
+            type="date"
+            aria-label={`Departure ${i + 1} start`}
+            value={r.dep}
+            min={todayPH()}
+            onChange={(e) => update(r.key, { dep: e.target.value })}
+            onBlur={() => touch(r)}
+            aria-invalid={rowError(r) ? true : undefined}
+            className={input}
+          />
+          <input
+            type="date"
+            aria-label={`Departure ${i + 1} return`}
+            value={r.ret}
+            min={r.dep || undefined}
+            onChange={(e) => update(r.key, { ret: e.target.value })}
+            onBlur={() => touch(r)}
+            aria-invalid={rowError(r) ? true : undefined}
+            className={input}
+          />
+          {rows.length > 1 || allowEmpty ? (
+            <button
+              type="button"
+              onClick={() => remove(r.key)}
+              aria-label={`Remove departure ${i + 1}`}
+              className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-rose-700 hover:bg-rose-50 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+        {rowError(r) && <span className="mt-1 block text-xs font-medium text-rose-700">{rowError(r)}</span>}
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...rows, emptyRow()])}
+        className="inline-flex items-center gap-1 text-xs font-medium text-forest hover:text-clay"
+      >
+        <Plus className="w-3.5 h-3.5" /> Add {rows.length ? 'another' : 'a'} date
+      </button>
+    </div>
   );
 }

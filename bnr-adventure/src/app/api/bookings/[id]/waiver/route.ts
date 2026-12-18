@@ -1,56 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWaiverByBookingId, submitWaiver, getBookingById } from '@/lib/db';
+import { parseBody } from '@/backend/http/validate';
+import { waiverSchema } from '@/shared/validation';
+import { getWaiverByBookingId, submitWaiver } from '@/backend/data';
+import { requireOwnBooking } from '@/backend/auth/guards';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const waiver = await getWaiverByBookingId(params.id);
-    return NextResponse.json({ waiver });
-  } catch (error) {
-    return NextResponse.json(
-      { error: 'Failed to fetch waiver' },
-      { status: 500 }
-    );
-  }
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
+  const r = await requireOwnBooking(request, params.id);
+  if ('error' in r) return r.error;
+  return NextResponse.json({ waiver: await getWaiverByBookingId(params.id) });
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
+  const r = await requireOwnBooking(request, params.id);
+  if ('error' in r) return r.error;
   try {
-    const bookingId = params.id;
-    const body = await request.json();
-    const {
-      userId,
-      participantName,
-      emergencyContactName,
-      emergencyContactPhone,
-      relationship,
-      medicalConditions,
-      allergies,
-    } = body;
-
-    if (!participantName || !emergencyContactName || !emergencyContactPhone || !relationship) {
-      return NextResponse.json(
-        { error: 'Participant name, emergency contact name, phone, and relationship are required' },
-        { status: 400 }
-      );
-    }
-
-    const booking = await getBookingById(bookingId);
-    if (!booking) {
-      return NextResponse.json(
-        { error: 'Booking not found' },
-        { status: 404 }
-      );
-    }
-
+    const parsed = parseBody(waiverSchema, await request.json().catch(() => ({})));
+    if ('response' in parsed) return parsed.response;
+    const { participantName, emergencyContactName, emergencyContactPhone, relationship, medicalConditions, allergies } = parsed.data;
     const waiver = await submitWaiver({
-      bookingId,
-      userId: userId || booking.userId,
+      bookingId: params.id,
+      userId: r.booking.userId,
       participantName,
       emergencyContactName,
       emergencyContactPhone,
@@ -58,15 +29,9 @@ export async function POST(
       medicalConditions: medicalConditions || 'None',
       allergies: allergies || 'None',
     });
-
-    return NextResponse.json({
-      message: 'Safety & health waiver submitted successfully',
-      waiver,
-    }, { status: 201 });
+    return NextResponse.json({ message: 'Waiver saved', waiver }, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { error: 'Failed to submit waiver' },
-      { status: 500 }
-    );
+    console.error('Waiver error:', error);
+    return NextResponse.json({ error: 'We couldn’t save your waiver. Try again.' }, { status: 500 });
   }
 }

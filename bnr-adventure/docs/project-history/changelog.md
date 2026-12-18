@@ -1,0 +1,111 @@
+# Changelog
+
+The project has no version tags and no release process. `package.json` shows `1.0.0` in all commits. The entries below use the git commit dates, not release versions. Each entry is a summary from `git show --stat` and from the code. It is not a complete list of changes.
+
+Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Changes, and Related Decisions. An empty section is left out.
+
+## [Unreleased] - working tree on 2026-12-18 (not committed)
+
+Source: `git status` and the source files. These changes are not committed. See [KI-21](../debugging/known-issues.md#ki-21).
+
+### Added
+- Soft delete for adventures: column `Adventure.deletedAt` ([ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md)).
+- Private R2 bucket for payment receipts, env var `R2_PRIVATE_BUCKET_NAME`, route `GET /api/media/private`, and `src/backend/services/receipts.ts` ([ADR-026](../decisions/records/ADR-026-private-bucket-for-payment-receipts.md)).
+- Migration `20261218120000_soft_delete_adventures`.
+- Developer documentation in `docs/` (this folder).
+- PostgreSQL data layer `src/backend/data/prisma/` and server facade `src/backend/data/index.ts`.
+- Data mode switch `NEXT_PUBLIC_USE_DATABASE` and other switches in `src/shared/config/features.ts`.
+- RPC endpoint `POST /api/rpc` with access rules for each function.
+- Signed session cookie (`src/backend/auth/session.ts`) and API access helpers (`src/backend/auth/guards.ts`).
+- Auth endpoints: `logout`, `me`, `password`, `forgot-password`, `reset-password`, `send-verification`, `verify-email`.
+- Pages `/forgot-password` and `/reset-password`.
+- Email sending through Resend (`src/backend/services/email.ts`) and one-time tokens (`src/backend/auth/tokens.ts`).
+- Prisma migrations (4 folders) and seed script `prisma/seed.mjs`.
+- Table `AuthToken`, column `User.emailVerified`, column `Adventure.images`, QR URL columns in `SystemConfig`, column `Review.bookingId`, indexes on `Booking` and `Notification`.
+- Components `AdminTodo`, `AdventureCardMedia`, `AdventureGallery`, `AdventureMediaFields`, `AuthCard`, `BookingForm`, `CardCover`, `CardRow`, `Dialog`, `DragScroll`, `EmailVerifyNotice`, `MobileShell`, `useConfirm`, and `components/admin/*`.
+- Helpers `src/shared/lib/revenue.ts`, `src/frontend/lib/friendlyError.ts`, `src/shared/config/uploadLimits.ts`, `src/frontend/hooks/useOnline.ts`.
+- Hooks `usePhone`, `useSheetDrag`.
+- `PRODUCT.md`.
+
+### Changed
+- `src/frontend/data/client.ts` became a facade. The old browser helpers moved to `src/shared/localStore/index.ts`. The remote client is `src/frontend/data/rpc.ts`.
+- Middleware now verifies the signed session for `/admin/*`. It no longer reads `bnr-role`.
+- Booking now happens in a modal on the adventure page. `/book/:id` redirects.
+- `/admin/payments` redirects to `/admin/bookings?tab=review`.
+- New bookings in database mode are `pending` and `unpaid`. The server calculates the price and checks seats.
+- Most pages and admin pages changed (UI and data calls).
+- Tailwind configuration: new palette, `phone` screen, font variables.
+- `deleteAdventure` no longer removes the row ([ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md)).
+- The joiner limit is the trip's "Seats per departure". Before, the browser used 10 and the server 30 ([ADR-028](../decisions/records/ADR-028-joiner-limit-from-trip-seats.md), which replaced [ADR-025](../decisions/records/ADR-025-admin-configurable-joiner-limit.md) on the same day).
+- Receipt submissions (REST and RPC) accept only a private-bucket key or an image data URL ([ADR-026](../decisions/records/ADR-026-private-bucket-for-payment-receipts.md)).
+
+### Removed
+- REST routes: `api/adventures`, `api/adventures/[id]`, `api/announcements`, `api/notifications`, `api/notifications/[id]`, `api/support`, `api/videos`, `api/videos/[id]`, `api/bookings/[id]/checkin`, `api/admin/adventures`, `api/admin/adventures/[id]`, `api/admin/audit-logs`, `api/admin/payments`, `api/admin/payments/[id]`, `api/admin/schedules`, `api/admin/schedules/[id]`, `api/admin/settings`, `api/admin/users/[id]`, `admin/users/[id]/route.ts`.
+- Component `BookingModal.tsx`.
+
+### Technical Changes
+- Session library changed from `jsonwebtoken` to `jose`. The fallback JWT secret in code is removed.
+
+### Related Decisions
+- ADR-002, ADR-003, ADR-007, ADR-009, ADR-011, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-028
+
+## [c1bff94] - 2026-12-15
+
+"fix booking payment flow error"
+
+### Fixed
+- Booking payment flow. Changed files: `api/bookings/[id]/payment/route.ts`, `book/[id]/page.tsx`, `my-bookings/page.tsx`, `BookingModal.tsx`, `src/frontend/data/client.ts`. The exact defect is **not documented**.
+
+## [2c092f0] - 2026-12-15
+
+"fix booking payment flow"
+
+### Fixed
+- Booking payment flow in `src/frontend/data/client.ts`. The exact defect is **not documented**.
+
+## [4045320] - 2026-12-15
+
+"Update booking flow, UI/UX polish, caching, and codebase cleanup"
+
+### Added
+- `prisma/schema.prisma` (first appearance).
+- `src/backend/db/prisma.ts`, `src/backend/services/r2.ts`, `src/shared/lib/cache.ts`.
+- `api/media/presign`, `api/media`, `api/videos`, `api/videos/[id]`.
+
+### Changed
+- Booking page and booking modal (large changes).
+- My bookings page.
+
+### Removed
+- Products feature: `products` pages, `api/products`, `ProductCard`, `lib/products.ts`.
+- Pages `history` and `logbook`.
+- `Navbar.tsx`, `ui/Badge.tsx`, `lib/adventures.ts`.
+
+### Related Decisions
+- ADR-004, ADR-013
+
+## [1a9cab9] - 2026-11-28
+
+"Fix Vercel build: add autoprefixer/postcss, fix static generation in products pages, and optimize routes"
+
+### Fixed
+- Build: added `autoprefixer` and PostCSS.
+- Static generation in the products pages.
+
+### Changed
+- Admin layout and sidebar.
+
+## [e707105] - 2026-11-28
+
+"Initial commit - BNR Adventure Booking Platform"
+
+### Added
+- First version: Next.js 14 application with public, member, and admin pages.
+- Data in browser `localStorage` (`src/frontend/data/client.ts`).
+- Login with `jsonwebtoken` and a readable role cookie.
+- 96 files.
+
+### Related Decisions
+- ADR-001, ADR-008, ADR-023
+
+Development before this commit: **not documented**.

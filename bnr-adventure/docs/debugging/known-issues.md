@@ -1,0 +1,252 @@
+# Known issues
+
+The author found these issues by reading the source code on 2026-12-18. No issue was reproduced at runtime, unless the entry says so. Each entry says what is **verified** in code and what is **not verified**.
+
+Severity: **High** = data loss, security, or wrong money values. **Medium** = wrong behavior that users see. **Low** = maintenance or small effect.
+
+| ID | Title | Severity | Area |
+|---|---|---|---|
+| [KI-01](#ki-01) | Browser-storage mode has two data copies that differ | Medium | Data mode |
+| [KI-02](#ki-02) | Read state of broadcast notifications is not saved | Low | Notifications |
+| [KI-03](#ki-03) | No admin page for support tickets | Medium | Support |
+| [KI-04](#ki-04) | Coordinator role has no UI | Medium | Roles |
+| [KI-05](#ki-05) | Adventure delete removes bookings and payments (fixed 2026-12-18) | Fixed | Data |
+| [KI-06](#ki-06) | `next.config.js` has old routes and a wildcard image host | Low | Config |
+| [KI-07](#ki-07) | RPC functions skip REST validation | Medium | API |
+| [KI-08](#ki-08) | Receipt images saved as data URLs in the database | Medium | Payments |
+| [KI-09](#ki-09) | Unused packages and code | Low | Maintenance |
+| [KI-10](#ki-10) | README is out of date | Low | Docs |
+| [KI-11](#ki-11) | No ESLint configuration | Low | Tools |
+| [KI-12](#ki-12) | Password change fails in browser-storage mode | Low | Auth |
+| [KI-13](#ki-13) | Server does not check the paid amount | Medium | Payments |
+| [KI-14](#ki-14) | Role changes do not apply to current sessions | Medium | Security |
+| [KI-15](#ki-15) | Possible overbooking under parallel requests | Medium | Booking |
+| [KI-16](#ki-16) | Batch status not updated when capacity changes | Low | Schedules |
+| [KI-17](#ki-17) | Joiner limit differs between browser and server (fixed 2026-12-18) | Fixed | Booking |
+| [KI-18](#ki-18) | Review rules are weak and reviews are not shown | Low | Reviews |
+| [KI-19](#ki-19) | No rate limit on login and password reset | Medium | Security |
+| [KI-20](#ki-20) | Demo accounts with plain-text passwords | Medium | Security |
+| [KI-21](#ki-21) | Migrations and many source files are not committed | High | Repository |
+| [KI-22](#ki-22) | Media routes return raw error text | Low | API |
+| [KI-23](#ki-23) | Multi-step writes without a transaction | Low | Data |
+| [KI-24](#ki-24) | Some admin actions are not audited | Low | Audit |
+| [KI-25](#ki-25) | Reviews are saved two times in database mode | Medium | Reviews |
+| [KI-26](#ki-26) | Reactivated cancelled booking does not take seats | Medium | Booking |
+
+---
+
+## KI-01
+
+**Browser-storage mode has two data copies that differ**
+
+- **Problem:** In browser-storage mode, pages use `localStorage`. API routes use a separate copy in server memory.
+- **Symptoms:** A user who registered cannot log in after a server restart. Admin pages do not show bookings from another browser. A booking is `confirmed` at once, with no payment.
+- **Cause (verified):** `src/frontend/data/client.ts` selects `db.local.ts` in the browser. `src/backend/data/index.ts` selects `db.local.ts` on the server. `createBooking` in `db.local.ts` sets `status: 'confirmed'`, has no `batchId` parameter, and does not check seats.
+- **Files:** `src/shared/localStore/index.ts`, `src/frontend/data/client.ts`, `src/backend/data/index.ts`, `src/frontend/components/bookings/BookingForm.tsx`
+- **Reproduce:** Set `NEXT_PUBLIC_USE_DATABASE=false`. Register. Restart `npm run dev`. Log in. **Not verified** at runtime.
+- **Solution:** Use database mode for real data. Use browser-storage mode only for UI tests.
+- **Verification:** In database mode, the same steps keep the user.
+
+## KI-02
+
+**Read state of broadcast notifications is not saved**
+
+- **Problem:** A notification with `userId = 'all'` has one `read` column for all users.
+- **Symptoms:** A user marks an announcement as read. After a reload it is unread again.
+- **Cause (verified):** RPC `markNotificationAsRead` returns `true` for `all` rows and saves nothing. `markAllNotificationsAsRead` updates only rows where `userId` is the user.
+- **Files:** `src/app/api/rpc/route.ts`, `src/backend/data/prisma/`, `src/app/(member)/notifications/page.tsx`
+- **Solution:** Add a table for per-user read state, or keep read IDs in the user record. Not implemented.
+- **Verification:** Mark an announcement read. Reload. It stays read.
+
+## KI-03
+
+**No admin page for support tickets**
+
+- **Problem:** Admins cannot see or resolve tickets in the UI.
+- **Cause (verified):** No admin page calls `getAllSupportTickets` or `resolveSupportTicket`. Admins get only a notification with the subject.
+- **Files:** `src/app/(member)/support/page.tsx`, `src/app/api/rpc/route.ts`
+- **Solution:** Add an admin support page. Not implemented.
+
+## KI-04
+
+**Coordinator role has no UI**
+
+- **Problem:** A `COORDINATOR` cannot open `/admin/*`. No other staff page exists.
+- **Cause (verified):** `src/middleware.ts` sends any role that is not `ADMIN` to `/home`. The RPC layer gives coordinators staff access (all bookings, waivers, users, check-in, announcements).
+- **Effect:** The coordinator role has API permissions but no screen. The old `README.md` lists coordinator features that do not exist.
+- **Solution:** Decide what coordinators must do. Then add pages, or change the middleware. A developer must confirm the intent.
+
+## KI-05
+
+**Adventure delete removes bookings and payments**
+
+- **Status:** Fixed on 2026-12-18 by [ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md). Needs migration `20261218120000_soft_delete_adventures`.
+- **Old problem:** `deleteAdventure` did a hard delete. The foreign keys used `ON DELETE CASCADE`. All departure batches, bookings, payment receipts, waivers, reviews, and videos of the adventure were deleted.
+- **Step 1:** Migration `20261218000000_idempotency_ratelimit_restrict` changed the `Booking` foreign keys to `ON DELETE RESTRICT`. `deleteAdventure` then refused a trip with bookings.
+- **Step 2 (fix):** `deleteAdventure` now sets `Adventure.deletedAt` and `active = false`. The row and its history stay.
+- **Still open:** Browser-storage mode still removes the trip from browser storage. The admin pages have no restore button.
+- **Files:** `src/backend/data/prisma/adventures.ts`, `prisma/schema.prisma`
+
+## KI-06
+
+**`next.config.js` has old routes and a wildcard image host**
+
+- **Verified:** `headers()` sets cache headers for `/api/adventures` and `/api/videos`. These route files are deleted in the working tree.
+- **Verified:** `images.remotePatterns` includes `hostname: '**'` for `https`. Next.js image optimization then accepts any https host.
+- **Effect:** The headers do nothing. The wildcard lets the image optimizer fetch any https image. The risk level is **not verified**.
+- **Solution:** Remove the old header entries. Limit the image hosts to the R2 domain and the sample hosts.
+
+## KI-07
+
+**RPC functions skip REST validation**
+
+- **Verified:** RPC `createPaymentReceipt` does not check `amount`, `paymentMethod`, `referenceNumber`, or the `verified` state. Since 2026-12-18 it checks `receiptUrl` and `r2Key` with `resolveReceiptUpload` ([ADR-026](../decisions/records/ADR-026-private-bucket-for-payment-receipts.md)) and stores the booking owner as `userId`. RPC `createReview` does not check the booking owner or a non-empty comment. RPC `submitWaiver` does not check the required fields.
+- **Effect:** A logged-in user can call `/api/rpc` directly and save data that the REST route refuses. Only for own bookings.
+- **Solution:** Move the validation into `src/backend/data/prisma/`, so both paths use it.
+
+## KI-08
+
+**Receipt images saved as data URLs in the database**
+
+- **Verified:** If the presign or the R2 upload fails, the payment page saves the image as a base64 `data:` URL in `receiptUrl`. The settings page does the same for QR images.
+- **Effect:** Large text values in `PaymentReceipt` and `SystemConfig`. `getSystemConfig` is public and is called by many pages. Large rows make these calls slow. **Not verified.**
+- **Solution:** Set R2 in production. For receipts, set `R2_PRIVATE_BUCKET_NAME` ([ADR-026](../decisions/records/ADR-026-private-bucket-for-payment-receipts.md)). Optionally refuse the fallback in production.
+
+## KI-09
+
+**Unused packages and code**
+
+- **Verified unused:** packages `jsonwebtoken`, `@types/jsonwebtoken`, `react-hook-form`, `zod`, `@hookform/resolvers`. Functions `hasPermission`, `isDatabaseConfigured`, `getCoordinatorStats`. Folder `types/` at the application root.
+- **Solution:** Remove them in a separate change. Test the build after.
+
+## KI-10
+
+**README is out of date**
+
+- **Verified:** `bnr-adventure/README.md` names `Navbar.tsx`, `api/adventures/`, and coordinator features that do not exist. The root `README.md` is a copy.
+- **Solution:** Replace it with a short README that links to `docs/README.md`.
+
+## KI-11
+
+**No ESLint configuration**
+
+- **Verified:** No `.eslintrc*` or `eslint.config.*` file exists.
+- **Effect:** `npm run lint` (Next.js 14) asks to make a configuration. **Not verified** at runtime.
+- **Solution:** Add `.eslintrc.json` with `{ "extends": "next/core-web-vitals" }`.
+
+## KI-12
+
+**Password change fails in browser-storage mode**
+
+- **Verified:** `POST /api/auth/password` uses `prisma` directly. The settings page always calls it.
+- **Effect:** In browser-storage mode with no database, the call fails with 500. **Not verified** at runtime.
+- **Solution:** Use a function from `src/backend/data/index.ts`, or hide the form when `USE_DATABASE` is `false`.
+
+## KI-13
+
+**Server does not check the paid amount**
+
+- **Verified:** `POST /api/bookings/:id/payment` accepts any `amount > 0`. The deposit is calculated in the browser.
+- **Effect:** The receipt can show a value that is different from the deposit or the total. The admin must compare the receipt image with the booking price.
+- **Solution:** Calculate the expected amounts on the server and show the difference to the admin.
+
+## KI-14
+
+**Role changes do not apply to current sessions**
+
+- **Verified:** The role is in the JWT. The JWT is valid for 7 days. `readSession` does not read the database.
+- **Effect:** An admin who loses the `ADMIN` role keeps admin access until they log out or the JWT expires.
+- **Solution:** Read the role from the database in sensitive checks, or add a session version column.
+
+## KI-15
+
+**Possible overbooking under parallel requests**
+
+- **Verified:** `createBooking` reads `bookedSlots` and then writes a new value in a transaction with the default isolation level. No row lock.
+- **Effect:** Two bookings at the same time can both pass the seat check. **Not verified** by a test.
+- **Solution:** Use an atomic conditional update (`UPDATE ... SET bookedSlots = bookedSlots + n WHERE bookedSlots + n <= maxCapacity`) or `SELECT ... FOR UPDATE`.
+
+## KI-16
+
+**Batch status not updated when capacity changes**
+
+- **Verified:** `updateDepartureBatch` does not call `batchStatus`.
+- **Effect:** If an admin lowers `maxCapacity`, a full batch can still show `open`. The seat check in `createBooking` still works.
+
+## KI-17
+
+**Joiner limit differs between browser and server**
+
+- **Status:** Fixed on 2026-12-18 by [ADR-028](../decisions/records/ADR-028-joiner-limit-from-trip-seats.md).
+- **Old problem:** `BookingForm.tsx` limited joiners to 10. `POST /api/bookings` limited to 30.
+- **Fix:** Both use the trip's "Seats per departure" (`Adventure.maxParticipants`). The browser also limits to the seats left on the departure.
+
+## KI-18
+
+**Review rules are weak and reviews are not shown**
+
+- **Verified:** No check that the trip is complete. No limit of one review for each booking. No page shows reviews to other users.
+- **Solution:** A developer must confirm the intended review feature.
+
+## KI-19
+
+**No rate limit on login and password reset**
+
+- **Verified:** No rate limit code exists in the auth routes or the middleware.
+- **Effect:** Password guessing and email flooding are possible.
+- **Solution:** Add a rate limit at the host or in the routes.
+
+## KI-20
+
+**Demo accounts with plain-text passwords**
+
+- **Verified:** `defaultUsers` in `src/shared/localStore/index.ts` has demo accounts with plain-text passwords. The login route accepts a stored value that does not start with `$2` as plain text.
+- **Effect:** In browser-storage mode, anyone who reads the source can log in as the demo admin. In database mode, `createUser` and the seed always hash. A plain-text value in the database works only if someone writes it by hand.
+- **Solution:** Do not deploy browser-storage mode. Optionally remove the plain-text branch in database mode.
+
+> **NOTE:** These documents do not repeat the demo passwords. Read them in the source if you need them for local tests.
+
+## KI-21
+
+**Migrations and many source files are not committed**
+
+- **Verified (git status, 2026-12-18):** `prisma/migrations/`, `prisma/seed.mjs`, the new auth routes, `src/app/api/rpc/`, and other files are untracked. Many files are modified but not committed.
+- **Effect:** A new clone does not have the database migrations or the RPC endpoint. The build of a clone fails or differs.
+- **Solution:** Commit the work. Make sure that `.env` is not included.
+
+## KI-22
+
+**Media routes return raw error text**
+
+- **Verified:** `POST /api/media/presign` and `DELETE /api/media` return `error.message` with status 500.
+- **Effect:** Internal messages (for example from the AWS SDK) can show to the user.
+
+## KI-23
+
+**Multi-step writes without a transaction**
+
+- **Verified:** `createPaymentReceipt`, `updatePaymentReceiptStatus`, `submitWaiver`, and `toggleSavedAdventure` do two or more writes with no transaction.
+- **Effect:** If a later write fails, the data is partly changed. Example: receipt saved, but booking `paymentStatus` not changed.
+
+## KI-24
+
+**Some admin actions are not audited**
+
+- **Verified:** No audit log for `updateDepartureBatch`, `deleteAnnouncement`, video create, update, and delete, `resolveSupportTicket`, `PUT /api/admin/users`, `PUT /api/bookings/:id`. The settings audit is written by the browser after the save.
+
+## KI-25
+
+**Reviews are saved two times in database mode**
+
+- **Verified:** `handleSubmitLogbook` in `src/app/(member)/my-bookings/page.tsx` calls `createReview` (RPC, saves a row), then always calls `POST /api/reviews` with the result (saves a second row).
+- **Effect:** Each review exists two times in the `Review` table. **Not verified** at runtime.
+- **Solution:** Call `POST /api/reviews` only when `USE_DATABASE` is `false`, like the payment page does.
+- **Verification:** Submit one review. `SELECT count(*) FROM "Review" WHERE "bookingId" = '<id>'` returns 1.
+
+## KI-26
+
+**Reactivated cancelled booking does not take seats**
+
+- **Verified:** `updateBookingStatus` frees seats when the status changes to `cancelled`. It does not take seats when the status changes from `cancelled` to another status.
+- **Effect:** `bookedSlots` becomes lower than the real number of joiners. More bookings than seats are then possible.
+- **Solution:** Refuse that change, or take the seats again with the capacity check.

@@ -2,52 +2,55 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { Mountain, CreditCard, Users, Megaphone, Plus, ArrowRight, MapPin, RefreshCw, CheckCircle2, AlertTriangle, CalendarClock, FileSignature, Wallet } from 'lucide-react';
 import {
-  Mountain,
-  Calendar,
-  CalendarDays,
-  CreditCard,
-  Users,
-  Megaphone,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  Plus,
-  ArrowRight,
-  TrendingUp,
-  MapPin,
-  RefreshCw,
-  ShieldCheck,
-  BarChart3,
-} from 'lucide-react';
-import { getAllAdventures, getAllBookings, getAllUsers, getAllAnnouncements, updateBookingStatus } from '@/lib/db';
-import { initializeSampleData } from '@/lib/initialData';
-import { Adventure, Booking, User, Announcement } from '@/types';
+  getAllAdventures, getAllBookings, getAllUsers, getAllAnnouncements, updateBookingStatus,
+  getAllPaymentReceipts, getAllDepartureBatches,
+} from '@/frontend/data/client';
+import { initializeSampleData } from '@/shared/localStore/demoSeed';
+import { isPaid, sumRevenue, monthToDate, peso } from '@/shared/lib/revenue';
+import ColumnChart, { Column } from '@/frontend/components/admin/ColumnChart';
+import LoadError from '@/frontend/components/admin/LoadError';
+import { friendlyError } from '@/frontend/lib/friendlyError';
+import { Adventure, Booking, User, Announcement, PaymentReceipt, DepartureBatch } from '@/shared/types';
+
+const DAY = 86400000;
+const localDay = (date: string) => new Date(date.slice(0, 10) + 'T00:00:00');
+const daysUntil = (date: string) => Math.ceil((localDay(date).getTime() - Date.now()) / DAY);
 
 export default function AdminOverviewPage() {
   const [adventures, setAdventures] = useState<Adventure[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [receipts, setReceipts] = useState<PaymentReceipt[]>([]);
+  const [batches, setBatches] = useState<DepartureBatch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       await initializeSampleData();
-      const [advs, bks, usrs, annos] = await Promise.all([
+      const [advs, bks, usrs, annos, rcpts, bts] = await Promise.all([
         getAllAdventures(false),
         getAllBookings(),
         getAllUsers(),
         getAllAnnouncements(),
+        getAllPaymentReceipts().catch(() => [] as PaymentReceipt[]),
+        getAllDepartureBatches().catch(() => [] as DepartureBatch[]),
       ]);
       setAdventures(advs);
       setBookings(bks);
       setUsers(usrs);
       setAnnouncements(annos);
+      setReceipts(rcpts);
+      setBatches(bts);
     } catch (e) {
       console.error(e);
+      setLoadError(friendlyError(e, 'We couldn’t load the dashboard.'));
     } finally {
       setLoading(false);
     }
@@ -69,262 +72,341 @@ export default function AdminOverviewPage() {
     }
   };
 
-  // Stats calculation
-  const totalRevenue = bookings
-    .filter((b) => b.status === 'confirmed')
-    .reduce((sum, b) => sum + (b.price || 2500) * (b.participantCount || 1), 0);
-
-  const pendingBookings = bookings.filter((b) => b.status === 'pending');
-  const confirmedBookings = bookings.filter((b) => b.status === 'confirmed');
+  // ── Derived numbers ──
+  const paidBookings = bookings.filter(isPaid);
+  const { total: totalRevenue, unpriced } = sumRevenue(paidBookings);
+  const activeAdventures = adventures.filter((a) => a.active).length;
   const coordinatorCount = users.filter((u) => u.role === 'COORDINATOR').length;
+  const explorerCount = users.filter((u) => u.role === 'USER').length;
+
+  // This month so far vs the same days of last month (not vs a whole month).
+  const now = new Date();
+  const mtd = monthToDate(bookings, now);
+
+  // Booking status split. Ordered by lifecycle; hues also differ in lightness so they
+  // stay apart for colour-blind admins, and every colour is paired with a label.
+  const countOf = (s: Booking['status']) => bookings.filter((b) => b.status === s).length;
+  const statusSplit = [
+    { key: 'completed', label: 'Completed', color: 'bg-forest', count: countOf('completed') },
+    { key: 'confirmed', label: 'Confirmed', color: 'bg-emerald-400', count: countOf('confirmed') },
+    { key: 'pending', label: 'Pending', color: 'bg-amber-300', count: countOf('pending') },
+    { key: 'cancelled', label: 'Cancelled', color: 'bg-gray-300', count: countOf('cancelled') },
+  ];
+  const statusCount = (key: string) => statusSplit.find((s) => s.key === key)?.count ?? 0;
+  const statusPill: Record<string, string> = {
+    confirmed: 'bg-emerald-100 text-emerald-800',
+    pending: 'bg-amber-100 text-amber-800',
+    completed: 'bg-moss text-forest',
+    cancelled: 'bg-rose-100 text-rose-800',
+  };
+
+  // ── Needs attention (tier 1): things an admin should act on today ──
+  const slipsToReview = receipts.filter((r) => r.status === 'submitted');
+  const oldestSlipHours = slipsToReview.length
+    ? Math.round((Date.now() - Math.min(...slipsToReview.map((r) => new Date(r.submittedAt).getTime()))) / 3600000)
+    : 0;
+  const departuresThisWeek = batches
+    .filter((b) => {
+      const d = daysUntil(b.departureDate);
+      return d >= 0 && d <= 7 && b.status !== 'cancelled' && b.status !== 'completed';
+    })
+    .sort((x, y) => x.departureDate.localeCompare(y.departureDate));
+  const missingWaivers = bookings.filter((b) => {
+    const d = daysUntil(b.date);
+    return b.status === 'confirmed' && d >= 0 && d <= 14 && !b.waiverSigned;
+  });
+  const pendingBookings = bookings.filter((b) => b.status === 'pending');
+  const attention = [
+    {
+      key: 'slips',
+      icon: Wallet,
+      count: slipsToReview.length,
+      label: slipsToReview.length === 1 ? 'Payment slip to verify' : 'Payment slips to verify',
+      detail: slipsToReview.length
+        ? `Oldest waiting ${oldestSlipHours < 24 ? `${oldestSlipHours}h` : `${Math.round(oldestSlipHours / 24)}d`}`
+        : '',
+      href: '/admin/bookings?tab=review',
+      urgent: oldestSlipHours >= 24,
+    },
+    {
+      key: 'pending',
+      icon: AlertTriangle,
+      count: pendingBookings.length,
+      label: pendingBookings.length === 1 ? 'Booking awaiting payment' : 'Bookings awaiting payment',
+      detail: '',
+      href: '/admin/bookings?tab=unpaid',
+      urgent: false,
+    },
+    {
+      key: 'departures',
+      icon: CalendarClock,
+      count: departuresThisWeek.length,
+      label: departuresThisWeek.length === 1 ? 'Departure in the next 7 days' : 'Departures in the next 7 days',
+      detail: departuresThisWeek[0] ? `Next: ${departuresThisWeek[0].adventureTitle}` : '',
+      href: '/admin/coordinators',
+      urgent: false,
+    },
+    {
+      key: 'waivers',
+      icon: FileSignature,
+      count: missingWaivers.length,
+      label: missingWaivers.length === 1 ? 'Joiner without a signed waiver' : 'Joiners without a signed waiver',
+      detail: 'Leaving within 14 days',
+      href: '/admin/coordinators',
+      urgent: missingWaivers.some((b) => daysUntil(b.date) <= 3),
+    },
+  ].filter((i) => i.count > 0);
+
+  const upcomingDepartures = batches
+    .filter((b) => daysUntil(b.departureDate) >= 0 && b.status !== 'cancelled' && b.status !== 'completed')
+    .sort((x, y) => x.departureDate.localeCompare(y.departureDate))
+    .slice(0, 8);
+
+  // Seats on the next departures: the track is capacity, the fill is booked seats.
+  // A full trip is good news, so it stays forest with a "Full" label; amber only marks
+  // a departure leaving within a week that is still under half full.
+  const seatColumns: Column[] = upcomingDepartures.map((b, i) => {
+    const day = localDay(b.departureDate);
+    const prevDay = i > 0 ? localDay(upcomingDepartures[i - 1].departureDate) : null;
+    const booked = b.bookedSlots || 0;
+    const cap = Math.max(1, b.maxCapacity || 0);
+    const left = Math.max(0, cap - booked);
+    const leavesIn = daysUntil(b.departureDate);
+    const underFilled = leavesIn <= 7 && booked / cap < 0.5;
+    const longDate = day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return {
+      key: b.id,
+      // Month only where it changes, so eight dates fit on a phone.
+      label: !prevDay || prevDay.getMonth() !== day.getMonth()
+        ? day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        : String(day.getDate()),
+      value: booked,
+      track: cap,
+      topLabel: left === 0 ? 'Full' : `${booked}/${cap}`,
+      warn: underFilled,
+      ariaLabel: `${b.adventureTitle}, ${longDate}: ${booked} of ${cap} seats booked${left === 0 ? ', full' : ''}`,
+      readout: (
+        <>
+          <span className="font-medium">{b.adventureTitle}</span>
+          <span className="text-muted"> · {longDate} · </span>
+          <span className="tabular-nums">{booked} of {cap} seats</span>
+          <span className="text-muted tabular-nums">{left === 0 ? ' · Full' : ` · ${left} left`}</span>
+          {underFilled && (
+            <span className="text-amber-700"> · under half full, leaves {leavesIn === 0 ? 'today' : `in ${leavesIn}d`}</span>
+          )}
+        </>
+      ),
+    };
+  });
+
+  const card = 'rounded-2xl border border-forest/10 bg-white';
+  const shortDate = (d: string) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* ── HEADER BANNER ── */}
-      <section className="bg-gradient-to-br from-[#183a2b] via-[#10271c] to-[#0c1a2d] rounded-[28px] p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-gradient-to-bl from-[#d7dfc8]/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#d7dfc8] border border-white/10 mb-3">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Command Center</span>
-            </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-medium tracking-tight">
-              Biyahe Ni Ray Operations
-            </h1>
-            <p className="mt-2 text-xs sm:text-sm text-white/75 max-w-xl leading-relaxed">
-              Real-time monitoring of expedition slots, joiner reservations, coordinators, and trail safety announcements.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={loadData}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 px-4 py-2.5 text-xs font-bold text-white transition-all disabled:opacity-50"
-              title="Refresh Data"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Sync Data</span>
-            </button>
-            <Link
-              href="/admin/adventures"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#d7dfc8] text-[#183a2b] px-4 py-2.5 text-xs font-bold shadow-sm hover:bg-white hover:scale-105 transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Adventure</span>
-            </Link>
-          </div>
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4">
+      {/* ── HEADER ── */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 phone:flex-row phone:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-medium text-forest tracking-tight phone:hidden">Dashboard</h1>
+          <p className="text-sm text-muted mt-1 phone:mt-0">
+            {now.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' })}
+          </p>
         </div>
-      </section>
-
-      {/* ── STATS CARDS ── */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {/* Total Adventures */}
-        <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#667068]">Adventures</span>
-            <span className="p-2 rounded-xl bg-[#183a2b]/8 text-[#183a2b]">
-              <Mountain className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="font-display text-3xl font-bold text-[#183a2b] mt-3">
-            {adventures.length}
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-xs text-[#667068]">
-            <span className="text-emerald-700 font-bold">
-              {adventures.filter((a) => a.active).length} Active
-            </span>
-            <span>•</span>
-            <span>{adventures.filter((a) => !a.active).length} Inactive</span>
-          </div>
-        </div>
-
-        {/* Total Bookings */}
-        <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#667068]">Total Bookings</span>
-            <span className="p-2 rounded-xl bg-[#c56a43]/10 text-[#c56a43]">
-              <Calendar className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="font-display text-3xl font-bold text-[#183a2b] mt-3">
-            {bookings.length}
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-xs text-[#667068]">
-            <span className="text-emerald-700 font-bold">{confirmedBookings.length} Confirmed</span>
-            <span>•</span>
-            <span className="text-amber-700 font-bold">{pendingBookings.length} Pending</span>
-          </div>
-        </div>
-
-        {/* Registered Users */}
-        <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#667068]">Users & Team</span>
-            <span className="p-2 rounded-xl bg-sky-50 text-sky-800">
-              <Users className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="font-display text-3xl font-bold text-[#183a2b] mt-3">
-            {users.length}
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-xs text-[#667068]">
-            <span className="font-bold text-sky-800">{coordinatorCount} Coordinators</span>
-            <span>•</span>
-            <span>{users.filter((u) => u.role === 'USER').length} Explorers</span>
-          </div>
-        </div>
-
-        {/* Estimated Revenue */}
-        <div className="rounded-2xl border border-[#183a2b]/10 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#667068]">Confirmed Volume</span>
-            <span className="p-2 rounded-xl bg-emerald-50 text-emerald-800">
-              <TrendingUp className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="font-display text-3xl font-bold text-emerald-800 mt-3">
-            ₱{totalRevenue.toLocaleString()}
-          </div>
-          <div className="mt-2 text-xs text-[#667068]">
-            Based on confirmed joiner slots
-          </div>
-        </div>
-      </section>
-
-      {/* ── PERFORMANCE & GROWTH SNAPSHOT ── */}
-      <section className="rounded-[28px] border border-[#183a2b]/10 bg-white p-6 sm:p-7 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#c56a43] uppercase tracking-wider mb-1">
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Operational Analytics</span>
-            </div>
-            <h2 className="font-display text-xl font-bold text-[#183a2b]">Trail Booking & Revenue Run-Rate</h2>
-          </div>
-          <Link
-            href="/admin/reports"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#183a2b] px-4 py-2 text-xs font-bold text-white hover:bg-[#285740] shadow-sm self-start sm:self-auto transition-all"
+        <div className="flex items-center gap-2">
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-forest/20 bg-white px-4 phone:justify-center phone:px-0 text-xs font-medium text-forest hover:bg-forest/5 transition-colors disabled:opacity-50"
           >
-            <span>Full Performance Reports</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#d7dfc8]" />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span className="phone:sr-only">Refresh</span>
+          </button>
+          <Link
+            href="/admin/adventures"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-forest px-4 text-xs font-medium text-white hover:bg-forest-light transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add<span className="phone:sr-only"> adventure</span></span>
           </Link>
         </div>
+      </header>
 
-        {/* Mini 6-Month Visual Bar Chart */}
-        <div className="mt-6 grid grid-cols-2 sm:grid-cols-6 gap-3">
-          {[
-            { month: 'Jun', val: '₱14,500', height: '45%' },
-            { month: 'Jul', val: '₱18,200', height: '55%' },
-            { month: 'Aug', val: '₱16,800', height: '50%' },
-            { month: 'Sep', val: '₱22,500', height: '68%' },
-            { month: 'Oct', val: '₱28,900', height: '85%' },
-            { month: 'Nov (Now)', val: `₱${totalRevenue > 0 ? totalRevenue.toLocaleString() : '32,500'}`, height: '100%', highlight: true },
-          ].map((bar, idx) => (
-            <div key={idx} className="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#183a2b]/5 flex flex-col justify-between h-32">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#667068]">
-                <span>{bar.month}</span>
-                {bar.highlight && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />}
-              </div>
-              <div className="w-full bg-gray-200 h-10 rounded-lg overflow-hidden flex items-end">
-                <div
-                  style={{ height: bar.height }}
-                  className={`w-full rounded-t-lg transition-all ${
-                    bar.highlight ? 'bg-[#183a2b]' : 'bg-[#183a2b]/40'
-                  }`}
-                />
-              </div>
-              <div className="font-display font-bold text-xs text-[#183a2b] mt-1 truncate">
-                {bar.val}
+      {loadError && <LoadError message={loadError} onRetry={loadData} retrying={loading} />}
+
+      {/* ══ TIER 1: act now + how the business is doing (largest) ══ */}
+      <section className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        {/* Needs attention */}
+        <div className="lg:col-span-2 rounded-2xl bg-forest text-white p-5 phone:p-4 flex flex-col">
+          <h2 className="font-display text-xl font-medium">Needs attention</h2>
+          <p className="text-xs text-white/60 mt-0.5">
+            {loading ? 'Checking…' : loadError ? 'Couldn’t check right now' : attention.length ? `${attention.length} ${attention.length === 1 ? 'thing' : 'things'} to handle` : 'Nothing waiting on you'}
+          </p>
+
+          {!loading && !loadError && attention.length === 0 ? (
+            <div className="flex-1 grid place-items-center py-6 text-center">
+              <div>
+                <CheckCircle2 className="w-10 h-10 text-moss mx-auto" />
+                <p className="mt-3 font-display text-lg">All clear</p>
+                <p className="text-xs text-white/60 mt-1">New receipts and bookings show up here</p>
               </div>
             </div>
-          ))}
+          ) : (
+            <ul className="mt-3 space-y-1.5">
+              {attention.map(({ key, icon: Icon, count, label, detail, href, urgent }) => (
+                <li key={key}>
+                  <Link
+                    href={href}
+                    className="group flex items-center gap-4 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] px-4 py-2.5 transition-colors"
+                  >
+                    <span className="font-display text-2xl font-medium tabular-nums w-10 text-center">{count}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center gap-1.5 text-sm font-medium">
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${urgent ? 'text-amber-300' : 'text-moss'}`} />
+                        {label}
+                      </span>
+                      {detail && (
+                        <span className={`block text-xs truncate mt-0.5 ${urgent ? 'text-amber-200' : 'text-white/60'}`}>{detail}</span>
+                      )}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-white/40 group-hover:text-white transition-colors shrink-0" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Revenue so far + seats on the next departures */}
+        <div className={`${card} lg:col-span-3 p-5 phone:p-4`}>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm text-muted">Revenue so far this month</p>
+              <p className="font-display text-3xl sm:text-4xl font-medium text-forest tabular-nums mt-1">
+                {loading ? '—' : peso(mtd.current)}
+              </p>
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+                {!loading && mtd.change !== null && (
+                  <span className={`font-medium tabular-nums ${mtd.change >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    {mtd.change >= 0 ? '+' : ''}{mtd.change}% vs the same {mtd.dayOfMonth} {mtd.dayOfMonth === 1 ? 'day' : 'days'} last month
+                  </span>
+                )}
+                {!loading && <span className="text-muted tabular-nums">{peso(totalRevenue)} paid all time</span>}
+              </p>
+              {!loading && unpriced > 0 && (
+                <p className="mt-1 text-xs text-amber-700">
+                  {unpriced} paid {unpriced === 1 ? 'booking has' : 'bookings have'} no price and {unpriced === 1 ? 'isn’t' : 'aren’t'} counted
+                </p>
+              )}
+            </div>
+            <Link href="/admin/reports" className="inline-flex items-center gap-1 tap text-xs font-medium text-forest hover:text-clay shrink-0">
+              Reports <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="mt-4 border-t border-forest/10 pt-4">
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <h2 className="text-sm font-medium text-forest">Seats on the next departures</h2>
+              <Link href="/admin/adventures" className="tap text-xs font-medium text-forest hover:text-clay">All trips</Link>
+            </div>
+            {loading ? (
+              <div className="grid h-[156px] place-items-center text-xs text-muted">Loading departures…</div>
+            ) : seatColumns.length ? (
+              <ColumnChart
+                columns={seatColumns}
+                label="Seats booked on the next departures"
+                height={124}
+                defaultKey={seatColumns[0].key}
+              />
+            ) : (
+              <div className="py-6 text-center">
+                <div>
+                  <p className="text-sm font-medium text-forest">No departures scheduled</p>
+                  <Link href="/admin/adventures" className="mt-2 inline-flex text-xs font-medium text-clay hover:underline">
+                    Add a schedule
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* ── 2-COLUMN SECTION: RECENT BOOKINGS & QUICK ACTIONS ── */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: Recent Bookings Table */}
-        <div className="lg:col-span-2 rounded-[28px] border border-[#183a2b]/10 bg-white p-6 sm:p-7 shadow-sm">
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
-            <div>
-              <h2 className="font-display text-xl font-bold text-[#183a2b]">Recent Joiner Bookings</h2>
-              <p className="text-xs text-[#667068] mt-0.5">Manage participant status and slot confirmation</p>
+      {/* ══ TIER 2: key counts, one compact strip ══ */}
+      <section>
+        <dl className={`${card} grid grid-cols-2 lg:grid-cols-4 divide-forest/10 [&>div]:border-forest/10 [&>div:nth-child(odd)]:border-r lg:[&>div]:border-r lg:[&>div:last-child]:border-r-0 [&>div:nth-child(-n+2)]:border-b lg:[&>div:nth-child(-n+2)]:border-b-0`}>
+          {[
+            { label: 'Bookings', value: bookings.length, sub: `${statusCount('pending')} pending` },
+            { label: 'Paid bookings', value: paidBookings.length, sub: `${statusCount('confirmed')} confirmed · ${statusCount('completed')} done` },
+            { label: 'Adventures', value: adventures.length, sub: `${activeAdventures} active` },
+            { label: 'Users', value: users.length, sub: `${explorerCount} explorers · ${coordinatorCount} guides` },
+          ].map((k) => (
+            <div key={k.label} className="px-4 py-3">
+              <dt className="text-xs text-muted">{k.label}</dt>
+              <dd className="font-display text-2xl font-medium text-forest tabular-nums mt-0.5">{loading ? '—' : k.value.toLocaleString()}</dd>
+              <dd className="text-xs text-muted truncate">{loading ? ' ' : k.sub}</dd>
             </div>
-            <Link
-              href="/admin/bookings"
-              className="text-xs font-bold text-[#183a2b] hover:text-[#c56a43] flex items-center gap-1"
-            >
-              View all <span>→</span>
-            </Link>
+          ))}
+        </dl>
+      </section>
+
+      {/* ══ TIER 3: day-to-day work ══ */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Recent bookings */}
+        <div className={`${card} lg:col-span-2 overflow-hidden`}>
+          <div className="flex items-center justify-between px-5 py-3 border-b border-forest/10">
+            <h2 className="font-display text-lg font-medium text-forest">Recent bookings</h2>
+            <Link href="/admin/bookings" className="tap text-xs font-medium text-forest hover:text-clay">View all</Link>
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-xs text-[#667068]">Loading bookings...</div>
+            <div className="py-12 text-center text-xs text-muted">Loading bookings…</div>
           ) : bookings.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="stack-table w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-gray-100 text-[10px] uppercase font-bold tracking-wider text-[#667068]">
-                    <th className="pb-3">Expedition</th>
-                    <th className="pb-3">Date</th>
-                    <th className="pb-3">Pax</th>
-                    <th className="pb-3">Status</th>
-                    <th className="pb-3 text-right">Actions</th>
+                  <tr className="text-xs text-muted">
+                    <th className="py-2 pl-5 sm:pl-6 pr-3 font-medium">Expedition</th>
+                    <th className="py-2 pr-3 font-medium">Date</th>
+                    <th className="py-2 pr-3 font-medium text-right">Pax</th>
+                    <th className="py-2 pr-3 font-medium">Status</th>
+                    <th className="py-2 pr-5 sm:pr-6 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-forest/10 border-t border-forest/10">
                   {bookings.slice(0, 6).map((b) => (
-                    <tr key={b.id} className="hover:bg-[#f4f0e6]/40 transition-colors">
-                      <td className="py-3.5 pr-3 font-semibold text-[#183a2b]">
-                        <div className="truncate max-w-[200px]">{b.adventureTitle}</div>
-                        <div className="text-[10px] text-[#667068] font-normal truncate max-w-[200px]">
-                          {b.participantNames?.join(', ') || 'Anonymous joiner'}
-                        </div>
+                    <tr key={b.id} className="hover:bg-sand/40 transition-colors">
+                      <td className="py-2 pl-5 sm:pl-6 pr-3">
+                        <div className="font-medium text-sm text-forest truncate max-w-[220px]">{b.adventureTitle}</div>
+                        <div className="text-muted truncate max-w-[220px]">{b.participantNames?.join(', ') || 'Anonymous joiner'}</div>
                       </td>
-                      <td className="py-3.5 pr-3 text-[#667068]">
-                        {new Date(b.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </td>
-                      <td className="py-3.5 pr-3 font-bold text-[#183a2b]">
-                        {b.participantCount || 1}
-                      </td>
-                      <td className="py-3.5 pr-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            b.status === 'confirmed'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : b.status === 'pending'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
+                      <td data-label="Date" className="py-2 pr-3 text-muted whitespace-nowrap">{shortDate(b.date)}</td>
+                      <td data-label="Pax" className="py-2 pr-3 text-right tabular-nums font-medium text-forest">{b.participantCount || 1}</td>
+                      <td data-label="Status" className="py-2 pr-3">
+                        <span className={`inline-flex px-2 py-0.5 rounded-full font-medium capitalize ${statusPill[b.status] || statusPill.pending}`}>
                           {b.status}
                         </span>
                       </td>
-                      <td className="py-3.5 text-right space-x-1.5">
-                        {b.status !== 'confirmed' && (
-                          <button
-                            onClick={() => handleUpdateStatus(b.id, 'confirmed')}
-                            disabled={actionLoading === b.id}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition-all"
-                            title="Confirm Booking"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Confirm
-                          </button>
-                        )}
-                        {b.status !== 'cancelled' && (
-                          <button
-                            onClick={() => handleUpdateStatus(b.id, 'cancelled')}
-                            disabled={actionLoading === b.id}
-                            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-all"
-                            title="Cancel Booking"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            Cancel
-                          </button>
-                        )}
+                      <td className="py-2 pr-5 sm:pr-6">
+                        <div className="flex justify-end gap-1.5 phone:mt-3 phone:gap-2 phone:empty:hidden">
+                          {b.status === 'pending' && (
+                            <button
+                              onClick={() => handleUpdateStatus(b.id, 'confirmed')}
+                              disabled={actionLoading === b.id}
+                              className="h-7 px-2.5 phone:flex-1 phone:px-5 rounded-full bg-forest text-white font-medium hover:bg-forest-light transition-colors disabled:opacity-50"
+                            >
+                              Confirm
+                            </button>
+                          )}
+                          {(b.status === 'pending' || b.status === 'confirmed') && (
+                            <button
+                              onClick={() => handleUpdateStatus(b.id, 'cancelled')}
+                              disabled={actionLoading === b.id}
+                              className="h-7 px-2.5 phone:flex-1 phone:border phone:border-rose-200 phone:px-5 rounded-full text-rose-700 font-medium hover:bg-rose-50 transition-colors disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -332,183 +414,101 @@ export default function AdminOverviewPage() {
               </table>
             </div>
           ) : (
-            <div className="py-12 text-center text-xs text-[#667068]">
-              No bookings recorded yet.
+            <div className="py-12 text-center">
+              <p className="text-sm font-medium text-forest">No bookings yet</p>
+              <Link href="/admin/adventures" className="mt-3 inline-flex text-xs font-medium text-clay hover:underline">Publish an adventure</Link>
             </div>
           )}
         </div>
 
-        {/* Right 1 Col: Quick Admin Actions & Announcements */}
-        <div className="space-y-6">
-          {/* Quick Shortcuts */}
-          <div className="rounded-[28px] border border-[#183a2b]/10 bg-white p-6 shadow-sm">
-            <h3 className="font-display text-lg font-bold text-[#183a2b] mb-4">Quick Management</h3>
-            <div className="space-y-2.5">
-              <Link
-                href="/admin/adventures"
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#f4f0e6]/60 border border-[#183a2b]/8 hover:border-[#183a2b]/20 hover:bg-[#f4f0e6] transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#183a2b] text-white flex items-center justify-center">
-                    <CalendarDays className="w-4 h-4 text-[#d7dfc8]" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-[#183a2b]">Adventures &amp; Schedules</div>
-                    <div className="text-[10px] text-[#667068]">Manage slots, guides &amp; batches</div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#183a2b] group-hover:translate-x-1 transition-transform" />
-              </Link>
-
-              <Link
-                href="/admin/payments"
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#f4f0e6]/60 border border-[#183a2b]/8 hover:border-[#183a2b]/20 hover:bg-[#f4f0e6] transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#183a2b] text-white flex items-center justify-center">
-                    <CreditCard className="w-4 h-4 text-[#d7dfc8]" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-[#183a2b]">Payment Verification</div>
-                    <div className="text-[10px] text-[#667068]">Inspect GCash &amp; bank slips</div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#183a2b] group-hover:translate-x-1 transition-transform" />
-              </Link>
-
-              <Link
-                href="/admin/adventures"
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#f4f0e6]/60 border border-[#183a2b]/8 hover:border-[#183a2b]/20 hover:bg-[#f4f0e6] transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#183a2b] text-white flex items-center justify-center">
-                    <Mountain className="w-4 h-4 text-[#d7dfc8]" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-[#183a2b]">Manage Expeditions</div>
-                    <div className="text-[10px] text-[#667068]">Create, edit pricing &amp; trails</div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#183a2b] group-hover:translate-x-1 transition-transform" />
-              </Link>
-
-              <Link
-                href="/admin/users"
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#f4f0e6]/60 border border-[#183a2b]/8 hover:border-[#183a2b]/20 hover:bg-[#f4f0e6] transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#183a2b] text-white flex items-center justify-center">
-                    <Users className="w-4 h-4 text-[#d7dfc8]" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-[#183a2b]">Coordinators & Roles</div>
-                    <div className="text-[10px] text-[#667068]">Assign trail coordinators</div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#183a2b] group-hover:translate-x-1 transition-transform" />
-              </Link>
-
-              <Link
-                href="/admin/announcements"
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#f4f0e6]/60 border border-[#183a2b]/8 hover:border-[#183a2b]/20 hover:bg-[#f4f0e6] transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#c56a43] text-white flex items-center justify-center">
-                    <Megaphone className="w-4 h-4 text-white" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-[#183a2b]">Trail Advisories</div>
-                    <div className="text-[10px] text-[#667068]">Weather & safety notices</div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#183a2b] group-hover:translate-x-1 transition-transform" />
-              </Link>
+        <div className="space-y-4">
+          {/* Booking status */}
+          <div className={`${card} p-5`}>
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-display text-base font-medium text-forest">Booking status</h2>
+              <span className="text-xs text-muted tabular-nums">{bookings.length} total</span>
             </div>
-          </div>
-
-          {/* Active Advisories Card */}
-          <div className="rounded-[28px] border border-[#183a2b]/10 bg-[#183a2b] p-6 text-white shadow-md">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#d7dfc8]">
-                Active Announcements
-              </span>
-              <Link href="/admin/announcements" className="text-[10px] text-white/70 hover:text-white underline">
-                Manage
-              </Link>
-            </div>
-
-            {announcements.length > 0 ? (
-              <div className="space-y-3 mt-3">
-                {announcements.slice(0, 2).map((a) => (
-                  <div key={a.id} className="p-3 rounded-xl bg-white/10 border border-white/10 text-xs">
-                    <div className="font-bold text-[#d7dfc8]">{a.title}</div>
-                    <div className="text-white/80 line-clamp-2 mt-1 text-[11px]">{a.content}</div>
-                  </div>
+            {/* The list below carries the same numbers, so the bar itself is decorative for screen readers */}
+            <div className="mt-4 flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-forest/5" aria-hidden>
+              {bookings.length > 0 &&
+                statusSplit.filter((x) => x.count > 0).map((x) => (
+                  <div key={x.key} className={x.color} style={{ width: `${(x.count / bookings.length) * 100}%` }} />
                 ))}
-              </div>
-            ) : (
-              <p className="text-xs text-white/60 mt-2">
-                No active trail warnings or announcements posted.
-              </p>
-            )}
+            </div>
+            <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
+              {statusSplit.map((x) => (
+                <li key={x.key} className="flex items-center gap-2 text-xs">
+                  <span className={`w-3 h-3 rounded-[3px] ${x.color}`} />
+                  <span className="text-forest">{x.label}</span>
+                  <span className="ml-auto font-medium text-forest tabular-nums">{x.count}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
 
-      {/* ── EXPEDITION PREVIEW GRID ── */}
-      <section className="rounded-[28px] border border-[#183a2b]/10 bg-white p-6 sm:p-8 shadow-sm">
-        <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
-          <div>
-            <h2 className="font-display text-xl font-bold text-[#183a2b]">Current Expedition Routes</h2>
-            <p className="text-xs text-[#667068] mt-0.5">Quick overview of published adventures</p>
+      {/* ══ TIER 4: reference (smallest) ══ */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4 phone:grid-cols-1">
+        {/* Adventures */}
+        <div className={`${card} p-5`}>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-medium text-forest">Adventures</h2>
+            <Link href="/admin/adventures" className="tap text-xs font-medium text-forest hover:text-clay">View all</Link>
           </div>
-          <Link
-            href="/admin/adventures"
-            className="text-xs font-bold text-[#183a2b] hover:text-[#c56a43] flex items-center gap-1"
-          >
-            Full catalogue <span>→</span>
-          </Link>
+          <ul className="space-y-2.5">
+            {adventures.slice(0, 4).map((adv) => (
+              <li key={adv.id}>
+                <Link href={`/admin/adventures/${adv.id}`} className="group flex items-center gap-3 phone:min-h-[44px]">
+                  <img src={adv.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0 bg-forest/10" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-forest truncate group-hover:text-clay">{adv.title}</p>
+                    <p className="flex items-center gap-1 text-2xs text-muted truncate">
+                      <MapPin className="w-3 h-3 shrink-0" /> {adv.location}
+                    </p>
+                  </div>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${adv.active ? 'bg-emerald-600' : 'bg-gray-400'}`} title={adv.active ? 'Active' : 'Draft'} />
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {adventures.slice(0, 3).map((adv) => (
-            <div
-              key={adv.id}
-              className="rounded-2xl border border-gray-100 overflow-hidden bg-[#faf8f5] hover:shadow-md transition-shadow"
-            >
-              <div className="relative h-40 bg-gray-200">
-                <img src={adv.imageUrl} alt={adv.title} className="w-full h-full object-cover" />
-                <span className="absolute top-3 right-3 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-sm">
-                  ₱{adv.price.toLocaleString()}
-                </span>
-                <span
-                  className={`absolute top-3 left-3 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    adv.active ? 'bg-emerald-600 text-white' : 'bg-gray-600 text-white'
-                  }`}
-                >
-                  {adv.active ? 'Active' : 'Draft'}
-                </span>
-              </div>
-              <div className="p-4">
-                <div className="font-bold text-sm text-[#183a2b] line-clamp-1">{adv.title}</div>
-                <div className="flex items-center gap-1 text-xs text-[#667068] mt-1">
-                  <MapPin className="w-3 h-3 text-[#c56a43]" />
-                  <span className="truncate">{adv.location}</span>
-                </div>
-                <div className="mt-4 pt-3 border-t border-gray-200/60 flex items-center justify-between">
-                  <span className="text-[10px] text-[#667068] font-bold uppercase">
-                    Max {adv.maxParticipants} Pax
-                  </span>
-                  <Link
-                    href={`/admin/adventures/${adv.id}`}
-                    className="text-xs font-bold text-[#183a2b] hover:underline"
-                  >
-                    Edit Route →
-                  </Link>
-                </div>
-              </div>
-            </div>
+        {/* Shortcuts */}
+        <nav className={`${card} p-5`} aria-label="Shortcuts">
+          <h2 className="text-sm font-medium text-forest mb-2">Shortcuts</h2>
+          {[
+            { href: '/admin/adventures', icon: Mountain, label: 'Adventures & schedules' },
+            { href: '/admin/bookings?tab=review', icon: CreditCard, label: 'Verify payments' },
+            { href: '/admin/users', icon: Users, label: 'Users & coordinators' },
+            { href: '/admin/announcements', icon: Megaphone, label: 'Trail advisories' },
+          ].map(({ href, icon: Icon, label }) => (
+            <Link key={label} href={href} className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-2 phone:[&>span]:text-sm hover:bg-sand/60 transition-colors">
+              <Icon className="w-4 h-4 text-forest/60" />
+              <span className="text-xs font-medium text-forest">{label}</span>
+              <ArrowRight className="ml-auto w-3.5 h-3.5 text-forest/30 group-hover:text-forest transition-colors" />
+            </Link>
           ))}
+        </nav>
+
+        {/* Announcements */}
+        <div className={`${card} p-5`}>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-medium text-forest">Announcements</h2>
+            <Link href="/admin/announcements" className="tap text-xs font-medium text-forest hover:text-clay">Manage</Link>
+          </div>
+          {announcements.length > 0 ? (
+            <ul className="mt-2 divide-y divide-forest/10">
+              {announcements.slice(0, 3).map((a) => (
+                <li key={a.id} className="py-2">
+                  <p className="text-xs font-medium text-forest line-clamp-1">{a.title}</p>
+                  <p className="text-2xs text-muted line-clamp-1 mt-0.5">{a.content}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted mt-2">No active announcements</p>
+          )}
         </div>
       </section>
     </main>

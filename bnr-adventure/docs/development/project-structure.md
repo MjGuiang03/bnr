@@ -1,0 +1,274 @@
+# Project structure
+
+All paths start from `bnr-adventure/`. Updated 2026-12-18 after the frontend / backend / shared reorganization.
+
+## The rule
+
+`src/` has three code areas. Each has one job, and imports go in one direction only:
+
+| Folder | Runs in | Can import from | Must not import from |
+|---|---|---|---|
+| `src/frontend/` | Browser (`'use client'` pages and components) | `shared/` | `backend/` |
+| `src/backend/` | Server only (API routes, middleware) | `shared/` | `frontend/` |
+| `src/shared/` | Both | `shared/` only | `frontend/`, `backend/` |
+| `src/app/` | Next.js routes | all three. Pages use `frontend/`, `app/api/*` uses `backend/`. | |
+
+Where to look when debugging:
+
+- A screen looks or acts wrong: `src/app/(group)/<page>` then `src/frontend/components/<area>/`.
+- Data is wrong in database mode: `src/app/api/rpc/route.ts` then `src/backend/data/prisma/<domain>.ts`.
+- Data is wrong in browser-storage mode: `src/shared/localStore/index.ts`.
+- Login, session or permission problem: `src/backend/auth/`.
+- Upload problem: `src/backend/services/r2.ts` and `src/shared/config/uploadLimits.ts`.
+
+## Repository layout
+
+```text
+BNR/                      Git root
+├── README.md             Old project README (copy of bnr-adventure/README.md)
+├── package.json          Only autoprefixer. Not used by the application.
+└── bnr-adventure/        The application
+    ├── docs/             This documentation
+    ├── prisma/           Database schema, migrations, seed
+    ├── src/              Application source (see below)
+    ├── PRODUCT.md        Product description (users, purpose, principles)
+    ├── README.md         Old README. Partly out of date. See KI-10.
+    ├── next.config.js    Next.js configuration
+    ├── tailwind.config.ts
+    ├── postcss.config.js
+    ├── tsconfig.json     `@/*` maps to `src/*`
+    ├── .env.example      Template for environment variables
+    └── skills-lock.json  Lock file for AI assistant skills. Not used by the application.
+```
+
+```text
+src/
+├── app/                        Routes only. Folders in (parens) are route groups: they do not change URLs.
+│   ├── (public)/               /, /adventures, /adventures/:id, /book/:id
+│   ├── (auth)/                 /login, /register, /forgot-password, /reset-password
+│   ├── (member)/               /home, /my-bookings, /bookings/:id/*, /notifications, /profile, /saved, /settings, /support
+│   ├── admin/                  /admin/* (admin only, checked by middleware)
+│   ├── api/                    Backend HTTP entry points (REST + /api/rpc)
+│   └── layout.tsx, error.tsx, loading.tsx, not-found.tsx, globals.css
+├── frontend/                   Browser code
+│   ├── components/
+│   │   ├── ui/                 Generic building blocks
+│   │   ├── layout/             App frame: shell, header, sidebar, footer
+│   │   ├── auth/               Login and registration UI
+│   │   ├── adventures/         Adventure cards, rows, gallery
+│   │   ├── bookings/           Booking form
+│   │   └── admin/              Admin-only widgets
+│   ├── data/                   How pages read and write data
+│   ├── hooks/                  React hooks
+│   └── lib/                    Browser helpers
+├── backend/                    Server-only code
+│   ├── auth/                   Passwords, session cookie, email tokens, route guards
+│   ├── data/                   Server data facade + Postgres implementation (one file per domain)
+│   ├── db/                     Prisma client
+│   ├── http/                   Rate limiting
+│   └── services/               Email (Resend), file storage (Cloudflare R2)
+├── shared/                     Code safe in browser and server
+│   ├── config/                 Feature switches, upload limits
+│   ├── lib/                    Pure helpers (revenue maths, memory cache)
+│   ├── localStore/             Browser-storage data mode (demo data)
+│   └── types/                  All shared TypeScript types
+└── middleware.ts               Guards /admin/*
+```
+
+## `prisma/`
+
+| Path | Purpose |
+|---|---|
+| `prisma/schema.prisma` | Data model for PostgreSQL. 14 models and 1 enum. See [database schema](../database/database-schema.md). |
+| `prisma/migrations/20261216130053_init/` | First migration. Makes all tables except `AuthToken`. |
+| `prisma/migrations/20261216130424_qr_codes_review_booking_indexes/` | Adds `Review.bookingId`, QR URL columns, and 3 indexes. |
+| `prisma/migrations/20261216133849_email_auth_tokens/` | Adds `User.emailVerified` and the `AuthToken` table. |
+| `prisma/migrations/20261217090000_adventure_gallery/` | Adds `Adventure.images`. |
+| `prisma/migrations/20261218000000_idempotency_ratelimit_restrict/` | Idempotency keys, `RateLimit` table, restrictive foreign keys. |
+| `prisma/migrations/migration_lock.toml` | Prisma lock file. Do not edit. |
+| `prisma/seed.mjs` | Makes the first admin, sample adventures, departures, and settings. |
+
+## `src/app/` (routes)
+
+### Public pages: `src/app/(public)/`
+
+| Path | URL | Purpose | Data access |
+|---|---|---|---|
+| `page.tsx` | `/` | Landing page for visitors. Sends logged-in users to `/home` or `/admin`. | `getAllAdventures`, `getAllVideos` |
+| `adventures/page.tsx` | `/adventures` | Adventure list with filter, search, and pages. | `getAllAdventures` |
+| `adventures/[id]/page.tsx` | `/adventures/:id` | Adventure detail. Opens the booking modal when the URL has `?book=1`. | `getAdventureById`, `getAllVideos` |
+| `book/[id]/page.tsx` | `/book/:id` | Redirect to `/adventures/:id?book=1`. | none |
+
+### Auth pages: `src/app/(auth)/`
+
+| Path | URL | Purpose | Data access |
+|---|---|---|---|
+| `login/page.tsx` | `/login` | Login form. Supports `?next=`. | `POST /api/auth/login` |
+| `register/page.tsx` | `/register` | Registration form. | `POST /api/auth/register` |
+| `forgot-password/page.tsx` | `/forgot-password` | Ask for a reset link. | `POST /api/auth/forgot-password` |
+| `reset-password/page.tsx` | `/reset-password` | Set a new password with a token. | `POST /api/auth/reset-password` |
+
+### Member pages: `src/app/(member)/`
+
+| Path | URL | Purpose | Data access |
+|---|---|---|---|
+| `home/page.tsx` | `/home` | Start page for logged-in users. Adventure rows by category. | `getAllAdventures`, `getAllDepartureBatches` |
+| `bookings/[id]/page.tsx` | `/bookings/:id` | Booking voucher and status. | `getBookingById`, `GET /api/bookings/:id` |
+| `bookings/[id]/payment/page.tsx` | `/bookings/:id/payment` | Payment instructions and receipt upload. | `getSystemConfig`, `POST /api/media/presign`, `POST /api/bookings/:id/payment` |
+| `bookings/[id]/prep/page.tsx` | `/bookings/:id/prep` | Packing checklist, assembly details, waiver form. | `getWaiverByBookingId`, `POST /api/bookings/:id/waiver` |
+| `my-bookings/page.tsx` | `/my-bookings` | List of the user's bookings. Review ("Summit Logbook") form. | `GET /api/bookings?userId=`, `POST /api/reviews` |
+| `saved/page.tsx` | `/saved` | Saved adventures. | `getSavedAdventureIds`, `toggleSavedAdventure` |
+| `notifications/page.tsx` | `/notifications` | Notification list. | `getAllNotifications`, `markNotificationAsRead`, `markAllNotificationsAsRead` |
+| `profile/page.tsx` | `/profile` | Profile summary and booking counts. | `GET /api/bookings?userId=` |
+| `settings/page.tsx` | `/settings` | Edit profile and change password. | `updateUser`, `POST /api/auth/password` |
+| `support/page.tsx` | `/support` | Contact details and support tickets. | `getSystemConfig`, `getAllSupportTickets`, `createSupportTicket` |
+
+### Root files: `src/app/`
+
+| Path | Purpose |
+|---|---|
+| `layout.tsx` | Root layout. Fonts, metadata, `MobileShell`. |
+| `error.tsx`, `not-found.tsx`, `loading.tsx` | Error, 404, and loading screens. |
+| `globals.css` | Global styles and CSS variables (font sizes for phones). |
+
+### Admin pages: `src/app/admin/`
+
+The middleware lets only `ADMIN` users open these pages.
+
+| Path | URL | Purpose |
+|---|---|---|
+| `layout.tsx` | `/admin/*` | Admin layout, side menu, top bar. Calls `GET /api/auth/me`. |
+| `page.tsx` | `/admin` | Dashboard: counts, revenue, monthly chart, recent bookings. |
+| `reports/page.tsx` | `/admin/reports` | Revenue and booking reports for a period. |
+| `adventures/page.tsx` | `/admin/adventures` | Adventure list, create form, departure batches. |
+| `adventures/[id]/page.tsx` | `/admin/adventures/:id` | Edit or delete one adventure. |
+| `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review. Supports `?tab=review` and `?booking=<id>`. |
+| `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
+| `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": manifest for each departure, waivers, check-in. |
+| `videos/page.tsx` | `/admin/videos` | Upload and manage videos. |
+| `users/page.tsx` | `/admin/users` | User list, roles, make accounts. |
+| `announcements/page.tsx` | `/admin/announcements` | Publish and delete announcements. |
+| `audit-logs/page.tsx` | `/admin/audit-logs` | Audit log list. |
+| `settings/page.tsx` | `/admin/settings` | Organization details, payment accounts, QR images, deposit percent, cancellation policy. |
+
+### API routes: `src/app/api/`
+
+| Path | Methods | Document |
+|---|---|---|
+| `rpc/route.ts` | POST | [RPC reference](../api/rpc-reference.md) |
+| `auth/login/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/register/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/logout/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/me/route.ts` | GET | [Authentication API](../api/authentication-api.md) |
+| `auth/password/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/forgot-password/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/reset-password/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/send-verification/route.ts` | POST | [Authentication API](../api/authentication-api.md) |
+| `auth/verify-email/route.ts` | GET | [Authentication API](../api/authentication-api.md) |
+| `bookings/route.ts` | GET, POST | [API reference](../api/api-reference.md) |
+| `bookings/[id]/route.ts` | GET, PUT | [API reference](../api/api-reference.md) |
+| `bookings/[id]/payment/route.ts` | GET, POST | [API reference](../api/api-reference.md) |
+| `bookings/[id]/waiver/route.ts` | GET, POST | [API reference](../api/api-reference.md) |
+| `reviews/route.ts` | GET, POST | [API reference](../api/api-reference.md) |
+| `media/presign/route.ts` | POST | [API reference](../api/api-reference.md) |
+| `media/route.ts` | DELETE | [API reference](../api/api-reference.md) |
+| `admin/users/route.ts` | GET, POST, PUT | [API reference](../api/api-reference.md) |
+
+## `src/frontend/` (browser)
+
+### `frontend/data/`
+
+| File | Import as | Purpose |
+|---|---|---|
+| `client.ts` | `@/frontend/data/client` | **The only data entry point for pages and components.** Picks `rpc.ts` or `shared/localStore` from `USE_DATABASE`. |
+| `rpc.ts` | (via `client.ts`) | Calls `POST /api/rpc`. Also `setCurrentUser`, `getCurrentUser`, `logout`, `RpcError`. |
+
+### `frontend/components/`
+
+| Folder | Files |
+|---|---|
+| `ui/` | `Dialog.tsx` (modal, bottom sheet on phones), `useConfirm.tsx` (replaces `window.confirm`), `DragScroll.tsx` (drag/wheel/swipe strip) |
+| `layout/` | `MobileShell.tsx` (phone shell: top bar, bottom tabs, "More" sheet), `AppHeader.tsx`, `AppSidebar.tsx`, `Footer.tsx` |
+| `auth/` | `AuthModal.tsx` (login/registration panel), `AuthCard.tsx` (frame for password pages), `EmailVerifyNotice.tsx` |
+| `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
+| `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names) |
+| `admin/` | `TripForm.tsx` (adventure form, `tripDuration`), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
+
+### `frontend/hooks/`
+
+| File | Purpose |
+|---|---|
+| `useAppAuth.ts` | Current user for member pages. Confirms the session with `GET /api/auth/me`. Sends expired sessions to `/login`. |
+| `usePhone.ts` | `usePhone`, `isPhone`, `prefersReducedMotion`. |
+| `useSheetDrag.ts` | Drag to close a bottom sheet. |
+| `useOnline.ts` | Browser online status. |
+
+### `frontend/lib/`
+
+| File | Purpose |
+|---|---|
+| `friendlyError.ts` | Changes errors into safe messages. |
+| `idempotencyKey.ts` | Random key per form submit so retries do not duplicate bookings or receipts. |
+
+## `src/backend/` (server only)
+
+### `backend/data/`
+
+| File | Import as | Purpose |
+|---|---|---|
+| `index.ts` | `@/backend/data` | **The only data entry point for API routes.** Picks `prisma/` or `shared/localStore` from `USE_DATABASE`. |
+| `prisma/index.ts` | (via `index.ts`) | Barrel for the Postgres implementation. |
+| `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`. |
+| `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). |
+| `prisma/users.ts` | | Users, login lookup, roles. |
+| `prisma/bookings.ts` | | Booking creation (price and capacity rules), status, stats, check-in. |
+| `prisma/payments.ts` | | Payment receipts and verification. |
+| `prisma/departures.ts` | | Departure batches. |
+| `prisma/notifications.ts`, `announcements.ts`, `waivers.ts`, `reviews.ts`, `savedAdventures.ts`, `auditLogs.ts`, `systemConfig.ts`, `supportTickets.ts`, `videos.ts` | | One domain each. |
+
+To add a data function: write it in the matching `prisma/<domain>.ts`, add the same function to `shared/localStore/index.ts`, add the name to the export list in `backend/data/index.ts` (and `frontend/data/client.ts` if pages call it), then allow it in `app/api/rpc/route.ts`.
+
+### Other backend folders
+
+| File | Purpose |
+|---|---|
+| `db/prisma.ts` | Single `PrismaClient` instance. |
+| `auth/session.ts` | JWT session cookie: `signSession`, `readSession`, `setSessionCookie`, `clearSessionCookie`, `isStaff`, `isAdmin`. Edge-safe (used by middleware). |
+| `auth/guards.ts` | `requireUser`, `requireAdmin`, `requireOwnBooking`, `deny`. |
+| `auth/password.ts` | `hashPassword`, `verifyPassword`. `hasPermission` (not used). |
+| `auth/tokens.ts` | One-time email tokens: `issueToken`, `consumeToken`. |
+| `http/rateLimit.ts` | Fixed-window rate limiting: `tooMany`, `clientIp`. |
+| `services/email.ts` | `sendEmail` through Resend, templates, `appUrl`. |
+| `services/r2.ts` | Cloudflare R2: `isR2Configured`, `createR2PresignedUploadUrl`, `deleteR2Object`, `buildR2PublicUrl`. |
+
+## `src/shared/` (browser and server)
+
+| File | Purpose |
+|---|---|
+| `config/features.ts` | Feature switches: `USE_DATABASE`, `EMAIL_AUTH_ENABLED`, `ADMIN_TODO_ENABLED`. |
+| `config/uploadLimits.ts` | `MAX_VIDEO_BYTES` (100 MB), `MAX_IMAGE_BYTES` (10 MB), `uploadSizeError`. |
+| `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
+| `lib/cache.ts` | In-memory TTL cache and `cacheHeaders`. |
+| `localStore/index.ts` | Browser-storage data mode: demo data, `localStorage`, server memory copy. |
+| `localStore/demoSeed.ts` | `initializeSampleData` for browser-storage mode. |
+| `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
+
+## Files that are not used
+
+| File or symbol | Note |
+|---|---|
+| `src/frontend/components/admin/AdminTodo.tsx` | No page imports it yet. |
+| `src/frontend/components/layout/Footer.tsx` | No page imports it. |
+| `hasPermission` in `src/backend/auth/password.ts` | Not called. |
+| `isDatabaseConfigured` in `src/backend/db/prisma.ts` | Not called. |
+| `getCoordinatorStats` in `src/shared/localStore/index.ts` | Not called. |
+| `upsertBookingLocal` in `src/frontend/data/rpc.ts` | Empty function. Kept so old callers compile. |
+
+## Folders that are not part of the application
+
+| Folder | Content |
+|---|---|
+| `.claude/` | AI assistant skills and settings. |
+| `.impeccable/` | Output of a UI design audit tool. |
+| `.next/` | Build output. Do not commit. |
+| `node_modules/` | Packages. Do not commit. |

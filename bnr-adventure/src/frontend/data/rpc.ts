@@ -1,0 +1,185 @@
+// Browser-side data helpers. Each call goes to /api/rpc, which checks the session
+// and runs the matching function in src/backend/data/index.ts against Postgres.
+// Server code (API routes) must import from '@/backend/data' instead.
+
+import type {
+  Adventure,
+  User,
+  Booking,
+  Announcement,
+  UserRole,
+  PaymentReceipt,
+  DepartureBatch,
+  PaymentReceiptStatus,
+  Notification,
+  BookingWaiver,
+  Review,
+  AuditLog,
+  SystemConfig,
+  SupportTicket,
+  VideoItem,
+} from '@/shared/types';
+
+export class RpcError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+async function rpc<T>(fn: string, ...args: unknown[]): Promise<T> {
+  const res = await fetch('/api/rpc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ fn, args }),
+  });
+  let body: any = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* empty or non-JSON body */
+  }
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') {
+      // Session expired or missing: drop the cached profile so the UI shows the signed-out state.
+      setCurrentUser(null);
+    }
+    throw new RpcError(body?.error || 'Something went wrong. Try again.', res.status);
+  }
+  return body?.result as T;
+}
+
+// --- Adventures ---
+export const getAllAdventures = (activeOnly: boolean = true) => rpc<Adventure[]>('getAllAdventures', activeOnly);
+export const getAdventureById = (id: string) => rpc<Adventure | null>('getAdventureById', id);
+export const createAdventure = (adventure: Omit<Adventure, 'id' | 'createdAt' | 'updatedAt'> | Adventure, _userId?: string) =>
+  rpc<Adventure>('createAdventure', adventure);
+export const updateAdventure = (id: string, updates: Partial<Adventure>) => rpc<Adventure | null>('updateAdventure', id, updates);
+export const deleteAdventure = (id: string) => rpc<boolean>('deleteAdventure', id);
+
+// --- Users ---
+export const getAllUsers = () => rpc<User[]>('getAllUsers');
+export const getUserById = (id: string) => rpc<User | null>('getUserById', id);
+export async function updateUser(userId: string, data: Partial<Omit<User, 'id'>>): Promise<User | null> {
+  const user = await rpc<User | null>('updateUser', userId, data);
+  const current = getCurrentUser();
+  if (user && current && current.id === userId) setCurrentUser({ ...current, ...user });
+  return user;
+}
+export const updateUserRole = (userId: string, role: UserRole) => rpc<boolean>('updateUserRole', userId, role);
+
+// --- Bookings (created through POST /api/bookings) ---
+export const getBookingById = (id: string) => rpc<Booking | null>('getBookingById', id);
+export const getAllBookings = () => rpc<Booking[]>('getAllBookings');
+export const getBookingsByUser = (userId: string) => rpc<Booking[]>('getBookingsByUser', userId);
+export const updateBookingStatus = (id: string, status: 'confirmed' | 'pending' | 'completed' | 'cancelled') =>
+  rpc<boolean>('updateBookingStatus', id, status);
+/** No longer needed: bookings live on the server. Kept so older callers compile. */
+export async function upsertBookingLocal(_booking: Booking): Promise<void> {}
+
+// --- Announcements ---
+export const createAnnouncement = (
+  title: string,
+  content: string,
+  targetRole: 'all' | 'users' | 'coordinators' | 'admins',
+  priority: 'low' | 'medium' | 'high'
+) => rpc<Announcement>('createAnnouncement', title, content, targetRole, priority);
+export const getAllAnnouncements = () => rpc<Announcement[]>('getAllAnnouncements');
+export const deleteAnnouncement = (id: string) => rpc<boolean>('deleteAnnouncement', id);
+
+// --- Signed-in profile cache (display only; the server trusts the httpOnly cookie) ---
+const CURRENT_USER_KEY = 'bnr-current-user';
+export function setCurrentUser(user: User | null): void {
+  if (typeof window === 'undefined') return;
+  if (user) localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  else {
+    localStorage.removeItem(CURRENT_USER_KEY);
+    sessionStorage.removeItem('user');
+  }
+  window.dispatchEvent(new Event('storage'));
+}
+export function getCurrentUser(): User | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(CURRENT_USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+/** Ends the session on the server and clears the cached profile. */
+export async function logout(): Promise<void> {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } finally {
+    setCurrentUser(null);
+  }
+}
+
+// --- Stats ---
+export const getUserStats = (userId: string) =>
+  rpc<{ totalBookings: number; completedTrips: number }>('getUserStats', userId);
+
+// --- Payments ---
+export const getAllPaymentReceipts = () => rpc<PaymentReceipt[]>('getAllPaymentReceipts');
+export const getPaymentReceiptById = (id: string) => rpc<PaymentReceipt | null>('getPaymentReceiptById', id);
+export const getPaymentReceiptsByBookingId = (bookingId: string) =>
+  rpc<PaymentReceipt[]>('getPaymentReceiptsByBookingId', bookingId);
+export const createPaymentReceipt = (
+  receipt: Omit<PaymentReceipt, 'id' | 'status' | 'submittedAt'> & { status?: PaymentReceiptStatus; r2Key?: string }
+) => rpc<PaymentReceipt>('createPaymentReceipt', receipt);
+export const updatePaymentReceiptStatus = (id: string, status: PaymentReceiptStatus, rejectionReason?: string) =>
+  rpc<PaymentReceipt | null>('updatePaymentReceiptStatus', id, status, rejectionReason);
+
+// --- Departure batches ---
+export const getAllDepartureBatches = () => rpc<DepartureBatch[]>('getAllDepartureBatches');
+export const getDepartureBatchById = (id: string) => rpc<DepartureBatch | null>('getDepartureBatchById', id);
+export const getDepartureBatchesByAdventure = (adventureId: string) =>
+  rpc<DepartureBatch[]>('getDepartureBatchesByAdventure', adventureId);
+export const createDepartureBatch = (batch: Omit<DepartureBatch, 'id' | 'bookedSlots' | 'createdAt' | 'updatedAt'>) =>
+  rpc<DepartureBatch>('createDepartureBatch', batch);
+export const updateDepartureBatch = (id: string, updates: Partial<DepartureBatch>) =>
+  rpc<DepartureBatch | null>('updateDepartureBatch', id, updates);
+export const deleteDepartureBatch = (id: string) => rpc<boolean>('deleteDepartureBatch', id);
+
+// --- Notifications ---
+export const getAllNotifications = (userId?: string) => rpc<Notification[]>('getAllNotifications', userId);
+export const markNotificationAsRead = (id: string) => rpc<boolean>('markNotificationAsRead', id);
+export const markAllNotificationsAsRead = (userId: string) => rpc<boolean>('markAllNotificationsAsRead', userId);
+
+// --- Waivers & check-in ---
+export const getAllWaivers = () => rpc<BookingWaiver[]>('getAllWaivers');
+export const getWaiverByBookingId = (bookingId: string) => rpc<BookingWaiver | null>('getWaiverByBookingId', bookingId);
+export const submitWaiver = (waiver: Omit<BookingWaiver, 'id' | 'signedAt'>) => rpc<BookingWaiver>('submitWaiver', waiver);
+export const toggleBookingCheckIn = (bookingId: string, checkedIn: boolean) =>
+  rpc<boolean>('toggleBookingCheckIn', bookingId, checkedIn);
+
+// --- Saved trails ---
+export const getSavedAdventureIds = (userId: string) => rpc<string[]>('getSavedAdventureIds', userId);
+export const toggleSavedAdventure = (userId: string, adventureId: string) =>
+  rpc<string[]>('toggleSavedAdventure', userId, adventureId);
+
+// --- Reviews ---
+export const getAllReviews = (adventureId?: string) => rpc<Review[]>('getAllReviews', adventureId);
+export const createReview = (review: Omit<Review, 'id' | 'createdAt'>) => rpc<Review>('createReview', review);
+
+// --- Audit logs ---
+export const getAllAuditLogs = () => rpc<AuditLog[]>('getAllAuditLogs');
+export const createAuditLog = (log: Omit<AuditLog, 'id' | 'timestamp'>) => rpc<AuditLog>('createAuditLog', log);
+
+// --- System config ---
+export const getSystemConfig = () => rpc<SystemConfig>('getSystemConfig');
+export const updateSystemConfig = (updates: Partial<SystemConfig>) => rpc<SystemConfig>('updateSystemConfig', updates);
+
+// --- Support ---
+export const getAllSupportTickets = (userId?: string) => rpc<SupportTicket[]>('getAllSupportTickets', userId);
+export const createSupportTicket = (ticket: Omit<SupportTicket, 'id' | 'status' | 'createdAt'>) =>
+  rpc<SupportTicket>('createSupportTicket', ticket);
+export const resolveSupportTicket = (id: string) => rpc<boolean>('resolveSupportTicket', id);
+
+// --- Videos ---
+export const getAllVideos = (filters?: { placement?: 'landing' | 'adventure'; adventureId?: string; activeOnly?: boolean }) =>
+  rpc<VideoItem[]>('getAllVideos', filters);
+export const createVideo = (video: Omit<VideoItem, 'id' | 'createdAt' | 'updatedAt'>) => rpc<VideoItem>('createVideo', video);
+export const updateVideo = (id: string, updates: Partial<VideoItem>) => rpc<VideoItem | null>('updateVideo', id, updates);
+export const deleteVideo = (id: string) => rpc<VideoItem | null>('deleteVideo', id);

@@ -1,0 +1,96 @@
+# Adventure management module
+
+## 1. Overview
+
+An adventure is a trip product, for example "Mt. Pulag Sea of Clouds". Admins make and edit adventures. Visitors and travelers see active adventures.
+
+## 2. Responsibilities
+
+- Show adventures on the landing page, the home page, the list page, and the detail page.
+- Filter by category and difficulty. Search by text.
+- Let admins make, edit, hide, feature, and delete adventures.
+- Keep the cover photo, gallery photos, and one highlight video.
+
+## 3. Source files
+
+| File | Content |
+|---|---|
+| `src/app/(public)/page.tsx` | Landing page with adventures and landing videos |
+| `src/app/(member)/home/page.tsx` | Rows of adventures by category, for logged-in users |
+| `src/app/(public)/adventures/page.tsx` | List with category, difficulty, text search, and pages. Reads `?category=`. |
+| `src/app/(public)/adventures/[id]/page.tsx` | Detail page, gallery, booking modal (`?book=1`) |
+| `src/app/admin/adventures/page.tsx` | Admin list, create modal, departure batches |
+| `src/app/admin/adventures/[id]/page.tsx` | Admin edit and delete |
+| `src/frontend/components/admin/TripForm.tsx` | Form fields, `emptyTripDraft`, `tripDuration` |
+| `src/frontend/components/admin/AdventureMediaFields.tsx` | Photo and video upload to R2 |
+| `src/frontend/components/adventures/AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` | Display components |
+| `src/shared/types/index.ts` | `Adventure` type, `durationText` |
+| `src/shared/localStore/demoSeed.ts` | Demo adventures in browser-storage mode |
+| `prisma/seed.mjs` | Sample adventures in database mode |
+
+## 4. Important functions
+
+| Function | Behavior |
+|---|---|
+| `getAllAdventures(activeOnly = true)` | Returns adventures that are not soft-deleted. The RPC handler forces `activeOnly = true` for users who are not staff. |
+| `getAdventureById(id)` | The RPC handler returns `null` for an inactive adventure if the user is not staff. |
+| `createAdventure(adventure, userId)` | Saves allowed fields. `coordinatorId` falls back to the admin's ID. |
+| `updateAdventure(id, updates)` | Saves allowed fields. Returns `null` on error or for a soft-deleted trip. |
+| `deleteAdventure(id)` | Soft delete: sets `deletedAt`, `active = false`, `featured = false`. The row stays. [ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md) |
+| `durationText(a)` | Returns `durationLabel`, or the duration in hours. |
+| `tripDuration(draft)` | Makes the label ("4–6 hrs" or "2D/1N") and the minutes from the form. |
+
+## 5. Database dependencies
+
+Table `Adventure`. Child tables: `DepartureBatch`, `Booking`, `Review`, `Video`.
+
+## 6. API endpoints
+
+All adventure access uses RPC. See [RPC reference](../api/rpc-reference.md).
+
+| RPC function | Access |
+|---|---|
+| `getAllAdventures` | Public (inactive only for staff) |
+| `getAdventureById` | Public (inactive only for staff) |
+| `createAdventure` | Admin. Audit log `Created adventure`. |
+| `updateAdventure` | Admin. Audit log `Updated adventure`. |
+| `deleteAdventure` | Admin. Audit log `Deleted adventure`. |
+
+## 7. Inputs and outputs
+
+Input fields: see `ADVENTURE_FIELDS` in [database operations](../database/database-operations.md#input-filter).
+Output: the `Adventure` type.
+
+## 8. Validation rules
+
+The server does not validate adventure fields. It only filters the field names. The admin form (`TripForm`) does the checks in the browser. Detailed form rules are **not documented** here; read `src/frontend/components/admin/TripForm.tsx`.
+
+## 9. Business logic
+
+- `active = false` hides the adventure from travelers. Staff still see it.
+- `featured` marks an adventure for special display.
+- `imageUrl` is the cover. `images` holds more photos. In the admin editor, the first photo becomes `imageUrl` (code comment).
+- `price` is the price for one joiner. A departure batch can have a different price.
+- `maxParticipants` is the default seat limit for new departures.
+- When an admin makes an adventure with dates, the page makes one departure batch for each date. The batch uses the adventure's `maxParticipants` and `price`.
+- `location` is the destination. It is free text. No separate destination data exists.
+
+## 10. Error handling
+
+- RPC returns `403 Administrator access required.` for create, update, and delete by non-admins.
+- Admin pages show messages from `friendlyError` and `LoadError`.
+
+## 11. Dependencies
+
+- [Departure schedules](departure-schedules.md)
+- [Media](media-management.md)
+- [Booking management](booking-management.md)
+
+## 12. Known limitations
+
+- The admin pages cannot restore a deleted trip. To restore it, set `deletedAt` to null in the database.
+- In browser-storage mode, delete still removes the trip. [KI-05](../debugging/known-issues.md#ki-05)
+- No server-side validation of price, duration, or capacity. A negative or zero value is possible. **Not verified** in the UI.
+- `coordinatorId` has no foreign key.
+- Reviews are not shown on the detail page. [KI-18](../debugging/known-issues.md#ki-18)
+- No destination entity, no itinerary, no map. See [module index](README.md#modules-that-do-not-exist).

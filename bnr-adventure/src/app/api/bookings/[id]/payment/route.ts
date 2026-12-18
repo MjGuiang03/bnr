@@ -1,59 +1,60 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPaymentReceiptsByBookingId, createPaymentReceipt, getBookingById } from '@/lib/db';
+import { parseBody } from '@/backend/http/validate';
+import { paymentSchema } from '@/shared/validation';
+import { tooMany, HOUR } from '@/backend/http/rateLimit';
+import { getPaymentReceiptsByBookingId, createPaymentReceipt } from '@/backend/data';
+import { requireOwnBooking } from '@/backend/auth/guards';
+import { resolveReceiptUpload } from '@/backend/services/receipts';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const bookingId = params.id;
-    const receipts = await getPaymentReceiptsByBookingId(bookingId);
-    return NextResponse.json({ receipts });
-  } catch (error) {
-    return NextResponse.json(
-      { error: 'Failed to fetch payment receipts' },
-      { status: 500 }
-    );
-  }
+
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
+  const r = await requireOwnBooking(request, params.id);
+  if ('error' in r) return r.error;
+  return NextResponse.json({ receipts: await getPaymentReceiptsByBookingId(params.id) });
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
+  const r = await requireOwnBooking(request, params.id);
+  if ('error' in r) return r.error;
+  const limited = await tooMany(
+    [{ key: `payment:${r.session.id}`, limit: 10, windowSec: HOUR }],
+    'Too many payment submissions. Try again later or contact support.'
+  );
+  if (limited) return limited;
   try {
-    const bookingId = params.id;
-    const body = await request.json();
-    const { userId, adventureTitle, amount, paymentMethod, referenceNumber, receiptUrl, notes } = body;
-
-    if (!amount || !paymentMethod || !referenceNumber) {
-      return NextResponse.json(
-        { error: 'Amount, payment method, and reference number are required' },
-        { status: 400 }
-      );
+    const body = await request.json().catch(() => ({}));
+    const parsed = parseBody(paymentSchema, body);
+    if ('response' in parsed) return parsed.response;
+    const { amount: value, paymentMethod, referenceNumber, notes, idempotencyKey } = parsed.data;
+    const { receiptUrl, r2Key } = body ?? {};
+    if (r.booking.price && value > r.booking.price) {
+      const error = `The amount can’t be more than the booking total of ₱${r.booking.price.toLocaleString()}.`;
+      return NextResponse.json({ error, fields: { amount: error } }, { status: 400 });
     }
-
-    const booking = await getBookingById(bookingId);
-
-    const newReceipt = await createPaymentReceipt({
-      bookingId,
-      userId: userId || booking?.userId || 'guest',
-      adventureTitle: adventureTitle || booking?.adventureTitle || 'Expedition',
-      amount: Number(amount),
+    const stored = resolveReceiptUpload({ receiptUrl, r2Key }, r.session.id);
+    if ('error' in stored) {
+      return NextResponse.json({ error: stored.error }, { status: 400 });
+    }
+    if (r.booking.paymentStatus === 'verified') {
+      return NextResponse.json({ error: 'This booking is already paid.' }, { status: 409 });
+    }
+    const receipt = await createPaymentReceipt({
+      bookingId: params.id,
+      userId: r.booking.userId,
+      adventureTitle: r.booking.adventureTitle,
+      amount: value,
       paymentMethod,
-      referenceNumber,
-      receiptUrl: receiptUrl || 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&fit=crop',
-      notes: notes || '',
+      referenceNumber: referenceNumber.replace(/\s/g, ''),
+      receiptUrl: stored.receiptUrl,
+      r2Key: stored.r2Key,
+      notes: notes || undefined,
+      idempotencyKey,
     });
-
-    return NextResponse.json({
-      message: 'Payment receipt submitted successfully',
-      receipt: newReceipt,
-    }, { status: 201 });
+    return NextResponse.json({ message: 'Payment receipt submitted', receipt }, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { error: 'Failed to submit payment receipt' },
-      { status: 500 }
-    );
+    console.error('Submit receipt error:', error);
+    return NextResponse.json({ error: 'We couldn’t submit your receipt. Try again.' }, { status: 500 });
   }
 }

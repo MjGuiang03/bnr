@@ -1,16 +1,20 @@
-import type { Metadata } from "next";
-import { Bricolage_Grotesque, Manrope } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from "next";
+import { Figtree, Schibsted_Grotesk } from "next/font/google";
+import MobileShell from "@/frontend/components/layout/MobileShell";
+import "@/app/globals.css";
 
-const bricolage = Bricolage_Grotesque({
+// Headings and figures: Schibsted Grotesk, a sturdy grotesk with some character.
+// Body and UI: Figtree, friendly and legible at small sizes on phones.
+// next/font downloads both at build time and serves them from this site.
+const display = Schibsted_Grotesk({
   subsets: ["latin"],
-  variable: "--font-bricolage",
+  variable: "--font-display",
   display: "swap",
 });
 
-const manrope = Manrope({
+const sans = Figtree({
   subsets: ["latin"],
-  variable: "--font-manrope",
+  variable: "--font-sans",
   display: "swap",
 });
 
@@ -19,15 +23,23 @@ export const metadata: Metadata = {
   description: "Thoughtful mountain, island, and heritage adventures across the Philippines.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover", // lets the app bars extend under the notch and home indicator
+  interactiveWidget: "resizes-content", // keeps pinned buttons above the Android keyboard
+  themeColor: "#183a2b",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${bricolage.variable} ${manrope.variable}`}>
-      <body className="font-manrope antialiased bg-[#f4f0e6] text-[#1b241e]">
-        <main>{children}</main>
+    <html lang="en" className={`${display.variable} ${sans.variable}`}>
+      <body className="font-sans antialiased bg-sand text-ink">
+        <MobileShell>{children}</MobileShell>
       </body>
     </html>
   );

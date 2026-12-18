@@ -6,11 +6,22 @@
   :root {
     --forest: #183a2b;
     --forest-deep: #10271c;
-    --sand: #f4f0e6;
+    --sand: #f3f5f3;
     --moss: #d7dfc8;
     --clay: #c56a43;
     --ink: #1b241e;
     --muted: #667068;
+
+    --text-2xs: 11px;
+    --text-xs: 0.75rem;
+    --leading-xs: 1rem;
+    --text-sm: 0.875rem;
+    --leading-sm: 1.25rem;
+    --gutter: 48px; /* both sides of the landing page together */
+  }
+
+  h1, h2 {
+    line-height: 1.15;
   }
 
   html {
@@ -21,16 +32,34 @@
     margin: 0;
     background: var(--sand);
     color: var(--ink);
-    font-family: var(--font-manrope), 'Manrope', sans-serif;
+    font-family: var(--font-sans), 'Figtree', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
-  body.modal-open {
-    overflow: hidden;
+  .bnr-dialog::backdrop {
+    background: rgb(13 36 24 / 0.6);
+  }
+  .bnr-dialog--blur::backdrop {
+    background: rgb(13 36 24 / 0.35);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .bnr-dialog[open] {
+    animation: bnr-dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes bnr-dialog-in {
+    from { opacity: 0; transform: translateY(16px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bnr-dialog[open] { animation: none; }
+  }
+
+  .sheet-handle {
+    display: none;
   }
 
   h1, h2, h3, h4, .display {
-    font-family: var(--font-bricolage), 'Bricolage Grotesque', sans-serif;
+    font-family: var(--font-display), 'Schibsted Grotesk', system-ui, sans-serif;
   }
 }
 
@@ -44,4 +73,362 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+}
+
+
+/* ── Phone app layout (≤768px) ──────────────────────────────────────────────
+   Same range as the `phone:` screen in tailwind.config.ts. The helper classes
+   below do nothing on larger screens. They are scoped under .app so they win
+   over single utilities, including sm: ones. */
+@media screen and (max-width: 768px) {
+  :root {
+    --text-2xs: 12px;
+    --text-xs: 0.8125rem;
+    --leading-xs: 1.125rem;
+    --text-sm: 0.9375rem;
+    --leading-sm: 1.375rem;
+    --gutter: 32px;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    overscroll-behavior: none; /* no pull-to-refresh or page bounce behind the app bars */
+  }
+
+  /* Space taken by the app bars. Use these for sticky offsets. */
+  .app {
+    --app-top: 0px;
+    --app-bottom: 0px;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .app[data-bar] {
+    --app-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  }
+  .app[data-tabs] {
+    --app-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+    --safe-bottom: 0px; /* the tab bar already covers it */
+  }
+  .app-topbar {
+    height: var(--app-top);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .app-screen {
+    overflow-x: clip;
+    padding-bottom: var(--app-bottom);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  }
+  .app-screen .min-h-screen {
+    min-height: calc(100dvh - var(--app-top) - var(--app-bottom));
+  }
+  .app-tabbar {
+    height: var(--app-bottom);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: transform 200ms ease;
+  }
+  /* Out of the way while typing */
+  .app:has(.app-screen :is(input:not([type="checkbox"], [type="radio"]), textarea):focus) .app-tabbar {
+    transform: translateY(100%);
+  }
+
+  /* Touch: 44px targets and a pressed state in place of hover */
+  .app :is(a, button, [role="button"], summary, label, select) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .app :is(button, [role="button"], summary),
+  .app-tabbar a {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .app :is(button, summary):not([role="switch"]):not(.tap) {
+    min-height: 44px;
+  }
+  .app button:not([role="switch"]):not(.tap) {
+    min-width: 44px;
+  }
+  .app a:is([class*="rounded-full"], [class*="rounded-xl"], [class*="rounded-lg"]) {
+    min-height: 44px;
+  }
+  .app button:is([class~="p-1.5"], [class~="p-2"], [class~="p-2.5"]) > svg:only-child {
+    margin-inline: auto;
+  }
+  /* Small text links and switches keep their look; only the touch area grows */
+  .app .tap {
+    position: relative;
+  }
+  .app .tap::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  .app :is(button, a, [role="button"]) {
+    transition-property: color, background-color, border-color, opacity, scale;
+    transition-duration: 120ms;
+  }
+  .app :is(button:not(:disabled), a, [role="button"]):active {
+    opacity: 0.7;
+  }
+  .app :is(button:not(:disabled), a[class*="rounded-full"], a[class*="rounded-xl"]):active {
+    scale: 0.97;
+  }
+
+  /* Forms: 16px stops iOS from zooming in on focus */
+  .app :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+    font-size: 16px !important;
+    min-height: 48px;
+    min-width: 0;
+  }
+  .app input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    accent-color: var(--forest);
+  }
+  .app label:has(> input[type="checkbox"]) {
+    min-height: 44px;
+  }
+
+  /* Bottom sheets */
+  .sheet-handle {
+    display: block;
+    flex-shrink: 0;
+    width: 40px;
+    height: 5px;
+    margin: 8px auto 6px;
+    border-radius: 999px;
+    background: rgb(24 58 43 / 0.2);
+  }
+  .bnr-dialog[open] {
+    margin: auto 0 0 !important; /* a space-y-* parent would push it off the bottom edge */
+    animation: bnr-sheet-in 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .bnr-dialog::backdrop {
+    animation: app-fade-in 240ms ease;
+    transition: opacity 220ms ease;
+  }
+  .bnr-dialog.is-closing::backdrop {
+    opacity: 0;
+  }
+  @keyframes bnr-sheet-in {
+    from { transform: translateY(100%); }
+  }
+  @keyframes app-fade-in {
+    from { opacity: 0; }
+  }
+  /* The last block needs room for the home indicator */
+  .bnr-dialog .sheet-body:last-child {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+  .app .sheet-actions {
+    position: sticky;
+    bottom: -1rem;
+    z-index: 10;
+    display: flex;
+    gap: 0.75rem;
+    margin: 1rem -1rem -1rem !important; /* outranks a space-y-* parent */
+    padding: 0.75rem 1rem max(1rem, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgb(24 58 43 / 0.1);
+    background: #f9faf9;
+  }
+  .app .sheet-actions > :is(button, a) {
+    flex: 1;
+    min-height: 48px;
+    justify-content: center;
+    text-align: center;
+    border-radius: 999px;
+    font-size: 1rem;
+  }
+
+  /* Pinned primary action at the bottom of a screen. Last child of its container. */
+  .app .action-bar {
+    position: sticky;
+    bottom: var(--app-bottom);
+    z-index: 30;
+    align-items: center;
+    gap: 0.75rem;
+    margin-inline: -1rem;
+    padding: 0.75rem 1rem calc(0.75rem + var(--safe-bottom));
+    border-top: 1px solid rgb(24 58 43 / 0.1);
+    background: #fff;
+  }
+  .app .action-bar :is(button, a) {
+    min-height: 50px;
+    justify-content: center;
+    border-radius: 999px;
+    font-size: 1rem;
+  }
+
+  /* Floating "add" button */
+  .app .fab {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(var(--app-bottom) + 1rem);
+    z-index: 30;
+    min-height: 56px;
+    padding-inline: 1.25rem;
+    border-radius: 999px;
+    font-size: 1rem;
+    box-shadow: 0 2px 6px rgb(16 39 28 / 0.16), 0 12px 24px -6px rgb(16 39 28 / 0.3);
+    animation: app-fade-in 160ms 220ms ease backwards; /* after the screen transition */
+  }
+
+  /* Rows that swipe sideways, edge to edge. --snap sets the card width, so the next one peeks in. */
+  .app :is(.chip-row, .snap-row) {
+    display: flex;
+    flex-wrap: nowrap;
+    width: auto;
+    max-width: none;
+    margin-inline: -1rem;
+    padding: 2px 1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 1rem;
+    scrollbar-width: none;
+  }
+  .app :is(.chip-row, .snap-row)::-webkit-scrollbar {
+    display: none;
+  }
+  .app .chip-row {
+    gap: 0.5rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .app .chip-row > * {
+    flex: none;
+    border-radius: 999px;
+    font-size: var(--text-sm);
+  }
+  .app .chip-row > button:not([class~="bg-forest"]) {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px rgb(24 58 43 / 0.14);
+    border-color: transparent;
+  }
+  .app .snap-row {
+    gap: 0.75rem;
+    scroll-snap-type: x mandatory;
+  }
+  .app .snap-row > * {
+    flex: 0 0 var(--snap, 80%);
+    width: auto;
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .app .snap-row > :only-child {
+    flex-basis: 100%;
+  }
+
+  /* A hidden first block must not leave its space-y gap behind */
+  .app-screen [class*="space-y-"] > :is(.phone\:hidden, .phone\:contents):first-child + * {
+    margin-top: 0 !important;
+  }
+
+  /* Edge-to-edge section */
+  .app .bleed {
+    margin-inline: -1rem;
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* Tables become a list of cards. Cells with data-label show it on the left; the rest are the heading. */
+  .app .stack-table,
+  .app .stack-table tbody {
+    display: block;
+  }
+  .app .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app .stack-table tr {
+    position: relative;
+    display: block;
+    padding: 0.875rem 1rem;
+  }
+  .app .stack-table tr[role="button"]:active {
+    background: #f3f5f3;
+  }
+  .app .stack-table td {
+    display: block;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .app .stack-table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.5rem;
+    text-align: right;
+  }
+  .app .stack-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--muted);
+    font: 400 var(--text-sm) / var(--leading-sm) var(--font-sans), sans-serif;
+  }
+  .app .stack-table td:empty {
+    display: none;
+  }
+  .app .stack-table .truncate {
+    max-width: none;
+  }
+}
+
+@media screen and (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .bnr-dialog[open],
+  .bnr-dialog::backdrop,
+  .app .fab {
+    animation: none;
+  }
+}
+
+/* Admin: white containers sit on a pale page, so they get a clearer edge and a soft lift.
+   Scoped to the admin layout; form fields keep their own look. Only the faint default
+   outline is strengthened, so selected/hover borders (e.g. border-forest/40) still win. */
+.admin-surfaces .bg-white.rounded-2xl:not(input, select, textarea, label) {
+  box-shadow: 0 1px 2px rgb(16 39 28 / 0.06), 0 4px 14px -6px rgb(16 39 28 / 0.12);
+}
+.admin-surfaces .bg-white.rounded-2xl:is([class~="border-forest/10"], [class~="border-gray-100"]) {
+  border-color: rgb(24 58 43 / 0.16);
+}
+@media screen and (max-width: 768px) {
+  /* Boxes that drop their card look on phones shouldn't keep the shadow */
+  .admin-surfaces [class*="phone:bg-transparent"],
+  .admin-surfaces [class*="phone:border-0"] {
+    box-shadow: none;
+  }
+}
+@media print {
+  .admin-surfaces * {
+    box-shadow: none !important;
+  }
+}
+
+/* Fields with a validation error (useFormValidation sets aria-invalid). */
+input[aria-invalid='true'],
+textarea[aria-invalid='true'],
+select[aria-invalid='true'] {
+  border-color: rgb(225 29 72) !important;
+}
+input[aria-invalid='true']:focus,
+textarea[aria-invalid='true']:focus,
+select[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px rgb(225 29 72 / 0.15) !important;
 }
