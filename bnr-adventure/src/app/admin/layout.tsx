@@ -3,11 +3,12 @@
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import OfflineBanner from '@/frontend/components/admin/OfflineBanner';
+import { logout } from '@/frontend/data/client';
 import {
   LayoutDashboard,
   Mountain,
   Calendar,
-  CreditCard,
   ClipboardList,
   Users,
   Megaphone,
@@ -41,31 +42,30 @@ const adminNavSections: AdminNavSection[] = [
     title: 'Overview',
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-      { href: '/admin/reports', label: 'Analytics & Reports', icon: BarChart3 },
+      { href: '/admin/reports', label: 'Reports', icon: BarChart3 },
     ],
   },
   {
     title: 'Operations & Trails',
     items: [
-      { href: '/admin/adventures', label: 'Adventures & Schedules', icon: Mountain },
-      { href: '/admin/bookings', label: 'Bookings', icon: Calendar },
-      { href: '/admin/coordinators', label: 'Trail Manifests', icon: ClipboardList },
-      { href: '/admin/videos', label: 'Videos & Media', icon: Video },
+      { href: '/admin/adventures', label: 'Adventures', icon: Mountain },
+      { href: '/admin/bookings', label: 'Bookings & payments', icon: Calendar },
+      { href: '/admin/coordinators', label: 'Joiner list', icon: ClipboardList },
+      { href: '/admin/videos', label: 'Videos', icon: Video },
     ],
   },
   {
     title: 'Finance & Community',
     items: [
-      { href: '/admin/payments', label: 'Payments', icon: CreditCard },
-      { href: '/admin/users', label: 'Users & Roles', icon: Users },
+      { href: '/admin/users', label: 'Users and roles', icon: Users },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
     ],
   },
   {
     title: 'System & Security',
     items: [
-      { href: '/admin/audit-logs', label: 'Audit Logs', icon: ShieldAlert },
-      { href: '/admin/settings', label: 'Platform Settings', icon: Settings },
+      { href: '/admin/audit-logs', label: 'Audit logs', icon: ShieldAlert },
+      { href: '/admin/settings', label: 'Platform settings', icon: Settings },
     ],
   },
 ];
@@ -76,30 +76,35 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSidebarOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen]);
 
   useEffect(() => {
-    const rawUser = localStorage.getItem('bnr-current-user');
-    if (!rawUser) {
-      router.replace('/login');
-      return;
-    }
-    try {
-      const user = JSON.parse(rawUser);
-      if (user.role !== 'ADMIN') {
-        router.replace('/home');
-        return;
-      }
-      setCurrentUser(user);
-    } catch {
-      router.replace('/login');
-    } finally {
-      setLoading(false);
-    }
+    // Middleware already blocks non-admins; this loads the profile for the top bar.
+    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) {
+          router.replace('/login?next=/admin');
+          return;
+        }
+        const { user } = await res.json();
+        if (user.role !== 'ADMIN') {
+          router.replace('/home');
+          return;
+        }
+        localStorage.setItem('bnr-current-user', JSON.stringify(user));
+        setCurrentUser(user);
+      })
+      .catch(() => router.replace('/login?next=/admin'))
+      .finally(() => setLoading(false));
   }, [router]);
 
-  const handleLogout = () => {
-    localStorage.removeItem('bnr-current-user');
-    sessionStorage.removeItem('user');
+  const handleLogout = async () => {
+    await logout();
     router.push('/');
   };
 
@@ -110,19 +115,19 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
   if (loading || !currentUser) {
     return (
-      <div className="min-h-screen bg-[#f4f0e6] flex items-center justify-center">
+      <div className="min-h-screen bg-sand flex items-center justify-center">
         <div className="text-center">
-          <Shield className="w-8 h-8 text-[#183a2b] mx-auto mb-3 animate-pulse" />
-          <p className="text-xs font-bold uppercase tracking-widest text-[#183a2b]">Verifying admin access...</p>
+          <Shield className="w-8 h-8 text-forest mx-auto mb-3" />
+          <p className="text-xs font-medium text-forest">Verifying admin access…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f0e6] flex flex-col font-manrope">
+    <div className="admin-surfaces min-h-screen bg-sand flex flex-col font-manrope">
       {/* ── TOP BAR ── */}
-      <header className="sticky top-0 z-40 bg-[#183a2b] text-white h-16 flex items-center px-4 sm:px-6 border-b border-white/10 shadow-sm">
+      <header className="sticky top-0 z-40 bg-forest text-white h-12 flex items-center px-4 sm:px-6 border-b border-white/10 phone:hidden">
         <div className="w-full flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
@@ -134,12 +139,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </button>
 
             <Link href="/admin" className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-full border border-white/40 bg-white/10">
-                <Shield className="w-4 h-4 text-[#d7dfc8]" />
+              <span className="grid h-7 w-7 place-items-center rounded-full border border-white/40 bg-white/10">
+                <Shield className="w-4 h-4" />
               </span>
               <div>
-                <span className="font-display font-semibold text-lg tracking-tight block leading-none">BNR Admin</span>
-                <span className="text-[9px] uppercase tracking-widest text-white/50 font-bold">Control Panel</span>
+                <span className="font-display font-medium text-base tracking-tight block leading-none">BNR Admin</span>
               </div>
             </Link>
           </div>
@@ -147,15 +151,15 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/home"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-white/80 hover:bg-white/15 hover:text-white transition-all"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white transition-colors"
             >
               <ChevronRight className="w-3.5 h-3.5 rotate-180" />
-              Back to App
+              Back to site
             </Link>
 
             <div className="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 border border-white/15 text-xs">
-              <UserIcon className="w-3.5 h-3.5 text-[#d7dfc8]" />
-              <span className="font-semibold text-white max-w-[100px] truncate">{currentUser?.name}</span>
+              <UserIcon className="w-3.5 h-3.5 text-moss" />
+              <span className="font-medium text-white max-w-[100px] truncate">{currentUser?.name}</span>
             </div>
 
             <button
@@ -173,13 +177,13 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         {/* ── SIDEBAR ── */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 bg-black/60 z-40 lg:hidden backdrop-blur-sm"
+            className="fixed inset-0 bg-black/60 z-40 lg:hidden phone:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
         <aside
-          className={`fixed lg:sticky top-16 z-40 h-[calc(100vh-4rem)] w-56 bg-[#14251c] text-white flex flex-col justify-between p-3 border-r border-white/10 transition-transform duration-300 ease-in-out shrink-0 select-none ${
+          className={`fixed lg:sticky top-12 z-40 h-[calc(100dvh-3rem)] w-56 bg-forest-night text-white flex flex-col justify-between p-3 border-r border-white/10 transition-transform duration-300 ease-in-out shrink-0 select-none phone:hidden ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           }`}
         >
@@ -187,7 +191,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           <div className="overflow-y-auto space-y-3 no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             {adminNavSections.map((section, idx) => (
               <div key={section.title} className={idx > 0 ? 'pt-2.5 border-t border-white/10' : ''}>
-                <p className="text-[11px] font-medium text-[#d7dfc8]/50 px-2.5 mb-1 flex items-center justify-between">
+                <p className="text-xs font-medium text-moss/50 px-2.5 mb-1 flex items-center justify-between">
                   <span>{section.title}</span>
                 </p>
 
@@ -207,7 +211,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                       >
                         <Icon
                           className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                            active ? 'text-[#d7dfc8]' : 'text-white/50 group-hover:text-[#d7dfc8]'
+                            active ? 'text-moss' : 'text-white/50 group-hover:text-moss'
                           }`}
                         />
                         <span className="truncate">{label}</span>
@@ -222,18 +226,18 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           {/* Admin User Card + Sign Out Footer */}
           <div className="pt-2.5 border-t border-white/15 space-y-2 mt-2.5">
             <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-white/5 border border-white/10">
-              <div className="w-9 h-9 rounded-full bg-[#183a2b] border border-amber-400/40 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-full bg-forest border border-amber-400/40 flex items-center justify-center shrink-0">
                 <Shield className="w-4 h-4 text-amber-400" />
               </div>
               <div className="overflow-hidden min-w-0 flex-1">
-                <p className="text-xs font-bold text-white truncate">{currentUser?.name}</p>
-                <p className="text-[10px] text-amber-300 font-bold uppercase tracking-wider">Administrator</p>
+                <p className="text-xs font-medium text-white truncate">{currentUser?.name}</p>
+                <p className="text-xs text-amber-300 font-medium">Administrator</p>
               </div>
             </div>
 
             <button
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-white/5 hover:bg-red-500/20 text-white/80 hover:text-red-300 text-xs font-semibold transition-all duration-150"
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-white/5 hover:bg-red-500/20 text-white/80 hover:text-red-300 text-xs font-medium transition-colors duration-150"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign out</span>
@@ -243,6 +247,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
         {/* ── MAIN CONTENT ── */}
         <div className="flex-1 min-w-0">
+          <OfflineBanner />
           {children}
         </div>
       </div>

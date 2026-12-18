@@ -14,8 +14,10 @@ import {
   Settings,
   Calendar,
 } from 'lucide-react';
-import { getAllAuditLogs } from '@/lib/db';
-import { AuditLog } from '@/types';
+import { getAllAuditLogs } from '@/frontend/data/client';
+import { AuditLog } from '@/shared/types';
+import { friendlyError } from '@/frontend/lib/friendlyError';
+import LoadError from '@/frontend/components/admin/LoadError';
 
 const categoryConfig: Record<
   AuditLog['category'],
@@ -24,7 +26,7 @@ const categoryConfig: Record<
   payment: { label: 'Payment', color: 'bg-emerald-50 text-emerald-800 border-emerald-200', icon: CreditCard },
   schedule: { label: 'Schedule', color: 'bg-blue-50 text-blue-800 border-blue-200', icon: CalendarDays },
   booking: { label: 'Booking', color: 'bg-amber-50 text-amber-800 border-amber-200', icon: Calendar },
-  adventure: { label: 'Adventure', color: 'bg-purple-50 text-purple-800 border-purple-200', icon: Mountain },
+  adventure: { label: 'Adventure', color: 'bg-forest/5 text-forest border-forest/15', icon: Mountain },
   user: { label: 'User', color: 'bg-rose-50 text-rose-800 border-rose-200', icon: Users },
   settings: { label: 'Settings', color: 'bg-gray-100 text-gray-800 border-gray-300', icon: Settings },
 };
@@ -32,14 +34,19 @@ const categoryConfig: Record<
 export default function AdminAuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   const loadLogs = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await getAllAuditLogs();
       setLogs(data);
+    } catch (e) {
+      console.error(e);
+      setLoadError(friendlyError(e, 'We couldn’t load the activity log.'));
     } finally {
       setLoading(false);
     }
@@ -82,49 +89,48 @@ export default function AdminAuditLogsPage() {
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 font-manrope">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c56a43]">
-            Governance &amp; Accountability
-          </p>
-          <h1 className="font-display text-3xl font-bold text-[#183a2b] tracking-tight mt-1">
-            Activity &amp; Security Audit Logs
+        <div className="phone:hidden">
+          <h1 className="font-display text-2xl font-medium text-forest tracking-tight">
+            Audit log
           </h1>
-          <p className="text-xs text-[#667068] mt-1">
-            Chronological record of staff actions across payment verifications, batch schedules, and platform settings.
+          <p className="text-sm text-muted mt-0.5">
+            Every staff action on payments, departures, accounts and settings, newest first
           </p>
         </div>
 
-        <div className="flex items-center gap-3 self-start sm:self-auto">
+        <div className="flex items-center gap-3 self-start sm:self-auto phone:self-stretch">
           <button
             onClick={loadLogs}
-            className="p-2.5 rounded-full border border-[#183a2b]/20 bg-white hover:bg-[#183a2b]/5 text-[#183a2b] transition-all shadow-sm"
+            className="p-2.5 rounded-full border border-forest/20 bg-white hover:bg-forest/5 text-forest transition-colors"
             title="Refresh Logs"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#183a2b] hover:bg-[#10271c] text-white text-xs font-bold uppercase tracking-wider transition-all shadow-sm"
+            className="inline-flex items-center gap-2 px-5 py-2.5 phone:flex-1 phone:justify-center phone:text-sm rounded-full bg-forest hover:bg-forest-deep text-white text-xs font-medium transition-colors"
           >
-            <Download className="w-4 h-4 text-[#d7dfc8]" />
+            <Download className="w-4 h-4" />
             Export CSV
           </button>
         </div>
       </div>
 
+      {loadError && <LoadError message={loadError} onRetry={loadLogs} retrying={loading} />}
+
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-1 bg-white p-1 rounded-2xl border border-[#183a2b]/10 shadow-sm w-fit">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 phone:flex-col phone:items-stretch phone:gap-3">
+        <div className="chip-row phone:[&>*]:capitalize flex flex-wrap gap-1 bg-white p-1 rounded-2xl border border-forest/10 w-fit">
           {['all', 'payment', 'schedule', 'booking', 'adventure', 'user', 'settings'].map((cat) => (
             <button
               key={cat}
               onClick={() => setCategoryFilter(cat)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors ${
                 categoryFilter === cat
-                  ? 'bg-[#183a2b] text-white shadow-sm'
-                  : 'text-[#667068] hover:text-[#183a2b]'
+                  ? 'bg-forest text-white shadow-sm'
+                  : 'text-muted hover:text-forest'
               }`}
             >
               {cat}
@@ -132,54 +138,54 @@ export default function AdminAuditLogsPage() {
           ))}
         </div>
 
-        <div className="relative max-w-xs w-full">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667068]" />
+        <div className="relative max-w-xs phone:max-w-none w-full">
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="text"
-            placeholder="Search actor, action, target..."
+            placeholder="Search actor, action, target…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 rounded-2xl border border-[#183a2b]/15 bg-white text-xs text-[#183a2b] placeholder-[#667068] focus:outline-none focus:ring-2 focus:ring-[#183a2b]"
+            className="w-full pl-10 pr-4 py-2 rounded-2xl border border-forest/15 bg-white text-xs text-forest placeholder-muted focus:outline-none focus:ring-2 focus:ring-forest"
           />
         </div>
       </div>
 
       {/* Logs Table */}
-      <div className="bg-white rounded-3xl border border-[#183a2b]/10 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-2xl border border-forest/10 overflow-hidden">
         {loading ? (
-          <div className="p-16 text-center text-xs font-semibold text-[#667068]">
+          <div className="p-16 text-center text-xs font-medium text-muted">
             Loading audit trail...
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-16 text-center">
-            <ShieldAlert className="w-10 h-10 text-[#183a2b]/30 mx-auto mb-3" />
-            <h3 className="font-display text-lg font-bold text-[#183a2b]">No Matching Audit Events</h3>
-            <p className="text-xs text-[#667068] mt-1">
+            <ShieldAlert className="w-10 h-10 text-forest/30 mx-auto mb-3" />
+            <h3 className="font-display text-lg font-medium text-forest">No matching audit events</h3>
+            <p className="text-sm text-muted mt-0.5">
               Try adjusting your search or category filter.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="stack-table w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-[#f4f0e6]/70 border-b border-[#183a2b]/10 text-[10px] font-bold uppercase tracking-wider text-[#667068]">
-                  <th className="py-4 px-5">Timestamp</th>
-                  <th className="py-4 px-5">Staff Actor</th>
-                  <th className="py-4 px-5">Category</th>
-                  <th className="py-4 px-5">Action</th>
-                  <th className="py-4 px-5">Target</th>
-                  <th className="py-4 px-5">Details</th>
+                <tr className="bg-sand/70 border-b border-forest/10 text-xs font-medium text-muted">
+                  <th className="py-2.5 px-5">Timestamp</th>
+                  <th className="py-2.5 px-5">Staff actor</th>
+                  <th className="py-2.5 px-5">Category</th>
+                  <th className="py-2.5 px-5">Action</th>
+                  <th className="py-2.5 px-5">Target</th>
+                  <th className="py-2.5 px-5">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#183a2b]/5">
+              <tbody className="divide-y divide-forest/5">
                 {filtered.map((log) => {
                   const cfg = categoryConfig[log.category] || categoryConfig.settings;
                   const Icon = cfg.icon;
                   return (
-                    <tr key={log.id} className="hover:bg-[#f4f0e6]/30 transition-colors">
-                      <td className="py-4 px-5 text-[#667068] whitespace-nowrap">
+                    <tr key={log.id} className="hover:bg-sand/30 transition-colors phone:!flex phone:flex-col">
+                      <td data-label="When" className="py-2.5 px-5 text-muted whitespace-nowrap">
                         <span className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#183a2b]/50" />
+                          <Clock className="w-3.5 h-3.5 text-forest/50" />
                           {new Date(log.timestamp).toLocaleDateString('en-PH', {
                             month: 'short',
                             day: 'numeric',
@@ -188,21 +194,21 @@ export default function AdminAuditLogsPage() {
                           })}
                         </span>
                       </td>
-                      <td className="py-4 px-5">
-                        <span className="font-bold text-[#183a2b] block">{log.actorName}</span>
-                        <span className="text-[10px] uppercase font-bold text-[#c56a43]">{log.actorRole}</span>
+                      <td data-label="By" className="py-2.5 px-5">
+                        <span className="font-medium text-forest block phone:ml-auto">{log.actorName}</span>
+                        <span className="text-xs font-medium text-clay">{log.actorRole}</span>
                       </td>
-                      <td className="py-4 px-5">
+                      <td data-label="Category" className="py-2.5 px-5">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${cfg.color}`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.color}`}
                         >
                           <Icon className="w-3 h-3" />
                           {cfg.label}
                         </span>
                       </td>
-                      <td className="py-4 px-5 font-semibold text-[#183a2b]">{log.action}</td>
-                      <td className="py-4 px-5 font-mono text-[#667068]">{log.targetId}</td>
-                      <td className="py-4 px-5 text-[#183a2b]/80 max-w-md">{log.details}</td>
+                      <td className="py-2.5 px-5 phone:order-first phone:text-base font-medium text-forest">{log.action}</td>
+                      <td data-label="Target" className="py-2.5 px-5 font-mono text-muted">{log.targetId}</td>
+                      <td className="py-2.5 px-5 phone:-order-1 text-forest/80 max-w-md">{log.details}</td>
                     </tr>
                   );
                 })}

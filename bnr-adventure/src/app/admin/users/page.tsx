@@ -11,12 +11,20 @@ import {
   Mail,
   AlertCircle
 } from 'lucide-react';
-import { getAllUsers, updateUserRole } from '@/lib/db';
-import { User, UserRole } from '@/types';
+import Dialog from '@/frontend/components/ui/Dialog';
+import { getAllUsers, updateUserRole } from '@/frontend/data/client';
+import { User, UserRole } from '@/shared/types';
+import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
+import LoadError from '@/frontend/components/admin/LoadError';
 
+import { adminCreateUserSchema } from '@/shared/validation';
+import { useFormValidation } from '@/frontend/hooks/useFormValidation';
+import FieldError from '@/frontend/components/ui/FieldError';
+import { nameChars } from '@/frontend/lib/inputFilters';
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('All');
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
@@ -28,14 +36,17 @@ export default function AdminUsersPage() {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>(UserRole.COORDINATOR);
   const [createError, setCreateError] = useState('');
+  const v = useFormValidation(adminCreateUserSchema, { name, email, password, role });
   const [submitting, setSubmitting] = useState(false);
 
   const loadUsers = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await getAllUsers();
       setUsers(data);
     } catch (e) {
+      setLoadError(friendlyError(e, 'We couldn’t load users.'));
       console.error(e);
     } finally {
       setLoading(false);
@@ -61,6 +72,7 @@ export default function AdminUsersPage() {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
+    if (!v.submit()) return;
     setSubmitting(true);
     try {
       const res = await fetch('/api/admin/users', {
@@ -69,7 +81,7 @@ export default function AdminUsersPage() {
         body: JSON.stringify({ name, email, password, role }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create user');
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Failed to create user'), { status: res.status });
 
       if (data.user && typeof window !== 'undefined') {
         const stored = localStorage.getItem('bnr-users');
@@ -85,9 +97,11 @@ export default function AdminUsersPage() {
       setEmail('');
       setPassword('');
       setRole(UserRole.COORDINATOR);
+      v.reset();
       await loadUsers();
     } catch (err: any) {
-      setCreateError(err.message);
+      // 400 = a rule the server checked; 409 = the email is taken. Both messages are written for people.
+      setCreateError(err?.status === 409 ? err.message : ruleOrFriendlyError(err, 'We couldn’t add this user. Check the details and try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -107,101 +121,102 @@ export default function AdminUsersPage() {
   const countUsers = users.filter((u) => u.role === UserRole.USER).length;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4">
       {/* ── HEADER ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c56a43]">User Directory</p>
-          <h1 className="font-display text-3xl font-bold text-[#183a2b] tracking-tight mt-1">
-            Users & Trail Coordinators
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 phone:contents">
+        <div className="phone:hidden">
+          <h1 className="font-display text-2xl font-medium text-forest tracking-tight">
+            Users & trail coordinators
           </h1>
-          <p className="text-xs text-[#667068] mt-1">
+          <p className="text-sm text-muted mt-0.5">
             Assign coordinator credentials, promote administrators, and manage member accounts.
           </p>
         </div>
 
         <button
           onClick={() => setIsAddUserModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#183a2b] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#285740] transition-all self-start sm:self-auto"
+          className="inline-flex items-center fab gap-2 rounded-xl bg-forest px-5 py-2.5 text-xs font-medium text-white hover:bg-forest-light transition-colors self-start sm:self-auto"
         >
-          <UserPlus className="w-4 h-4 text-[#d7dfc8]" />
-          <span>Add User or Coordinator</span>
+          <UserPlus className="w-4 h-4" />
+          <span>Add <span className="phone:lowercase">User</span><span className="phone:hidden"> or Coordinator</span></span>
         </button>
       </div>
 
+      {loadError && <LoadError message={loadError} onRetry={loadUsers} retrying={loading} />}
+
       {/* ── ROLE STATS STRIP ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="snap-row [--snap:44%] grid grid-cols-1 sm:grid-cols-3 gap-4">
         <button
           onClick={() => setRoleFilter(UserRole.COORDINATOR)}
-          className={`p-4 rounded-2xl border text-left transition-all ${
+          className={`p-4 rounded-2xl border text-left transition-colors ${
             roleFilter === UserRole.COORDINATOR
-              ? 'bg-[#183a2b] text-white border-[#183a2b]'
-              : 'bg-white border-[#183a2b]/10 text-[#183a2b]'
+              ? 'bg-forest text-white border-forest'
+              : 'bg-white border-forest/10 text-forest'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">Coordinators</span>
-            <Compass className="w-4 h-4 text-[#d7dfc8]" />
+            <span className="text-xs font-medium opacity-80">Coordinators</span>
+            <Compass className="w-4 h-4" />
           </div>
-          <div className="font-display text-2xl font-bold mt-2">{countCoords}</div>
-          <div className="text-[11px] opacity-70 mt-0.5">Assigned to lead trail batches</div>
+          <div className="font-display text-2xl font-medium mt-2">{countCoords}</div>
+          <div className="text-xs opacity-70 mt-0.5">Assigned to lead trail batches</div>
         </button>
 
         <button
           onClick={() => setRoleFilter(UserRole.USER)}
-          className={`p-4 rounded-2xl border text-left transition-all ${
+          className={`p-4 rounded-2xl border text-left transition-colors ${
             roleFilter === UserRole.USER
-              ? 'bg-[#183a2b] text-white border-[#183a2b]'
-              : 'bg-white border-[#183a2b]/10 text-[#183a2b]'
+              ? 'bg-forest text-white border-forest'
+              : 'bg-white border-forest/10 text-forest'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">Explorers (Members)</span>
+            <span className="text-xs font-medium opacity-80">Explorers (Members)</span>
             <Users className="w-4 h-4" />
           </div>
-          <div className="font-display text-2xl font-bold mt-2">{countUsers}</div>
-          <div className="text-[11px] opacity-70 mt-0.5">Registered joiners & climbers</div>
+          <div className="font-display text-2xl font-medium mt-2">{countUsers}</div>
+          <div className="text-xs opacity-70 mt-0.5">Registered joiners & climbers</div>
         </button>
 
         <button
           onClick={() => setRoleFilter(UserRole.ADMIN)}
-          className={`p-4 rounded-2xl border text-left transition-all ${
+          className={`p-4 rounded-2xl border text-left transition-colors ${
             roleFilter === UserRole.ADMIN
-              ? 'bg-[#183a2b] text-white border-[#183a2b]'
-              : 'bg-white border-[#183a2b]/10 text-[#183a2b]'
+              ? 'bg-forest text-white border-forest'
+              : 'bg-white border-forest/10 text-forest'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">Administrators</span>
+            <span className="text-xs font-medium opacity-80">Administrators</span>
             <Shield className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="font-display text-2xl font-bold mt-2">{countAdmins}</div>
-          <div className="text-[11px] opacity-70 mt-0.5">Full platform access</div>
+          <div className="font-display text-2xl font-medium mt-2">{countAdmins}</div>
+          <div className="text-xs opacity-70 mt-0.5">Full platform access</div>
         </button>
       </div>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#183a2b]/10 shadow-sm">
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-[#667068] absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-forest/10 phone:flex-col phone:items-stretch phone:gap-3 phone:rounded-none phone:border-0 phone:bg-transparent phone:p-0">
+        <div className="relative w-full md:w-80 phone:w-full">
+          <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by name or email..."
+            placeholder="Search by name or email…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#f4f0e6]/40 border border-[#183a2b]/15 text-xs text-[#183a2b] outline-none focus:border-[#183a2b]"
+            className="w-full pl-10 pr-4 py-2 rounded-xl bg-sand/40 border border-forest/15 text-xs text-forest outline-none focus:border-forest"
           />
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="chip-row flex flex-wrap gap-1.5">
           {['All', UserRole.COORDINATOR, UserRole.USER, UserRole.ADMIN].map((r) => (
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
-              className={`rounded-full px-3.5 py-1 text-xs font-bold uppercase tracking-wider transition-all ${
+              className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
                 roleFilter === r
-                  ? 'bg-[#183a2b] text-white'
-                  : 'bg-white text-[#667068] border border-[#183a2b]/15 hover:bg-gray-50'
+                  ? 'bg-forest text-white'
+                  : 'bg-white text-muted border border-forest/15 hover:bg-gray-50'
               }`}
             >
               {r}
@@ -211,44 +226,44 @@ export default function AdminUsersPage() {
       </div>
 
       {/* ── USERS TABLE ── */}
-      <div className="rounded-[28px] border border-[#183a2b]/10 bg-white overflow-hidden shadow-sm">
+      <div className="rounded-2xl border border-forest/10 bg-white overflow-hidden">
         {loading ? (
-          <div className="py-20 text-center text-xs text-[#667068]">Loading user directory...</div>
+          <div className="py-10 text-center text-xs text-muted">Loading user directory…</div>
         ) : filtered.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#faf8f5] border-b border-[#183a2b]/10 text-[10px] uppercase font-bold tracking-wider text-[#667068]">
+            <table className="stack-table w-full text-left text-sm">
+              <thead className="bg-sand-light border-b border-forest/10 text-sm font-medium text-muted">
                 <tr>
-                  <th className="py-4 px-6">User / Coordinator</th>
-                  <th className="py-4 px-4">Contact Email</th>
-                  <th className="py-4 px-4">Current Role</th>
-                  <th className="py-4 px-4">Registered Date</th>
-                  <th className="py-4 px-6 text-right">Change Role</th>
+                  <th className="py-2.5 px-6">User / Coordinator</th>
+                  <th className="py-2.5 px-4">Contact email</th>
+                  <th className="py-2.5 px-4">Current role</th>
+                  <th className="py-2.5 px-4">Registered date</th>
+                  <th className="py-2.5 px-6 text-right">Change role</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtered.map((u) => (
-                  <tr key={u.id} className="hover:bg-[#f4f0e6]/30 transition-colors">
-                    <td className="py-4 px-6">
+                  <tr key={u.id} className="hover:bg-sand/30 transition-colors">
+                    <td className="py-2.5 px-6">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-[#183a2b] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-forest text-white flex items-center justify-center font-medium text-xs shrink-0">
                           {u.name.charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <div className="font-bold text-sm text-[#183a2b]">{u.name}</div>
-                          <div className="text-[10px] text-gray-400 font-mono">ID: {u.id}</div>
+                          <div className="font-medium text-sm text-forest">{u.name}</div>
+                          <div className="text-xs text-gray-400 font-mono">ID: {u.id}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-4 text-[#183a2b]">
+                    <td data-label="Email" className="py-2.5 px-4 text-forest">
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Mail className="w-3.5 h-3.5 text-[#667068]" />
+                        <Mail className="w-3.5 h-3.5 text-muted" />
                         <span>{u.email}</span>
                       </div>
                     </td>
-                    <td className="py-4 px-4">
+                    <td data-label="Role" className="py-2.5 px-4">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
                           u.role === UserRole.ADMIN
                             ? 'bg-amber-100 text-amber-900 border border-amber-300'
                             : u.role === UserRole.COORDINATOR
@@ -261,19 +276,19 @@ export default function AdminUsersPage() {
                         <span>{u.role}</span>
                       </span>
                     </td>
-                    <td className="py-4 px-4 text-[#667068]">
+                    <td data-label="Registered" className="py-2.5 px-4 text-muted">
                       {new Date(u.createdAt).toLocaleDateString('en-US', {
                         month: 'short',
                         day: 'numeric',
                         year: 'numeric',
                       })}
                     </td>
-                    <td className="py-4 px-6 text-right">
+                    <td data-label="Change role" className="py-2.5 px-6 text-right">
                       <select
                         value={u.role}
                         disabled={updatingUserId === u.id}
                         onChange={(e) => handleRoleChange(u.id, e.target.value as UserRole)}
-                        className="rounded-lg border border-[#183a2b]/20 bg-white px-2.5 py-1 text-xs font-bold text-[#183a2b] outline-none hover:border-[#183a2b] focus:ring-2 focus:ring-[#183a2b]/10 transition-all cursor-pointer"
+                        className="rounded-lg border border-forest/20 bg-white px-2.5 py-1 text-xs font-medium text-forest outline-none hover:border-forest focus:ring-2 focus:ring-forest/10 transition-colors cursor-pointer"
                       >
                         <option value={UserRole.USER}>Explorer (USER)</option>
                         <option value={UserRole.COORDINATOR}>COORDINATOR</option>
@@ -286,29 +301,19 @@ export default function AdminUsersPage() {
             </table>
           </div>
         ) : (
-          <div className="py-16 text-center text-xs text-[#667068]">
+          <div className="py-10 text-center text-xs text-muted">
             No users found matching your search.
           </div>
         )}
       </div>
 
       {/* ── ADD USER MODAL ── */}
-      {isAddUserModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-[#faf8f5] rounded-[28px] border border-[#183a2b]/15 p-6 sm:p-8 shadow-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-[#183a2b]/10 mb-6">
-              <div>
-                <h2 className="font-display text-2xl font-bold text-[#183a2b]">Add User / Coordinator</h2>
-                <p className="text-xs text-[#667068] mt-0.5">Create a team coordinator or platform user</p>
-              </div>
-              <button
-                onClick={() => setIsAddUserModalOpen(false)}
-                className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
+      <Dialog
+        open={isAddUserModalOpen}
+        onClose={() => setIsAddUserModalOpen(false)}
+        title="Add user or coordinator"
+        dismissible={false}
+      >
             {createError && (
               <div className="mb-4 rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-600 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -316,84 +321,95 @@ export default function AdminUsersPage() {
               </div>
             )}
 
-            <form onSubmit={handleCreateUser} className="space-y-4 text-xs font-manrope">
+            <form onSubmit={handleCreateUser} noValidate className="space-y-4 text-xs font-manrope">
               <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Full Name
+                <label className="block font-medium text-forest mb-1">
+                  Full name
                 </label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Maria Santos"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
+                  maxLength={80}
+                  {...v.field('name')}
+                  onChange={(e) => setName(nameChars(e.target.value))}
+                  className="w-full rounded-xl border border-forest/20 bg-white p-3 text-sm text-forest outline-none"
                 />
+                <FieldError {...v.errorProps('name')} />
               </div>
 
               <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Email Address
+                <label className="block font-medium text-forest mb-1">
+                  Email address
                 </label>
                 <input
                   type="email"
+                  autoComplete="off"
+                  autoCapitalize="none"
                   required
                   placeholder="coordinator@bnr.ph"
                   value={email}
+                  maxLength={254}
+                  {...v.field('email')}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
+                  className="w-full rounded-xl border border-forest/20 bg-white p-3 text-sm text-forest outline-none"
                 />
+                <FieldError {...v.errorProps('email')} />
               </div>
 
               <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Initial Password
+                <label className="block font-medium text-forest mb-1">
+                  Initial password
                 </label>
                 <input
                   type="password"
                   required
                   placeholder="••••••••"
                   value={password}
+                  maxLength={72}
+                  {...v.field('password')}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
+                  className="w-full rounded-xl border border-forest/20 bg-white p-3 text-sm text-forest outline-none"
                 />
+                <FieldError {...v.errorProps('password')} />
               </div>
 
               <div>
-                <label className="block font-bold uppercase tracking-wider text-[#183a2b] mb-1">
-                  Role Assignment
+                <label className="block font-medium text-forest mb-1">
+                  Role assignment
                 </label>
                 <select
                   value={role}
+                  {...v.field('role')}
                   onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="w-full rounded-xl border border-[#183a2b]/20 bg-white p-3 text-sm text-[#183a2b] outline-none"
+                  className="w-full rounded-xl border border-forest/20 bg-white p-3 text-sm text-forest outline-none"
                 >
                   <option value={UserRole.COORDINATOR}>Trail Coordinator (Leads Treks)</option>
                   <option value={UserRole.USER}>Explorer (Regular Joiner)</option>
                   <option value={UserRole.ADMIN}>Administrator (Full Access)</option>
                 </select>
+                <FieldError {...v.errorProps('role')} />
               </div>
 
-              <div className="flex justify-end gap-3 pt-6 border-t border-[#183a2b]/10">
+              <div className="sheet-actions flex justify-end gap-3 pt-6 border-t border-forest/10">
                 <button
                   type="button"
                   onClick={() => setIsAddUserModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-[#183a2b]/20 text-[#183a2b] font-bold hover:bg-gray-100"
+                  className="px-4 py-2.5 rounded-xl border border-forest/20 text-forest font-medium hover:bg-gray-100"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-6 py-2.5 rounded-xl bg-[#183a2b] text-white font-bold hover:bg-[#285740] shadow-md disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-xl bg-forest text-white font-medium hover:bg-forest-light disabled:opacity-50"
                 >
-                  {submitting ? 'Creating...' : 'Create Account'}
+                  {submitting ? 'Creating…' : 'Create account'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Dialog>
     </main>
   );
 }

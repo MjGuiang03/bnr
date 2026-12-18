@@ -1,88 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllUsers, createUser, updateUserRole, getUserByEmail } from '@/lib/db';
-import { cacheHeaders } from '@/lib/cache';
-import { UserRole } from '@/types';
+import { parseBody } from '@/backend/http/validate';
+import { adminCreateUserSchema, userRole, id } from '@/shared/validation';
+import { z } from 'zod';
+import { getAllUsers, createUser, updateUserRole, getUserByEmail, createAuditLog } from '@/backend/data';
+import { requireAdmin } from '@/backend/auth/guards';
+import { UserRole } from '@/shared/types';
 
-// GET: List all users for admin
+const roleChangeSchema = z.object({ userId: id('user'), role: userRole });
+
 export async function GET(request: NextRequest) {
-  try {
-    const users = await getAllUsers();
-    return NextResponse.json(users, {
-      headers: cacheHeaders(30, 60, 'private'),
-    });
-  } catch (error) {
-    console.error('Get users error:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch users' },
-      { status: 500 }
-    );
-  }
+  const s = await requireAdmin(request);
+  if (s instanceof NextResponse) return s;
+  const users = (await getAllUsers()).map(({ password, ...u }: any) => u);
+  return NextResponse.json(users, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-// POST: Create a user / coordinator
 export async function POST(request: NextRequest) {
+  const s = await requireAdmin(request);
+  if (s instanceof NextResponse) return s;
   try {
-    const body = await request.json();
-    const { name, email, password, role } = body;
+    const parsed = parseBody(adminCreateUserSchema, await request.json().catch(() => ({})));
+    if ('response' in parsed) return parsed.response;
+    const { name, email, password, role } = parsed.data;
+    if (await getUserByEmail(email)) return NextResponse.json({ error: 'An account with this email already exists.' }, { status: 409 });
 
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: 'Missing required fields' },
-        { status: 400 }
-      );
-    }
-
-    const existingUser = await getUserByEmail(email);
-    if (existingUser) {
-      return NextResponse.json(
-        { error: 'User already exists' },
-        { status: 400 }
-      );
-    }
-
-    const user = await createUser(name, email, password);
-    if (role && Object.values(UserRole).includes(role)) {
-      await updateUserRole(user.id, role);
-      user.role = role;
-    }
-
+    const user = await createUser(name, email, password, undefined, undefined, role as UserRole);
+    await createAuditLog({
+      actorId: s.id, actorName: s.name, actorRole: s.role,
+      action: 'Created account', category: 'user', targetId: user.id, details: `${user.email} as ${user.role}`,
+    });
     return NextResponse.json(user, { status: 201 });
   } catch (error) {
     console.error('Create user error:', error);
-    return NextResponse.json(
-      { error: 'Failed to create user' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'We couldn’t create the account. Try again.' }, { status: 500 });
   }
 }
 
-// PUT: Update user role
 export async function PUT(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { userId, role } = body;
-
-    if (!userId || !role) {
-      return NextResponse.json(
-        { error: 'Missing user ID or role' },
-        { status: 400 }
-      );
-    }
-
-    const success = await updateUserRole(userId, role);
-    if (!success) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Update user error:', error);
-    return NextResponse.json(
-      { error: 'Failed to update user' },
-      { status: 500 }
-    );
-  }
+  const s = await requireAdmin(request);
+  if (s instanceof NextResponse) return s;
+  const parsed = parseBody(roleChangeSchema, await request.json().catch(() => ({})));
+  if ('response' in parsed) return parsed.response;
+  const { userId, role } = parsed.data;
+  if (userId === s.id) return NextResponse.json({ error: 'You cannot change your own role.' }, { status: 403 });
+  const ok = await updateUserRole(userId, role as UserRole);
+  return ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: 'User not found.' }, { status: 404 });
 }

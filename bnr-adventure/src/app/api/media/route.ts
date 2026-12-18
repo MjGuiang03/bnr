@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteR2Object, isR2Configured } from '@/lib/r2';
+import { deleteR2Object, isR2Configured } from '@/backend/services/r2';
+import { isAdmin } from '@/backend/auth/session';
+import { getSession } from '@/backend/auth/currentSession';
 
 export async function DELETE(request: NextRequest) {
+  if (!isAdmin(await getSession(request))) {
+    return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 });
+  }
   try {
     if (!isR2Configured()) {
       return NextResponse.json(
@@ -22,7 +27,7 @@ export async function DELETE(request: NextRequest) {
   } catch (error: any) {
     console.error('R2 delete error:', error);
     return NextResponse.json(
-      { error: error?.message || 'Failed to delete object from R2' },
+      { error: 'We couldn’t delete that file. Try again.' },
       { status: 500 }
     );
   }

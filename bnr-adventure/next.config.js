@@ -1,6 +1,45 @@
 /** @type {import('next').NextConfig} */
+
+const isDev = process.env.NODE_ENV !== 'production';
+
+// What the browser may load. Anything not listed is blocked, which limits the damage of an injected script.
+const csp = [
+  "default-src 'self'",
+  // Next.js adds small inline scripts; dev mode also needs eval for fast refresh.
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://images.unsplash.com https://*.r2.dev",
+  // Trip and landing videos may be pasted links to any https host.
+  "media-src 'self' blob: https:",
+  "font-src 'self'",
+  // Direct uploads go to R2 through presigned links.
+  `connect-src 'self' https://*.r2.cloudflarestorage.com${isDev ? ' ws: wss:' : ''}`,
+  "frame-src 'none'",
+  // No other site may show these pages in a frame (stops clickjacking on admin pages).
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  ...(isDev ? [] : ['upgrade-insecure-requests']),
+].join('; ');
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: csp },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  // Browsers remember to use HTTPS only. Production only, so localhost keeps working over http.
+  ...(isDev ? [] : [{ key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' }]),
+];
+
 const nextConfig = {
+  poweredByHeader: false,
   images: {
+    // Only hosts we serve photos from. A wildcard here would let anyone use our image optimizer
+    // as a free proxy (and is part of several Next.js security advisories).
+    // When R2 gets a custom domain, add it here.
     remotePatterns: [
       {
         protocol: 'https',
@@ -12,33 +51,10 @@ const nextConfig = {
         hostname: '**.r2.dev',
         pathname: '/**',
       },
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
     ],
   },
   async headers() {
-    return [
-      {
-        source: '/api/adventures',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=60, stale-while-revalidate=120',
-          },
-        ],
-      },
-      {
-        source: '/api/videos',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=60, stale-while-revalidate=120',
-          },
-        ],
-      },
-    ];
+    return [{ source: '/:path*', headers: securityHeaders }];
   },
 }
 

@@ -1,41 +1,22 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { readSession } from '@/backend/auth/session';
 
-export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const token = request.cookies.get('bnr-token')?.value;
-  const role = request.cookies.get('bnr-role')?.value;
+// Admin pages need a valid, signed admin session. API routes check the session themselves.
+export async function middleware(request: NextRequest) {
+  const session = await readSession(request);
 
-  // Protect Admin UI Pages
-  if (pathname.startsWith('/admin')) {
-    // If not logged in as admin, redirect to login
-    if (!role || role !== 'ADMIN') {
-      // In development / local testing where session might be in localStorage,
-      // allow initial load if no cookie is set yet, client AdminLayout will enforce.
-      // But if role cookie explicitly exists and is NOT admin, block.
-      if (role && role !== 'ADMIN') {
-        const homeUrl = new URL('/home', request.url);
-        return NextResponse.redirect(homeUrl);
-      }
-    }
+  if (!session) {
+    const login = new URL('/login', request.url);
+    login.searchParams.set('next', request.nextUrl.pathname);
+    return NextResponse.redirect(login);
   }
-
-  // Protect Admin API endpoints
-  if (pathname.startsWith('/api/admin')) {
-    if (role && role !== 'ADMIN') {
-      return NextResponse.json(
-        { error: 'Unauthorized: Administrator privileges required.' },
-        { status: 403 }
-      );
-    }
+  if (session.role !== 'ADMIN') {
+    return NextResponse.redirect(new URL('/home', request.url));
   }
-
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: [
-    '/admin/:path*',
-    '/api/admin/:path*',
-  ],
+  matcher: ['/admin/:path*'],
 };

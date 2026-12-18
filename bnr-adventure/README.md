@@ -88,7 +88,7 @@ bnr-adventure/
 │   │   └── adventures.ts       # Adventure data
 │   ├── types/
 │   │   └── index.ts            # TypeScript type definitions
-│   └── app/page.tsx            # Home page (server component)
+│   └── src/app/(public)/page.tsx            # Home page (server component)
 ├── types/                       # Shared types
 ├── package.json
 ├── tsconfig.json
