@@ -1,8 +1,7 @@
 // Payment receipts
 import { prisma } from '@/backend/db/prisma';
-import type { Booking, PaymentReceipt, PaymentReceiptStatus } from '@/shared/types';
+import type { PaymentReceipt, PaymentReceiptStatus } from '@/shared/types';
 import { out, outAll } from './shared';
-import { createNotification } from './notifications';
 import { isUniqueViolation } from './bookings';
 
 export async function getAllPaymentReceipts(): Promise<PaymentReceipt[]> {
@@ -71,17 +70,7 @@ export async function createPaymentReceipt(
   }
   await prisma.booking.update({ where: { id: booking.id }, data: { paymentStatus: 'payment_submitted' } });
 
-  // Tell every admin a receipt is waiting.
-  const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
-  await prisma.notification.createMany({
-    data: admins.map((a) => ({
-      userId: a.id,
-      title: 'Payment receipt to review',
-      message: `${booking.adventureTitle}: ₱${row.amount.toLocaleString()} via ${row.paymentMethod.toUpperCase()}, ref ${row.referenceNumber}`,
-      type: 'payment',
-      linkUrl: '/admin/bookings?tab=review',
-    })),
-  });
+  // The route or RPC handler tells every admin a receipt is waiting (notify.receiptSubmitted).
   return out<PaymentReceipt>(row);
 }
 
@@ -94,33 +83,22 @@ export async function updatePaymentReceiptStatus(
   if (!existing) return null;
 
   const reason = status === 'rejected' ? rejectionReason?.trim() || 'Payment details could not be verified.' : null;
-  const row = await prisma.paymentReceipt.update({
-    where: { id },
-    data: {
-      status,
-      verifiedAt: status === 'verified' ? new Date() : null,
-      rejectionReason: reason,
-    },
+  // Receipt and booking change together or not at all. The RPC handler notifies the traveler after (notify.paymentReviewed).
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.paymentReceipt.update({
+      where: { id },
+      data: {
+        status,
+        verifiedAt: status === 'verified' ? new Date() : null,
+        rejectionReason: reason,
+      },
+    });
+    if (status === 'verified') {
+      await tx.booking.update({ where: { id: updated.bookingId }, data: { status: 'confirmed', paymentStatus: 'verified' } });
+    } else if (status === 'rejected') {
+      await tx.booking.update({ where: { id: updated.bookingId }, data: { paymentStatus: 'rejected' } });
+    }
+    return updated;
   });
-
-  if (status === 'verified') {
-    await prisma.booking.update({ where: { id: row.bookingId }, data: { status: 'confirmed', paymentStatus: 'verified' } });
-    await createNotification({
-      userId: row.userId,
-      title: 'Payment verified, slot confirmed',
-      message: `Your payment for ${row.adventureTitle} (ref ${row.referenceNumber}) is verified. See you on the trail.`,
-      type: 'payment',
-      linkUrl: `/bookings/${row.bookingId}`,
-    });
-  } else if (status === 'rejected') {
-    await prisma.booking.update({ where: { id: row.bookingId }, data: { paymentStatus: 'rejected' } });
-    await createNotification({
-      userId: row.userId,
-      title: 'Payment needs another look',
-      message: `We couldn't verify your payment for ${row.adventureTitle}: ${reason} Please upload a new receipt.`,
-      type: 'payment',
-      linkUrl: `/bookings/${row.bookingId}/payment`,
-    });
-  }
   return out<PaymentReceipt>(row);
 }

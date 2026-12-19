@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { updateBookingStatus } from '@/backend/data';
 import { requireOwnBooking, deny } from '@/backend/auth/guards';
 import { isStaff } from '@/backend/auth/session';
+import { bookingStatusChanged } from '@/backend/services/notify';
 
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -20,6 +21,6 @@ export async function PUT(request: NextRequest, props: { params: Promise<{ id: s
   if (!isStaff(r.session) && r.booking.paymentStatus === 'verified') {
     return deny('Paid bookings are cancelled through support so we can arrange a refund or transfer.');
   }
-  await updateBookingStatus(params.id, status);
+  if (await updateBookingStatus(params.id, status)) await bookingStatusChanged(r.booking, status, r.session);
   return NextResponse.json({ success: true });
 }

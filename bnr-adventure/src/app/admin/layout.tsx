@@ -1,10 +1,14 @@
 'use client';
 
+import { AdminShellSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import OfflineBanner from '@/frontend/components/admin/OfflineBanner';
 import { logout } from '@/frontend/data/client';
+import Logo from '@/frontend/components/ui/Logo';
+import { useUnreadCount } from '@/frontend/hooks/useUnreadCount';
 import {
   LayoutDashboard,
   Mountain,
@@ -16,12 +20,12 @@ import {
   Shield,
   Menu,
   X,
-  ChevronRight,
   User as UserIcon,
   BarChart3,
   ShieldAlert,
   Settings,
   Video,
+  Bell,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -76,6 +80,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const unread = useUnreadCount(currentUser?.id);
   useEffect(() => {
     if (!sidebarOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSidebarOpen(false); };
@@ -113,16 +118,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     return pathname.startsWith(href);
   };
 
-  if (loading || !currentUser) {
-    return (
-      <div className="min-h-screen bg-sand flex items-center justify-center">
-        <div className="text-center">
-          <Shield className="w-8 h-8 text-forest mx-auto mb-3" />
-          <p className="text-xs font-medium text-forest">Verifying admin access…</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading || !currentUser) return <AdminShellSkeleton />;
 
   return (
     <div className="admin-surfaces min-h-screen bg-sand flex flex-col font-manrope">
@@ -139,9 +135,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </button>
 
             <Link href="/admin" className="flex items-center gap-2.5">
-              <span className="grid h-7 w-7 place-items-center rounded-full border border-white/40 bg-white/10">
-                <Shield className="w-4 h-4" />
-              </span>
+              <Logo size={28} />
               <div>
                 <span className="font-display font-medium text-base tracking-tight block leading-none">BNR Admin</span>
               </div>
@@ -149,12 +143,19 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           </div>
 
           <div className="flex items-center gap-3">
+
             <Link
-              href="/home"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/15 hover:text-white transition-colors"
+              href="/admin/notifications"
+              className="relative p-2 rounded-full hover:bg-white/10 text-white/80 hover:text-white transition-colors"
+              title="Notifications"
+              aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
             >
-              <ChevronRight className="w-3.5 h-3.5 rotate-180" />
-              Back to site
+              <Bell className="w-4 h-4" />
+              {unread > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-clay-deep px-1 text-2xs font-semibold leading-none text-white tabular-nums">
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
             </Link>
 
             <div className="flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 border border-white/15 text-xs">

@@ -1,16 +1,21 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { X, ArrowRight, Phone, ShieldAlert, Lock, Mail, User as UserIcon } from 'lucide-react';
+import { X, Phone, ShieldAlert, Lock, Mail, User as UserIcon } from 'lucide-react';
 import Link from 'next/link';
 import { EMAIL_AUTH_ENABLED } from '@/shared/config/features';
 import { isPhone } from '@/frontend/hooks/usePhone';
 import { useSheetDrag } from '@/frontend/hooks/useSheetDrag';
 
-import { loginSchema, registerFormSchema } from '@/shared/validation';
+import { loginSchema, registerFormSchema, joinEmergencyContact } from '@/shared/validation';
+import ConsentCheckbox from '@/frontend/components/legal/ConsentCheckbox';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
-import { nameChars, phoneChars } from '@/frontend/lib/inputFilters';
+import { nameChars, digits11 } from '@/frontend/lib/inputFilters';
+import PasswordChecklist from '@/frontend/components/ui/PasswordChecklist';
+import PasswordMatch from '@/frontend/components/ui/PasswordMatch';
+import OtpStep from '@/frontend/components/auth/OtpStep';
+import Logo from '@/frontend/components/ui/Logo';
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -28,13 +33,16 @@ export default function AuthModal({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [emergencyContact, setEmergencyContact] = useState('');
+  const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
   const [error, setError] = useState('');
+  const [verifyEmail, setVerifyEmail] = useState('');
   const v = useFormValidation(
     mode === 'signup' ? registerFormSchema : loginSchema,
-    mode === 'signup' ? { name, email, phone, emergencyContact, password, confirmPassword } : { email, password }
+    mode === 'signup' ? { name, email, phone, emergencyName, emergencyPhone, password, confirmPassword, acceptPrivacy } : { email, password }
   );
   const [loading, setLoading] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -50,6 +58,7 @@ export default function AuthModal({
     if (isOpen) {
       setMode(initialMode);
       setError('');
+      setVerifyEmail('');
     }
   }, [isOpen, initialMode]);
 
@@ -90,7 +99,7 @@ export default function AuthModal({
       const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         mode === 'signup'
-          ? { name, email, password, phone, emergencyContact }
+          ? { name, email, password, phone, emergencyContact: joinEmergencyContact(emergencyName, emergencyPhone), acceptPrivacy }
           : { email, password };
 
       const res = await fetch(endpoint, {
@@ -100,6 +109,14 @@ export default function AuthModal({
       });
 
       const data = await res.json();
+      if (data.needsVerification) {
+        // Signup done, or login by someone who never confirmed: continue with the emailed code.
+        if (res.status === 403) {
+          fetch('/api/auth/resend-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: data.email }) }).catch(() => {});
+        }
+        setVerifyEmail(data.email);
+        return;
+      }
       if (!res.ok) {
         throw new Error(data.error || 'Authentication failed');
       }
@@ -142,9 +159,7 @@ export default function AuthModal({
           {/* Top Bar */}
           <div className="flex items-center justify-between pb-6 border-b border-forest/15 phone:border-0 phone:pb-0">
             <div className="flex items-center gap-3">
-              <span className="grid h-8 w-8 place-items-center rounded-full border border-forest/30">
-                <span className="h-2.5 w-2.5 rotate-45 rounded-sm bg-clay" />
-              </span>
+              <Logo size={32} />
               <span className="font-display text-lg font-semibold text-forest tracking-tight">
                 Biyahe ni Ray
               </span>
@@ -159,6 +174,14 @@ export default function AuthModal({
             </button>
           </div>
 
+          {verifyEmail ? (
+            <OtpStep
+              email={verifyEmail}
+              onVerified={(u) => { if (onSuccess) onSuccess(u); onClose(); }}
+              onBack={() => { setVerifyEmail(''); setMode('signup'); }}
+            />
+          ) : (
+          <>
           {/* Heading with Landing Page Font: Bricolage Grotesque (font-display) */}
           <div className="mt-8 phone:mt-3">
             <p className="text-xs font-semibold text-clay">
@@ -242,35 +265,60 @@ export default function AuthModal({
                         type="tel"
                         autoComplete="tel"
                         value={phone}
-                        maxLength={20}
+                        maxLength={11}
                         {...v.field('phone')}
-                        onChange={(e) => setPhone(phoneChars(e.target.value))}
-                        placeholder="0917 123 4567"
+                        onChange={(e) => setPhone(digits11(e.target.value))}
+                        placeholder="09171234567"
                         required
                         className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-forest/25 bg-white text-xs text-ink placeholder:text-muted/50 outline-none focus:border-forest focus:ring-4 focus:ring-forest/10 transition-colors"
                       />
                     </div>
                     <FieldError {...v.errorProps('phone')} />
                   </div>
+                </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-forest mb-1.5">
-                      Emergency contact
+                      Emergency contact name
                     </label>
                     <div className="relative">
                       <ShieldAlert className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
-                        value={emergencyContact}
-                        maxLength={120}
-                        {...v.field('emergencyContact')}
-                        onChange={(e) => setEmergencyContact(e.target.value)}
-                        placeholder="Name & Contact #"
+                        autoComplete="off"
+                        value={emergencyName}
+                        maxLength={60}
+                        {...v.field('emergencyName')}
+                        onChange={(e) => setEmergencyName(nameChars(e.target.value))}
+                        placeholder="Maria Cruz"
                         required
                         className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-forest/25 bg-white text-xs text-ink placeholder:text-muted/50 outline-none focus:border-forest focus:ring-4 focus:ring-forest/10 transition-colors"
                       />
                     </div>
-                    <FieldError {...v.errorProps('emergencyContact')} />
+                    <FieldError {...v.errorProps('emergencyName')} />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-forest mb-1.5">
+                      Emergency contact number
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        autoComplete="off"
+                        inputMode="tel"
+                        value={emergencyPhone}
+                        maxLength={11}
+                        {...v.field('emergencyPhone')}
+                        onChange={(e) => setEmergencyPhone(digits11(e.target.value))}
+                        placeholder="09171234567"
+                        required
+                        className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-forest/25 bg-white text-xs text-ink placeholder:text-muted/50 outline-none focus:border-forest focus:ring-4 focus:ring-forest/10 transition-colors"
+                      />
+                    </div>
+                    <FieldError {...v.errorProps('emergencyPhone')} />
                   </div>
                 </div>
               </>
@@ -301,7 +349,7 @@ export default function AuthModal({
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-forest/25 bg-white text-xs sm:text-sm text-ink placeholder:text-muted/50 outline-none focus:border-forest focus:ring-4 focus:ring-forest/10 transition-colors"
                 />
               </div>
-              <FieldError {...v.errorProps('password')} />
+              {mode === 'signup' && password ? <PasswordChecklist value={password} /> : <FieldError {...v.errorProps('password')} />}
             </div>
 
             {mode === 'signup' && (
@@ -323,8 +371,12 @@ export default function AuthModal({
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-forest/25 bg-white text-xs sm:text-sm text-ink placeholder:text-muted/50 outline-none focus:border-forest focus:ring-4 focus:ring-forest/10 transition-colors"
                   />
                 </div>
-                <FieldError {...v.errorProps('confirmPassword')} />
+                {confirmPassword ? <PasswordMatch password={password} confirm={confirmPassword} /> : <FieldError {...v.errorProps('confirmPassword')} />}
               </div>
+            )}
+
+            {mode === 'signup' && (
+              <ConsentCheckbox checked={acceptPrivacy} onChange={setAcceptPrivacy} field={v.field('acceptPrivacy')} error={v.errorProps('acceptPrivacy')} />
             )}
 
             <button
@@ -370,7 +422,9 @@ export default function AuthModal({
               </span>
             )}
           </div>
-        </div>
+                  </>
+          )}
+</div>
 
         {/* Footer Brand Info */}
         <div className="pt-6 border-t border-forest/15 mt-8 phone:hidden">

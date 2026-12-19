@@ -1,5 +1,7 @@
 'use client';
 
+import { MyBookingsSkeleton, BookingCardsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
+
 import { useState, useEffect } from 'react';
 import Dialog from '@/frontend/components/ui/Dialog';
 import Link from 'next/link';
@@ -10,7 +12,6 @@ import { Booking, Review } from '@/shared/types';
 import { getAllReviews, createReview, getBookingsByUser } from '@/frontend/data/client';
 import {
   Calendar,
-  Mountain,
   CheckCircle2,
   Clock,
   XCircle,
@@ -19,7 +20,6 @@ import {
   Compass,
   Award,
   Star,
-  X,
   MessageSquare,
 } from 'lucide-react';
 
@@ -195,17 +195,7 @@ export default function MyBookingsPage() {
     },
   };
 
-  if (loading)
-    return (
-      <div className="min-h-screen bg-sand flex items-center justify-center">
-        <div className="text-center">
-          <div className="grid h-12 w-12 place-items-center rounded-full bg-forest mx-auto mb-3">
-            <Mountain className="w-6 h-6 text-moss" />
-          </div>
-          <p className="text-sm font-semibold text-forest">Loading</p>
-        </div>
-      </div>
-    );
+  if (loading) return <MyBookingsSkeleton />;
 
   return (
     <div className="min-h-screen bg-sand flex flex-col font-manrope">
@@ -299,9 +289,7 @@ export default function MyBookingsPage() {
 
             {/* Bookings List */}
             {loadingBookings ? (
-              <div className="py-16 text-center text-sm text-muted">
-                Loading your bookings...
-              </div>
+              <BookingCardsSkeleton />
             ) : displayed.length === 0 ? (
               <div className="bg-white rounded-2xl border border-forest/10 p-14 phone:px-6 phone:py-10 text-center shadow-sm">
                 <div className="w-14 h-14 rounded-full bg-forest/8 flex items-center justify-center mx-auto mb-4">

@@ -1,11 +1,11 @@
 'use client';
 
+import { AdminSettingsSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import {
-  Settings,
   Save,
   CheckCircle2,
-  Building2,
   Smartphone,
   ShieldCheck,
   Phone,
@@ -130,13 +130,7 @@ export default function AdminPlatformSettingsPage() {
     }
   };
 
-  if (loading || !config) {
-    return (
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center text-xs font-medium text-muted">
-        Loading platform configuration...
-      </main>
-    );
-  }
+  if (loading || !config) return <AdminSettingsSkeleton />;
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">

@@ -8,6 +8,11 @@ import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { Adventure, VideoItem } from '@/shared/types';
 import AuthModal from '@/frontend/components/auth/AuthModal';
 import { ArrowRight, ArrowUpRight, LogOut, MapPin, Plus } from 'lucide-react';
+import CardCover from '@/frontend/components/adventures/CardCover';
+import Logo from '@/frontend/components/ui/Logo';
+import { safeNext } from '@/frontend/lib/safeNext';
+import { LegalLink } from '@/frontend/components/legal/LegalModal';
+import { FeaturedTripsSkeleton } from '@/frontend/components/skeletons/PublicSkeletons';
 
 const eyebrow = 'text-sm font-medium text-clay-deep';
 const btnPrimary =
@@ -32,10 +37,19 @@ function TrailMarker({ items, tone = 'light' }: { items: string[]; tone?: 'light
   );
 }
 
+const FEATURED = ['kayapa quadpeak', 'mt. tapulao', 'mt. apo'];
+/** The three trips shown on the landing page, in this order. Missing ones are filled from the rest. */
+function featuredTrips(all: Adventure[]) {
+  const picked = FEATURED.map((t) => all.find((a) => a.title.trim().toLowerCase() === t)).filter(Boolean) as Adventure[];
+  const rest = all.filter((a) => !picked.includes(a));
+  return [...picked, ...rest].slice(0, 3);
+}
+
 export default function LandingPage() {
   const router = useRouter();
   const [adventures, setAdventures] = useState<Adventure[]>([]);
   const [landingVideos, setLandingVideos] = useState<VideoItem[]>([]);
+  const [loadingTrips, setLoadingTrips] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -50,7 +64,8 @@ export default function LandingPage() {
         setAdventures(data);
         setLandingVideos(vids);
       })
-      .catch((err) => console.error(err));
+      .catch((err) => console.error(err))
+      .finally(() => setLoadingTrips(false));
 
     const syncUser = () => {
       const storedUser = localStorage.getItem('bnr-current-user') || sessionStorage.getItem('user');
@@ -82,6 +97,16 @@ export default function LandingPage() {
     setIsModalOpen(true);
   };
 
+  // /login, /register and signed-out member pages land here as /?auth=login&next=/my-bookings.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const auth = params.get('auth');
+    if (auth !== 'login' && auth !== 'signup') return;
+    openAuth(auth, safeNext(params.get('next')));
+    window.history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleLogout = async () => {
     await logout();
     setCurrentUser(null);
@@ -108,9 +133,7 @@ export default function LandingPage() {
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-forest-deep/95 phone:z-30 phone:border-0 phone:bg-forest phone:pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-16 phone:h-14 w-[min(1340px,calc(100%-var(--gutter)))] items-center justify-between">
           <Link href="#top" className="tap flex items-center gap-3 font-display text-lg font-medium text-white">
-            <span className="grid h-8 w-8 place-items-center rounded-full border border-white/50">
-              <span className="h-3 w-3 rotate-45 rounded-sm bg-moss" />
-            </span>
+            <Logo size={36} />
             Biyahe ni Ray
           </Link>
 
@@ -163,7 +186,7 @@ export default function LandingPage() {
 
       <main>
         {/* Hero */}
-        <section className="relative min-h-[92svh] phone:min-h-[62svh] overflow-hidden bg-forest text-white" id="top">
+        <section className="relative min-h-[92svh] phone:min-h-[72svh] overflow-hidden bg-forest text-white" id="top">
           <img
             className="absolute inset-0 h-full w-full object-cover"
             src="https://images.unsplash.com/photo-1658296742588-df6218e30675?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=90&w=2000"
@@ -171,7 +194,7 @@ export default function LandingPage() {
           />
           <div className="absolute inset-0 bg-gradient-to-r from-forest-deep/90 via-forest-deep/55 to-forest-deep/10 phone:bg-gradient-to-t phone:via-forest-deep/60" />
 
-          <div className="relative z-10 mx-auto flex min-h-[92svh] phone:min-h-[62svh] phone:pb-6 phone:pt-20 w-[min(1340px,calc(100%-var(--gutter)))] items-end pb-20 pt-32">
+          <div className="relative z-10 mx-auto flex min-h-[92svh] phone:min-h-[72svh] phone:pb-10 phone:pt-20 w-[min(1340px,calc(100%-var(--gutter)))] items-end pb-20 pt-32">
             <div className="max-w-[880px]">
               <TrailMarker items={['Mountains', 'Islands', 'Heritage', 'Small groups']} />
 
@@ -203,7 +226,7 @@ export default function LandingPage() {
         </section>
 
         {/* Expeditions */}
-        <section className="scroll-mt-24 py-24 phone:scroll-mt-14 phone:py-6" id="expeditions">
+        <section className="scroll-mt-24 py-24 phone:scroll-mt-14 phone:py-8 phone:min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] phone:flex phone:flex-col phone:justify-center" id="expeditions">
           <div className="mx-auto w-[min(1340px,calc(100%-var(--gutter)))]">
             <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end phone:flex-row phone:items-end phone:gap-3">
               <div>
@@ -212,8 +235,14 @@ export default function LandingPage() {
                   Find your next wild place
                 </h2>
               </div>
+              {/* The full trip list is on the member home page; signed-out visitors log in first. */}
               <Link
-                href="/adventures"
+                href="/home"
+                onClick={(e) => {
+                  if (currentUser) return;
+                  e.preventDefault();
+                  openAuth('login', '/home');
+                }}
                 className="tap inline-flex shrink-0 items-center gap-2 phone:gap-1 text-sm font-medium text-forest transition-colors hover:text-clay-deep"
               >
                 <span>View all<span className="phone:hidden"> expeditions</span></span>
@@ -221,17 +250,16 @@ export default function LandingPage() {
               </Link>
             </div>
 
+            {loadingTrips ? (
+              <FeaturedTripsSkeleton />
+            ) : (
             <div className="snap-row mt-12 phone:mt-3 [--snap:85vw] grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {adventures.slice(0, 3).map((adv) => (
+              {featuredTrips(adventures).map((adv) => (
                 <article
                   key={adv.id}
                   className="group relative min-h-[520px] phone:min-h-[400px] overflow-hidden rounded-2xl text-white"
                 >
-                  <img
-                    src={adv.imageUrl || 'https://images.unsplash.com/photo-1658296742588-df6218e30675?w=1200'}
-                    alt={adv.title}
-                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                  />
+                  <CardCover imageUrl={adv.imageUrl} videoUrl={adv.videoUrl} alt={adv.title} />
                   {/* Shade only the bottom where the text sits, so the photo stays clear */}
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-forest-deep/95 via-forest-deep/60 to-transparent" />
 
@@ -267,11 +295,12 @@ export default function LandingPage() {
                 </article>
               ))}
             </div>
+            )}
           </div>
         </section>
 
         {/* Approach */}
-        <section className="scroll-mt-16 bg-forest py-24 text-white phone:py-6" id="approach">
+        <section className="scroll-mt-16 bg-forest py-24 text-white phone:scroll-mt-14 phone:py-8 phone:min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] phone:flex phone:flex-col phone:justify-center" id="approach">
           <div className="mx-auto grid w-[min(1340px,calc(100%-var(--gutter)))] grid-cols-1 items-center gap-16 phone:gap-5 lg:grid-cols-[1.05fr_0.95fr]">
             <div className="relative">
               <img
@@ -372,7 +401,7 @@ export default function LandingPage() {
         </section>
 
         {/* FAQ */}
-        <section className="scroll-mt-16 border-t border-ink/10 py-24 phone:border-0 phone:py-6" id="faq">
+        <section className="scroll-mt-16 border-t border-ink/10 py-24 phone:scroll-mt-14 phone:border-0 phone:py-8 phone:min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] phone:flex phone:flex-col phone:justify-center" id="faq">
           <div className="mx-auto grid w-[min(1340px,calc(100%-var(--gutter)))] grid-cols-1 gap-12 phone:gap-3 lg:grid-cols-[0.7fr_1.3fr]">
             <div>
               <p className={`${eyebrow} phone:hidden`}>Before you go</p>
@@ -440,9 +469,7 @@ export default function LandingPage() {
         <div className="mx-auto flex w-[min(1340px,calc(100%-var(--gutter)))] flex-col items-start justify-between gap-8 md:flex-row md:items-end">
           <div>
             <Link href="#top" className="tap flex items-center gap-3 font-display text-lg font-medium">
-              <span className="grid h-8 w-8 place-items-center rounded-full border border-white/50">
-                <span className="h-3 w-3 rotate-45 rounded-sm bg-moss" />
-              </span>
+              <Logo size={36} />
               Biyahe ni Ray
             </Link>
             <p className="mt-4 max-w-sm text-sm text-white/60">
@@ -453,10 +480,22 @@ export default function LandingPage() {
           <nav className="flex flex-wrap gap-6 text-sm text-white/70">
             <Link href="#expeditions" className="transition-colors hover:text-white">Expeditions</Link>
             <Link href="#approach" className="transition-colors hover:text-white">Our approach</Link>
-            <Link href="/adventures" className="transition-colors hover:text-white">All trails</Link>
+            <Link
+              href="/home"
+              onClick={(e) => {
+                if (currentUser) return;
+                e.preventDefault();
+                openAuth('login', '/home');
+              }}
+              className="transition-colors hover:text-white"
+            >
+              All trails
+            </Link>
             <button type="button" onClick={() => openAuth('login')} className="transition-colors hover:text-white">
               Member login
             </button>
+            <LegalLink doc="privacy" className="transition-colors hover:text-white">Privacy</LegalLink>
+            <LegalLink doc="terms" className="transition-colors hover:text-white">Terms</LegalLink>
             <Link href="#top" className="transition-colors hover:text-white">Back to top</Link>
           </nav>
         </div>

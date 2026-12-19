@@ -1,6 +1,6 @@
 // Waivers
 import { prisma } from '@/backend/db/prisma';
-import type { Booking, BookingWaiver } from '@/shared/types';
+import type { BookingWaiver } from '@/shared/types';
 import { out, outAll } from './shared';
 
 export async function getAllWaivers(): Promise<BookingWaiver[]> {

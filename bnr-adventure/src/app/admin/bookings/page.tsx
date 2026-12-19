@@ -1,5 +1,8 @@
 'use client';
 
+import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
+import FieldError from '@/frontend/components/ui/FieldError';
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
@@ -184,8 +187,14 @@ export default function AdminBookingsPage() {
     }
   };
 
+  const [rejectTried, setRejectTried] = useState(false);
   const reject = async () => {
     if (!rejecting) return;
+    if (!rejectionReason.trim()) {
+      setRejectTried(true);
+      document.getElementById('reject-reason')?.focus();
+      return;
+    }
     setBusy(rejecting.id);
     setActionError(null);
     try {
@@ -320,7 +329,7 @@ export default function AdminBookingsPage() {
       {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-forest/10 bg-white">
         {loading && !bookings.length ? (
-          <div className="p-16 text-center text-sm text-muted">Loading bookings…</div>
+          <TableSkeleton label="Loading bookings" columns={['w-32', 'w-40', 'w-8', 'w-24', 'w-20', 'w-16', 'w-4']} headClassName="border-b border-forest/10 bg-sand/60" />
         ) : filtered.length === 0 ? (
           <div className="p-16 text-center text-sm text-muted">
             {search ? 'No bookings match that search.' : tab === 'review' ? 'No receipts waiting. You’re all caught up.' : 'No bookings here yet.'}
@@ -580,7 +589,7 @@ export default function AdminBookingsPage() {
       {/* Rejection reason */}
       <Dialog
         open={!!rejecting}
-        onClose={() => { setRejecting(null); setRejectionReason(''); }}
+        onClose={() => { setRejecting(null); setRejectionReason(''); setRejectTried(false); }}
         title="Reject payment"
         description="The joiner sees this reason and can upload a new receipt."
         size="sm"
@@ -589,14 +598,14 @@ export default function AdminBookingsPage() {
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => { setRejecting(null); setRejectionReason(''); }}
+              onClick={() => { setRejecting(null); setRejectionReason(''); setRejectTried(false); }}
               className="rounded-full border border-forest/20 px-4 py-2.5 text-sm font-medium"
             >
               Back
             </button>
             <button
               type="button"
-              disabled={!rejectionReason.trim() || busy === rejecting?.id}
+              disabled={busy === rejecting?.id}
               onClick={reject}
               className="rounded-full bg-rose-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-800 disabled:opacity-40 transition-colors"
             >
@@ -624,8 +633,11 @@ export default function AdminBookingsPage() {
           placeholder="Pick one above or write your own"
           value={rejectionReason}
           onChange={(e) => setRejectionReason(e.target.value)}
+          aria-invalid={rejectTried && !rejectionReason.trim() ? true : undefined}
+          aria-describedby={rejectTried && !rejectionReason.trim() ? 'reject-reason-error' : undefined}
           className="w-full rounded-2xl border border-forest/20 bg-white p-3 text-base focus:outline-none focus:ring-2 focus:ring-forest/30"
         />
+        <FieldError id="reject-reason-error" message={rejectTried && !rejectionReason.trim() ? 'Add a reason so the joiner knows what to fix.' : undefined} />
       </Dialog>
 
       {confirmDialog}

@@ -7,7 +7,7 @@ import { verifyPassword, hashPassword, BCRYPT_COST } from '@/backend/auth/passwo
 import { prisma } from '@/backend/db/prisma';
 import { setSessionCookie } from '@/backend/auth/session';
 import { passwordFingerprint, forgetAuthState } from '@/backend/auth/currentSession';
-import { USE_DATABASE } from '@/shared/config/features';
+import { USE_DATABASE, EMAIL_AUTH_ENABLED } from '@/shared/config/features';
 
 // Compared against when the email has no account, so a wrong email takes as long as a wrong password.
 const DUMMY_HASH = '$2a$12$mv/Ysrgaq4coCKsYBVfpaO6Hsweqhx2Hk23QwzNg0z.6V4fzv9XtO';
@@ -36,6 +36,14 @@ export async function POST(request: NextRequest) {
     const ok = isHash ? matches : !USE_DATABASE && !!stored && stored === password;
     if (!user || !ok) {
       return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
+    }
+
+    // Travelers must confirm their email first. Staff accounts (seeded admin) are exempt.
+    if (EMAIL_AUTH_ENABLED && user.role === 'USER' && !(user as any).emailVerified) {
+      return NextResponse.json(
+        { error: 'Confirm your email first. We can send you a new code.', needsVerification: true, email: user.email },
+        { status: 403 }
+      );
     }
 
     // Older accounts were hashed with a lower cost. Upgrade them now, so every login takes the same time.

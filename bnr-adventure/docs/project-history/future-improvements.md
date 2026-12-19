@@ -18,7 +18,6 @@ Each problem has an entry in [known issues](../debugging/known-issues.md).
 | 2 | No rate limit on auth | KI-19 |
 | 2 | Coordinator role has no UI | KI-04 |
 | 2 | No admin support ticket page | KI-03 |
-| 3 | Broadcast notification read state | KI-02 |
 | 3 | Receipt data URL fallback | KI-08 |
 | 3 | Multi-step writes without transactions | KI-23 |
 | 3 | Missing audit logs | KI-24 |

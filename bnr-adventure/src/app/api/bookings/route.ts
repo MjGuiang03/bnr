@@ -9,6 +9,7 @@ const FALLBACK_MAX_JOINERS = 100;
 import { requireUser, deny } from '@/backend/auth/guards';
 import { isStaff } from '@/backend/auth/session';
 import { USE_DATABASE } from '@/shared/config/features';
+import { bookingCreated } from '@/backend/services/notify';
 
 export async function GET(request: NextRequest) {
   const s = await requireUser(request);
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
     const booking = await createBooking(
       s.id, adventureId, adventure.title, participantNames.map(String), String(date || ''), undefined, batchId || undefined, idempotencyKey
     );
+    await bookingCreated(booking, s.name); // A repeated submit returns the same booking; its notice is sent once.
     return NextResponse.json(booking, { status: 201 });
   } catch (error: any) {
     const known = error?.message && !String(error?.name || '').startsWith('Prisma');

@@ -1,17 +1,19 @@
 'use client';
 
+import { VoucherSkeleton } from '@/frontend/components/skeletons/BookingSkeletons';
+import PickupPointsList from '@/frontend/components/adventures/PickupPointsList';
+
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   CheckCircle2,
   Clock,
-  Mountain,
   ArrowLeft,
   Printer,
   MapPin,
   AlertCircle,
-  PhoneCall
+  PhoneCall,
 } from 'lucide-react';
 import { Booking, Adventure } from '@/shared/types';
 import { getAdventureById, getBookingById } from '@/frontend/data/client';
@@ -67,16 +69,7 @@ export default function SingleBookingDetailPage() {
       });
   }, [params.id, router]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-sand flex items-center justify-center p-4">
-        <div className="text-center">
-          <Mountain className="w-10 h-10 text-forest mx-auto mb-3" />
-          <p className="text-sm font-semibold text-forest font-manrope">Retrieving reservation voucher…</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <VoucherSkeleton />;
 
   if (error || !booking) {
     return (
@@ -129,9 +122,9 @@ export default function SingleBookingDetailPage() {
   });
 
   return (
-    <div className="min-h-screen bg-sand text-ink py-10 px-4 sm:px-6 lg:px-8 phone:px-4 phone:pb-4 phone:pt-0">
+    <div className="min-h-screen bg-sand text-ink py-5 px-4 sm:px-6 lg:px-8 phone:px-4 phone:pb-4 phone:pt-0">
       <div className="max-w-3xl mx-auto">
-        <div className="flex items-center justify-between mb-6 print:hidden phone:hidden">
+        <div className="flex items-center justify-between mb-3 print:hidden phone:hidden">
           <Link
             href="/my-bookings"
             className="inline-flex items-center gap-2 text-xs font-semibold text-forest/80 hover:text-forest transition-colors"
@@ -157,15 +150,15 @@ export default function SingleBookingDetailPage() {
 
         <div className="bleed bg-white rounded-2xl border border-forest/15 shadow-sm overflow-hidden print:shadow-none print:border-none">
           {/* Header: trip, where, status */}
-          <div className="bg-forest text-white p-6 sm:p-8 phone:px-4 phone:pb-5 phone:pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="bg-forest text-white px-5 py-4 sm:px-6 sm:py-5 phone:px-4 phone:pb-5 phone:pt-2">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-moss mb-1">{isPaid ? 'Voucher' : 'Booking details'}</p>
-                <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight">
+                <p className="text-xs font-semibold text-moss mb-0.5">{isPaid ? 'Voucher' : 'Booking details'}</p>
+                <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight leading-tight">
                   {booking.adventureTitle}
                 </h1>
                 {adventure && (
-                  <p className="mt-2 flex items-center gap-1.5 text-xs text-moss">
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-moss">
                     <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     {adventure.location}
                     <span className="mx-1 text-white/30" aria-hidden="true">·</span>
@@ -173,38 +166,38 @@ export default function SingleBookingDetailPage() {
                   </p>
                 )}
               </div>
-              <span className={`shrink-0 self-start inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border text-xs font-semibold ${status.pill}`}>
+              <span className={`shrink-0 self-start inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full border text-xs font-semibold ${status.pill}`}>
                 <span className={`w-2 h-2 rounded-full ${status.dot}`} />
                 {status.label}
               </span>
             </div>
             {!isPaid && !isCancelled && (
-              <p className="mt-4 text-xs text-white/70">
+              <p className="mt-2 text-xs text-white/70">
                 Your voucher will be ready once we confirm your deposit.
               </p>
             )}
           </div>
 
-          <div className="p-6 sm:p-8 space-y-8 font-manrope phone:px-4 phone:py-5 phone:space-y-6">
+          <div className="px-5 py-4 sm:px-6 sm:py-5 space-y-5 font-manrope phone:px-4 phone:py-4 phone:space-y-4">
             {/* Key facts */}
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-5 pb-6 border-b border-forest/10">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 pb-4 border-b border-forest/10">
               <div>
                 <dt className="text-xs text-muted">Date</dt>
-                <dd className="mt-1 text-sm font-semibold text-forest">{formattedDate}</dd>
+                <dd className="mt-0.5 text-sm font-semibold text-forest">{formattedDate}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted">Joiners</dt>
-                <dd className="mt-1 text-sm font-semibold text-forest tabular-nums">{booking.participantCount}</dd>
+                <dd className="mt-0.5 text-sm font-semibold text-forest tabular-nums">{booking.participantCount}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted">Total</dt>
-                <dd className="mt-1 text-sm font-semibold text-forest tabular-nums">
+                <dd className="mt-0.5 text-sm font-semibold text-forest tabular-nums">
                   ₱{booking.price ? booking.price.toLocaleString() : '2,500'}
                 </dd>
               </div>
               <div>
                 <dt className="text-xs text-muted">Reference</dt>
-                <dd className="mt-1 text-sm font-semibold text-forest font-mono truncate" title={booking.id}>
+                <dd className="mt-0.5 text-sm font-semibold text-forest font-mono truncate" title={booking.id}>
                   {booking.id.slice(0, 8)}
                 </dd>
               </div>
@@ -213,9 +206,9 @@ export default function SingleBookingDetailPage() {
             {/* To-do: payment + waiver */}
             {!isCancelled && (
               <section>
-                <h2 className="font-display text-lg font-semibold text-forest mb-3">Before your trip</h2>
+                <h2 className="font-display text-base font-semibold text-forest mb-2">Before your trip</h2>
                 <ul className="divide-y divide-forest/10 rounded-2xl border border-forest/15">
-                  <li className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
+                  <li className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5">
                     <div className="flex items-start gap-3">
                       {isPaid ? (
                         <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -236,13 +229,13 @@ export default function SingleBookingDetailPage() {
                     {!isPaid && (
                       <Link
                         href={`/bookings/${params.id}/payment`}
-                        className="shrink-0 self-start sm:self-auto phone:self-stretch phone:flex phone:items-center phone:justify-center phone:text-sm px-4 py-2 rounded-full bg-forest hover:bg-forest-deep text-white text-xs font-semibold transition-colors print:hidden"
+                        className="shrink-0 self-start sm:self-auto phone:self-stretch phone:flex phone:items-center phone:justify-center phone:text-sm px-3.5 py-1.5 rounded-full bg-forest hover:bg-forest-deep text-white text-xs font-semibold transition-colors print:hidden"
                       >
                         {isUnderReview ? 'Update slip' : 'Pay deposit'}
                       </Link>
                     )}
                   </li>
-                  <li className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
+                  <li className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5">
                     <div className="flex items-start gap-3">
                       {booking.waiverSigned ? (
                         <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -258,7 +251,7 @@ export default function SingleBookingDetailPage() {
                     </div>
                     <Link
                       href={`/bookings/${params.id}/prep`}
-                      className="shrink-0 self-start sm:self-auto phone:self-stretch phone:flex phone:items-center phone:justify-center phone:text-sm px-4 py-2 rounded-full border border-forest/25 hover:bg-forest/5 text-forest text-xs font-semibold transition-colors print:hidden"
+                      className="shrink-0 self-start sm:self-auto phone:self-stretch phone:flex phone:items-center phone:justify-center phone:text-sm px-3.5 py-1.5 rounded-full border border-forest/25 hover:bg-forest/5 text-forest text-xs font-semibold transition-colors print:hidden"
                     >
                       {booking.waiverSigned ? 'View checklist' : 'Sign waiver'}
                     </Link>
@@ -270,10 +263,10 @@ export default function SingleBookingDetailPage() {
             {/* Joiners */}
             {booking.participantNames && booking.participantNames.length > 0 && (
               <section>
-                <h2 className="font-display text-lg font-semibold text-forest mb-3">Joiners</h2>
+                <h2 className="font-display text-base font-semibold text-forest mb-2">Joiners</h2>
                 <ol className="grid sm:grid-cols-2 gap-2">
                   {booking.participantNames.map((name, idx) => (
-                    <li key={idx} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-sand/50">
+                    <li key={idx} className="flex items-center gap-3 px-3 py-2 rounded-xl bg-sand/50">
                       <span className="w-6 h-6 rounded-full bg-forest text-white grid place-items-center text-2xs font-semibold shrink-0 tabular-nums">
                         {idx + 1}
                       </span>
@@ -288,7 +281,7 @@ export default function SingleBookingDetailPage() {
             {/* Inclusions */}
             {adventure?.includes && adventure.includes.length > 0 && (
               <section>
-                <h2 className="font-display text-lg font-semibold text-forest mb-3">Included</h2>
+                <h2 className="font-display text-base font-semibold text-forest mb-2">Included</h2>
                 <ul className="grid sm:grid-cols-2 gap-2 text-sm text-ink">
                   {adventure.includes.map((inc, i) => (
                     <li key={i} className="flex items-center gap-2">
@@ -300,9 +293,17 @@ export default function SingleBookingDetailPage() {
               </section>
             )}
 
+            {/* Pickup points */}
+            {!isCancelled && (adventure?.pickupPoints?.length ?? 0) > 0 && (
+              <section>
+                <h2 className="font-display text-base font-semibold text-forest mb-2">Pickup points</h2>
+                <PickupPointsList points={adventure?.pickupPoints} />
+              </section>
+            )}
+
             {/* Coordinator note */}
             {!isCancelled && (
-              <p className="flex items-start gap-2.5 p-4 rounded-xl bg-sand-light text-xs text-forest/80 leading-relaxed">
+              <p className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-sand-light text-xs text-forest/80 leading-relaxed">
                 <PhoneCall className="w-4 h-4 text-clay shrink-0 mt-px" />
                 Your coordinator will text you 48 hours before departure with the meet-up point and time.
               </p>

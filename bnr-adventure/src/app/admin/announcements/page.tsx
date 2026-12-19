@@ -1,12 +1,13 @@
 'use client';
 
+import { AnnouncementListSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import {
   Megaphone,
   Plus,
   AlertTriangle,
   Info,
-  X,
   Trash2,
   Calendar,
   Users,
@@ -112,9 +113,7 @@ export default function AdminAnnouncementsPage() {
       {/* ── ANNOUNCEMENTS LIST ── */}
       <div className="space-y-4">
         {loading ? (
-          <div className="py-10 text-center text-xs text-muted bg-white rounded-2xl border border-gray-100">
-            Loading announcements...
-          </div>
+          <AnnouncementListSkeleton />
         ) : announcements.length > 0 ? (
           announcements.map((anno) => (
             <div

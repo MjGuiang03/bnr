@@ -26,7 +26,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Dialog from '@/frontend/components/ui/Dialog';
-import { getAllNotifications, logout } from '@/frontend/data/client';
+import { logout } from '@/frontend/data/client';
+import { useUnreadCount } from '@/frontend/hooks/useUnreadCount';
 import { isPhone, prefersReducedMotion, usePhone } from '@/frontend/hooks/usePhone';
 
 interface Tab {
@@ -89,15 +90,17 @@ const TITLES: Record<string, string> = {
   '/admin/bookings': 'Bookings & payments',
   '/admin/adventures': 'Trips & departures',
   '/admin/coordinators': 'Joiner list',
+  '/admin/notifications': 'Notifications',
 };
 
 function screenFor(path: string): Screen {
-  if (path === '/') return { title: '', tabs: true, bar: false };
+  if (path === '/') return { title: '', tabs: false, bar: false };
   if (TITLES[path]) return { title: TITLES[path], tabs: true, bar: true };
 
   const more = ADMIN_MORE.find((t) => t.href === path);
   if (more) return { title: more.label, tabs: true, bar: true };
-  if (path.startsWith('/admin/adventures/')) return { title: 'Edit trip', parent: '/admin/adventures', tabs: false, bar: true };
+  if (path.startsWith('/admin/adventures/') && path.endsWith('/edit')) return { title: 'Edit trip', parent: path.slice(0, -'/edit'.length), tabs: false, bar: true };
+  if (path.startsWith('/admin/adventures/')) return { title: 'Trip details', parent: '/admin/adventures', tabs: false, bar: true };
 
   if (path === '/login') return { title: 'Log in', parent: '/', tabs: false, bar: true };
   if (path === '/register') return { title: 'Create account', parent: '/', tabs: false, bar: true };
@@ -146,14 +149,8 @@ export default function MobileShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   const userId = user?.id;
-  const onNotifications = pathname === '/notifications';
-  const [unread, setUnread] = useState(0);
-  useEffect(() => {
-    if (!phone || !userId || onNotifications) return;
-    getAllNotifications(userId)
-      .then((list) => setUnread(list.filter((n) => !n.read).length))
-      .catch(() => setUnread(0));
-  }, [phone, userId, onNotifications]);
+  const onNotifications = pathname === '/notifications' || pathname === '/admin/notifications';
+  const unread = useUnreadCount(userId, phone && !onNotifications);
 
   // Screen transitions: pushed screens slide in from the right, back from the left, tabs fade.
   const view = useRef<HTMLElement>(null);
@@ -222,9 +219,9 @@ export default function MobileShell({ children }: { children: ReactNode }) {
             <span className="w-2" />
           )}
           <h1 className="min-w-0 flex-1 truncate font-display text-xl font-semibold">{screen.title}</h1>
-          {user && !inAdmin && !onNotifications && screen.tabs && (
+          {user && !onNotifications && screen.tabs && (
             <Link
-              href="/notifications"
+              href={inAdmin ? '/admin/notifications' : '/notifications'}
               aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
               className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full"
             >

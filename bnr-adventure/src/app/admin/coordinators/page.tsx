@@ -1,5 +1,7 @@
 'use client';
 
+import { TableSkeleton, ValueSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -8,17 +10,9 @@ import {
   Search,
   CheckCircle2,
   Clock,
-  XCircle,
   Phone,
   AlertTriangle,
-  UserCheck,
-  ShieldAlert,
-  Calendar,
-  Mountain,
-  Users,
-  Sparkles,
   ExternalLink,
-  ChevronDown,
   RefreshCw
 } from 'lucide-react';
 import {
@@ -26,9 +20,8 @@ import {
   getAllBookings,
   getAllWaivers,
   toggleBookingCheckIn,
-  getAllAdventures,
 } from '@/frontend/data/client';
-import { DepartureBatch, Booking, BookingWaiver, Adventure } from '@/shared/types';
+import { DepartureBatch, Booking, BookingWaiver } from '@/shared/types';
 import { friendlyError } from '@/frontend/lib/friendlyError';
 import LoadError from '@/frontend/components/admin/LoadError';
 
@@ -36,7 +29,6 @@ export default function CoordinatorManifestsPage() {
   const [batches, setBatches] = useState<DepartureBatch[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [waivers, setWaivers] = useState<BookingWaiver[]>([]);
-  const [adventures, setAdventures] = useState<Adventure[]>([]);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -48,16 +40,14 @@ export default function CoordinatorManifestsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [batchList, bookingList, waiverList, advList] = await Promise.all([
+      const [batchList, bookingList, waiverList] = await Promise.all([
         getAllDepartureBatches(),
         getAllBookings(),
         getAllWaivers(),
-        getAllAdventures(false),
       ]);
       setBatches(batchList);
       setBookings(bookingList);
       setWaivers(waiverList);
-      setAdventures(advList);
 
       if (batchList.length > 0 && !selectedBatchId) {
         setSelectedBatchId(batchList[0].id);
@@ -75,7 +65,6 @@ export default function CoordinatorManifestsPage() {
   }, []);
 
   const activeBatch = batches.find((b) => b.id === selectedBatchId) || batches[0];
-  const activeAdventure = adventures.find((a) => a.id === activeBatch?.adventureId);
 
   // Filter bookings for this batch/adventure
   const batchBookings = bookings.filter((b) => {
@@ -224,7 +213,7 @@ export default function CoordinatorManifestsPage() {
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
           <p className="text-sm text-muted mb-1">Joiners</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
-            {totalPax}
+            {loading ? <ValueSkeleton className="h-7 w-10" /> : totalPax}
           </div>
           <p className="text-sm text-muted mt-0.5">Going on this departure</p>
         </div>
@@ -232,7 +221,7 @@ export default function CoordinatorManifestsPage() {
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
           <p className="text-sm text-muted mb-1">Checked in</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
-            {checkedInCount} / {totalPax}
+            {loading ? <ValueSkeleton className="h-7 w-16" /> : <>{checkedInCount} / {totalPax}</>}
           </div>
           <p className="text-sm text-muted mt-0.5">Arrived at the meeting point</p>
         </div>
@@ -240,7 +229,7 @@ export default function CoordinatorManifestsPage() {
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
           <p className="text-sm text-muted mb-1">Signed waivers</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
-            {signedWaiversCount} / {totalPax}
+            {loading ? <ValueSkeleton className="h-7 w-16" /> : <>{signedWaiversCount} / {totalPax}</>}
           </div>
           <p className="text-sm text-muted mt-0.5">Waiver signed online</p>
         </div>
@@ -248,7 +237,7 @@ export default function CoordinatorManifestsPage() {
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
           <p className="text-sm text-muted mb-1">Medical alerts</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
-            {medicalAlertsCount}
+            {loading ? <ValueSkeleton className="h-7 w-10" /> : medicalAlertsCount}
           </div>
           <p className="text-sm text-muted mt-0.5">Have medical notes to check</p>
         </div>
@@ -272,9 +261,7 @@ export default function CoordinatorManifestsPage() {
       {/* ── MANIFEST ROSTER TABLE ── */}
       <div className="bg-white rounded-2xl border border-forest/10 overflow-hidden print:border-none print:shadow-none">
         {loading ? (
-          <div className="py-10 text-center text-xs font-medium text-muted">
-            Loading expedition manifest...
-          </div>
+          <TableSkeleton label="Loading joiner list" columns={['w-4', 'w-32', 'w-20', 'w-28', 'w-28', 'w-16', 'w-20']} />
         ) : filteredManifest.length === 0 ? (
           <div className="py-10 text-center">
             <ClipboardList className="w-10 h-10 text-forest/30 mx-auto mb-3" />

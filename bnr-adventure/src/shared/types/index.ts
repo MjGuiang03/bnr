@@ -17,8 +17,25 @@ export interface User {
   avatar?: string;
   emailVerified?: string;
   savedAdventureIds?: string[];
+  /** Settings > Notifications. Missing means on. */
+  emailNotifications?: boolean;
+  bookingUpdates?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A driver assigned to a trip. Staff only: never sent to travelers. */
+export interface TripDriver {
+  name: string;
+  phone: string;
+  vehicle?: string; // e.g. "White van, ABC 1234"
+}
+
+/** Where joiners can meet the group. Shown to travelers on the trip and their booking. */
+export interface PickupPoint {
+  place: string;
+  time?: string; // e.g. "4:00 AM"
+  notes?: string;
 }
 
 export interface Adventure {
@@ -41,6 +58,8 @@ export interface Adventure {
   location: string;
   includes?: string[];
   requirements?: string[];
+  drivers?: TripDriver[];
+  pickupPoints?: PickupPoint[];
   featured?: boolean;
   active: boolean;
   coordinatorId: string;
@@ -114,7 +133,7 @@ export interface Announcement {
   isRead: boolean;
 }
 
-export type NotificationType = 'booking' | 'advisory' | 'payment' | 'coordinator';
+export type NotificationType = 'booking' | 'advisory' | 'payment' | 'coordinator' | 'support' | 'account';
 
 export interface Notification {
   id: string;
@@ -124,7 +143,20 @@ export interface Notification {
   type: NotificationType;
   read: boolean;
   linkUrl?: string;
+  announcementId?: string;
   createdAt: string;
+}
+
+/** Settings > Notifications. */
+export interface NotificationPrefs {
+  emailNotifications?: boolean;
+  bookingUpdates?: boolean;
+}
+
+/** A browser push subscription, as PushSubscription.toJSON() gives it. */
+export interface PushSubscriptionInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
 }
 
 export interface BookingWaiver {

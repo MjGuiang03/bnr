@@ -62,6 +62,10 @@ These switches are in `src/shared/config/features.ts`.
 | `RESEND_API_KEY` | For real email | `src/backend/services/email.ts` | Resend API key. If empty, the email is written to the server console. |
 | `EMAIL_FROM` | For real email | `src/backend/services/email.ts` | Sender address, for example `Biyahe ni Ray <no-reply@yourdomain.ph>`. |
 | `APP_URL` | For email links | `src/backend/services/email.ts` | Base URL in email links. The fallback is `NEXT_PUBLIC_APP_URL`, then `http://localhost:3000`. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | For web push | `src/shared/config/features.ts`, `src/backend/services/push.ts` | Public VAPID key. Make the pair with `npx web-push generate-vapid-keys`. Never change it after launch. |
+| `VAPID_PRIVATE_KEY` | For web push | `src/backend/services/push.ts` | Private VAPID key. Secret. |
+| `VAPID_SUBJECT` | For web push | `src/backend/services/push.ts` | `mailto:` contact for push services. Empty: the address in `EMAIL_FROM`. |
+| `CRON_SECRET` | For daily reminders | `src/app/api/cron/reminders/route.ts` | Long random string. Vercel Cron sends it as `Authorization: Bearer <value>`. If empty, the route refuses every call. |
 
 ### Set by the platform
 

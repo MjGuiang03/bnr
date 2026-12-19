@@ -22,15 +22,7 @@ export async function createSupportTicket(
       message: ticketData.message,
     },
   });
-  const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
-  await prisma.notification.createMany({
-    data: admins.map((a) => ({
-      userId: a.id,
-      title: 'New support inquiry',
-      message: `${row.userName}: ${row.subject}`,
-      type: 'coordinator',
-    })),
-  });
+  // The RPC handler tells the admins (notify.supportTicketCreated).
   return out<SupportTicket>(row);
 }
 

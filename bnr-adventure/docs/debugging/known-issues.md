@@ -7,7 +7,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 | ID | Title | Severity | Area |
 |---|---|---|---|
 | [KI-01](#ki-01) | Browser-storage mode has two data copies that differ | Medium | Data mode |
-| [KI-02](#ki-02) | Read state of broadcast notifications is not saved | Low | Notifications |
+| [KI-02](#ki-02) | Read state of broadcast notifications is not saved (fixed 2026-12-19) | Fixed | Notifications |
 | [KI-03](#ki-03) | No admin page for support tickets | Medium | Support |
 | [KI-04](#ki-04) | Coordinator role has no UI | Medium | Roles |
 | [KI-05](#ki-05) | Adventure delete removes bookings and payments (fixed 2026-12-18) | Fixed | Data |
@@ -51,12 +51,11 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Read state of broadcast notifications is not saved**
 
-- **Problem:** A notification with `userId = 'all'` has one `read` column for all users.
-- **Symptoms:** A user marks an announcement as read. After a reload it is unread again.
-- **Cause (verified):** RPC `markNotificationAsRead` returns `true` for `all` rows and saves nothing. `markAllNotificationsAsRead` updates only rows where `userId` is the user.
-- **Files:** `src/app/api/rpc/route.ts`, `src/backend/data/prisma/`, `src/app/(member)/notifications/page.tsx`
-- **Solution:** Add a table for per-user read state, or keep read IDs in the user record. Not implemented.
-- **Verification:** Mark an announcement read. Reload. It stays read.
+- **Status:** Fixed on 2026-12-19. Needs migration `20261219000000_notification_delivery`.
+- **Old problem:** A notification with `userId = 'all'` had one `read` column for all users. RPC `markNotificationAsRead` returned `true` for `all` rows and saved nothing, so announcements came back unread after a reload.
+- **Fix:** `notify.announcementPublished` copies each announcement to one row per targeted user, linked by `announcementId` (deleted with the announcement). The migration copies old `all` rows to every user and deletes them. No code reads `userId = 'all'` any more.
+- **Files:** `src/backend/services/notify.ts`, `src/backend/data/prisma/notifications.ts`, `src/app/api/rpc/route.ts`, `prisma/schema.prisma`
+- **Verification:** Mark an announcement read. Reload. It stays read. Checked against a local database on 2026-12-19.
 
 ## KI-03
 

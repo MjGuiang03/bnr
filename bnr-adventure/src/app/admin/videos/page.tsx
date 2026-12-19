@@ -1,5 +1,7 @@
 'use client';
 
+import { VideoGridSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import {
   Video,
@@ -10,7 +12,6 @@ import {
   EyeOff,
   Mountain,
   Globe,
-  X,
   RefreshCw,
   AlertCircle,
   Link2,
@@ -271,7 +272,7 @@ export default function AdminVideosPage() {
 
       {/* Videos Grid */}
       {loading ? (
-        <div className="py-10 text-center text-xs text-muted">Loading media library…</div>
+        <VideoGridSkeleton />
       ) : filtered.length === 0 ? (
         <div className="bg-white rounded-2xl border border-forest/10 p-16 phone:px-6 phone:py-10 text-center max-w-xl mx-auto">
           <div className="w-14 h-14 rounded-full bg-forest/8 flex items-center justify-center mx-auto mb-4">

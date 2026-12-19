@@ -1,7 +1,7 @@
 // Browser-storage mode only: fills an empty store with demo data. Database mode is seeded by prisma/seed.mjs.
 import { getAllAdventures, getAllUsers, createAdventure, createUser, updateAdventure, deleteAdventure } from '@/shared/localStore';
 import { USE_DATABASE } from '@/shared/config/features';
-import { UserRole, Adventure } from '@/shared/types';
+import { Adventure } from '@/shared/types';
 
 const U = (id: string) => `https://images.unsplash.com/${id}?w=1200&h=900&fit=crop`;
 
@@ -81,6 +81,24 @@ export const EXTRA_ADVENTURES: Omit<Adventure, 'createdAt' | 'updatedAt'>[] = [
     includes: ['Guide', 'Permits', 'Environmental fees', 'Transport'],
     requirements: ['Trek shoes', '3L water', 'Trail food', 'Headlamp'],
     featured: false,
+    active: true,
+    coordinatorId: 'user-1',
+  },
+  {
+    id: 'mt-apo',
+    title: 'Mt. Apo',
+    description: 'The Philippines’ highest peak. Climb through mossy forest and sulfur vents to a crater summit above Davao, with a lake camp on the way.',
+    imageUrl: U('photo-1464822759023-fed622ff2c3b'),
+    category: 'Hiking',
+    price: 6500,
+    duration: 4320,
+    durationLabel: '3D/2N',
+    maxParticipants: 12,
+    difficulty: 'Hard',
+    location: 'Davao del Sur / Cotabato',
+    includes: ['Guide', 'Permits', 'Environmental fees', 'Porter', 'Meals'],
+    requirements: ['Trek shoes', '3L water', 'Rain gear', 'Warm layer', 'Headlamp'],
+    featured: true,
     active: true,
     coordinatorId: 'user-1',
   },

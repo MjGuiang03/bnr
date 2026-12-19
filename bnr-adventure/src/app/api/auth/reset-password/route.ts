@@ -7,6 +7,7 @@ import { prisma } from '@/backend/db/prisma';
 import { forgetAuthState } from '@/backend/auth/currentSession';
 import { consumeToken } from '@/backend/auth/tokens';
 import { hashPassword } from '@/backend/auth/password';
+import { passwordChanged } from '@/backend/services/notify';
 
 export async function POST(request: NextRequest) {
   if (!EMAIL_AUTH_ENABLED) return NextResponse.json({ error: 'Password reset is not turned on yet.' }, { status: 404 });
@@ -25,5 +26,6 @@ export async function POST(request: NextRequest) {
     data: { password: await hashPassword(newPassword), emailVerified: new Date() },
   });
   forgetAuthState(userId); // Old sessions stop working.
+  await passwordChanged(userId);
   return NextResponse.json({ ok: true });
 }

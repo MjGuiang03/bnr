@@ -1,5 +1,7 @@
 'use client';
 
+import { ProfileSkeleton, RecentBookingRowsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
@@ -70,16 +72,7 @@ export default function ProfilePage() {
     ? new Date(currentUser.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : null;
 
-  if (loading) return (
-    <div className="min-h-screen bg-sand flex items-center justify-center">
-      <div className="text-center">
-        <div className="grid h-12 w-12 place-items-center rounded-full bg-forest mx-auto mb-3">
-          <Mountain className="w-6 h-6 text-moss" />
-        </div>
-        <p className="text-sm font-semibold text-forest">Loading</p>
-      </div>
-    </div>
-  );
+  if (loading) return <ProfileSkeleton />;
 
   return (
     <div className="min-h-screen bg-sand flex flex-col">
@@ -155,7 +148,7 @@ export default function ProfilePage() {
               </div>
 
               {loadingBookings ? (
-                <div className="py-10 text-center text-xs text-muted">Loading…</div>
+                <RecentBookingRowsSkeleton />
               ) : recentBookings.length === 0 ? (
                 <div className="py-10 text-center">
                   <Mountain className="w-8 h-8 text-forest/25 mx-auto mb-2" />

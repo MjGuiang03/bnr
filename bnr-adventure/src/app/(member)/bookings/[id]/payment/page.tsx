@@ -1,5 +1,7 @@
 'use client';
 
+import { PaymentSkeleton, PaymentAccountSkeleton } from '@/frontend/components/skeletons/BookingSkeletons';
+
 import { useEffect, useRef, useState } from 'react';
 import { newIdempotencyKey } from '@/frontend/lib/idempotencyKey';
 import { useRouter, useParams } from 'next/navigation';
@@ -7,17 +9,13 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   ShieldCheck,
-  CreditCard,
   QrCode,
   Copy,
   Check,
   UploadCloud,
   FileCheck2,
-  Clock,
   Sparkles,
   AlertCircle,
-  HelpCircle,
-  Info,
 } from 'lucide-react';
 import { Booking, Adventure, PaymentMethod } from '@/shared/types';
 import { getAdventureById, getBookingById, getSystemConfig, createPaymentReceipt, USE_DATABASE } from '@/frontend/data/client';
@@ -240,16 +238,7 @@ export default function BookingPaymentPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-sand flex items-center justify-center font-manrope">
-        <div className="text-center">
-          <CreditCard className="w-8 h-8 text-forest mx-auto mb-3" />
-          <p className="text-xs font-semibold text-forest">Loading payment details…</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <PaymentSkeleton />;
 
   if (error || !booking) {
     return (
@@ -447,7 +436,7 @@ export default function BookingPaymentPage() {
 
                 {/* Payment channel: one row of choices, one account card */}
                 {PAYMENT_ACCOUNTS.length === 0 ? (
-                  <p className="text-sm text-muted">Loading payment details…</p>
+                  <PaymentAccountSkeleton />
                 ) : (
                   (() => {
                     const acct = PAYMENT_ACCOUNTS.find((a) => a.id === selectedMethod) || PAYMENT_ACCOUNTS[0];

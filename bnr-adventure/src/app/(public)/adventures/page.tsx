@@ -1,5 +1,7 @@
 'use client';
 
+import { AdventureGridSkeleton } from '@/frontend/components/skeletons/PublicSkeletons';
+
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import AdventureCard from '@/frontend/components/adventures/AdventureCard';
@@ -8,7 +10,6 @@ import { usePhone } from '@/frontend/hooks/usePhone';
 import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { getAllAdventures } from '@/frontend/data/client';
 import {
-  Mountain,
   ArrowLeft,
   Sparkles,
   RefreshCw,
@@ -17,7 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Check,
-  Compass
+  Compass,
 } from 'lucide-react';
 import { Adventure } from '@/shared/types';
 
@@ -335,10 +336,7 @@ export default function AdventuresPage() {
 
         {/* Catalog Grid */}
         {loading ? (
-          <div className="text-center py-24">
-            <Mountain className="w-10 h-10 text-forest mx-auto mb-3" />
-            <p className="text-sm font-semibold text-forest">Loading available expeditions</p>
-          </div>
+          <AdventureGridSkeleton />
         ) : paginatedItems.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-2xl border border-forest/10 p-8 max-w-md mx-auto shadow-sm">
             <div className="w-12 h-12 rounded-full bg-forest/10 text-forest flex items-center justify-center mx-auto mb-4">

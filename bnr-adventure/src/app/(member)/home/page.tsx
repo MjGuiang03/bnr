@@ -10,7 +10,9 @@ import CardRow from '@/frontend/components/adventures/CardRow';
 import CardCover from '@/frontend/components/adventures/CardCover';
 import AppHeader from '@/frontend/components/layout/AppHeader';
 import AppSidebar from '@/frontend/components/layout/AppSidebar';
-import { Mountain, Search, MapPin, Shield, ArrowRight, CalendarDays } from 'lucide-react';
+import { Search, MapPin, Shield, ArrowRight, CalendarDays } from 'lucide-react';
+import { HomeSkeleton, HomeTripRowsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
+import { Skeleton } from '@/frontend/components/ui/Skeleton';
 
 export default function HomePage() {
   const { currentUser, loading, logout } = useAppAuth();
@@ -61,16 +63,7 @@ export default function HomePage() {
     return matchCat && matchSearch;
   });
 
-  if (loading) return (
-    <div className="min-h-screen bg-sand flex items-center justify-center">
-      <div className="text-center">
-        <div className="grid h-12 w-12 place-items-center rounded-full bg-forest mx-auto mb-3">
-          <Mountain className="w-6 h-6 text-moss" />
-        </div>
-        <p className="text-sm font-semibold text-forest">Loading</p>
-      </div>
-    </div>
-  );
+  if (loading) return <HomeSkeleton />;
 
   const rows = Array.from(new Set(filtered.map((a) => a.category || 'Other')))
     .sort(byCategoryOrder)
@@ -192,9 +185,13 @@ export default function HomePage() {
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5 phone:sticky phone:top-[var(--app-top)] phone:z-20 phone:-mx-4 phone:-mt-4 phone:mb-2 phone:bg-sand phone:px-4 phone:pb-2 phone:pt-3">
                 <div className="phone:hidden">
                   <h1 className="font-display text-3xl font-semibold text-forest tracking-tight">Open trails</h1>
-                  <p className="text-xs text-muted mt-1">
-                    {loadingAdventures ? 'Loading trips…' : `${filtered.length} ${filtered.length === 1 ? 'adventure' : 'adventures'} available`}
-                  </p>
+                  {loadingAdventures ? (
+                    <Skeleton className="h-3 w-32 mt-2" />
+                  ) : (
+                    <p className="text-xs text-muted mt-1">
+                      {`${filtered.length} ${filtered.length === 1 ? 'adventure' : 'adventures'} available`}
+                    </p>
+                  )}
                 </div>
                 <div className="relative w-full md:w-80 phone:w-full">
                   <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -231,7 +228,7 @@ export default function HomePage() {
               )}
 
               {loadingAdventures ? (
-                <div className="py-20 text-center text-sm text-muted">Finding available trails</div>
+                <HomeTripRowsSkeleton />
               ) : filtered.length > 0 ? (
                 <div className="space-y-10 phone:space-y-6">
                   {rows.map((row) => (

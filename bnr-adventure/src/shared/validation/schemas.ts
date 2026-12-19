@@ -2,7 +2,7 @@
 // RPC endpoint enforce the same rules. Keys match the request body fields.
 import { z } from 'zod';
 import {
-  text, optionalText, personName, joinerName, email, newPassword, existingPassword, phone, phMobile,
+  text, optionalText, mobile11, personName, joinerName, email, newPassword, existingPassword, phone, phMobile,
   bankAccount, emergencyContact, id, int, isoDate, todayPH, link, imageRef, orEmpty, once,
 } from './fields';
 
@@ -38,12 +38,23 @@ export const registerSchema = z.object({
   name: personName(),
   email,
   password: newPassword,
-  phone: phone(),
+  phone: mobile11(),
   emergencyContact,
+  // Data Privacy Act consent; the server refuses sign-ups without it.
+  acceptPrivacy: z.literal(true, { error: 'Agree to the Terms and Privacy Policy to create an account.' }),
 });
+/** Sign-up forms ask for the emergency contact's name and number in two inputs. */
+const emergencyInputs = {
+  emergencyName: personName('the emergency contact’s name'),
+  emergencyPhone: mobile11('the emergency contact’s number'),
+};
+/** Sign-up form fields: the emergency contact is split into name and number. */
+export const registerInputSchema = registerSchema.omit({ emergencyContact: true }).extend(emergencyInputs);
+/** Stored and sent as one string: "Maria Cruz 0917 123 4567". */
+export const joinEmergencyContact = (name: string, number: string) => `${name.trim()} ${number.trim()}`;
 /** Sign-up forms that ask for the password twice. */
 export const registerFormSchema = withMatchingPasswords(
-  registerSchema.extend({ confirmPassword: z.string({ error: 'Type your password again.' }).min(1, 'Type your password again.') }),
+  registerInputSchema.extend({ confirmPassword: z.string({ error: 'Type your password again.' }).min(1, 'Type your password again.') }),
   'password',
   'confirmPassword'
 );
@@ -87,6 +98,30 @@ export const profileSchema = z.object({
   emergencyContact: orEmpty(emergencyContact),
   avatar: orEmpty(imageRef('your photo')),
   password: newPassword.optional(),
+});
+
+/** Settings > Notifications. Send only the switches that changed. */
+export const notificationPrefsSchema = z
+  .object({
+    emailNotifications: z.boolean({ error: 'Choose on or off.' }).optional(),
+    bookingUpdates: z.boolean({ error: 'Choose on or off.' }).optional(),
+  })
+  .strict();
+
+const base64url = (label: string, min: number, max: number) =>
+  z
+    .string({ error: `Missing ${label}.` })
+    .min(min, `Invalid ${label}.`)
+    .max(max, `Invalid ${label}.`)
+    .regex(/^[A-Za-z0-9_-]+={0,2}$/, `Invalid ${label}.`);
+
+/** A browser push subscription (Settings > Notifications > push on this device). */
+export const pushSubscriptionSchema = z.object({
+  endpoint: z
+    .string({ error: 'Missing push endpoint.' })
+    .max(1000, 'Invalid push endpoint.')
+    .refine((v) => /^https:\/\/[^\s]+$/.test(v), 'Invalid push endpoint.'),
+  keys: z.object({ p256dh: base64url('push key', 40, 200), auth: base64url('push secret', 10, 100) }),
 });
 
 /** Admin creating a staff or traveler account. */
@@ -153,6 +188,19 @@ export const supportTicketSchema = z.object({
 
 // --- Admin: trips and departures ---
 
+/** One driver row in the trip form. */
+export const driverSchema = z.object({
+  name: personName('the driver’s name'),
+  phone: mobile11('the driver’s number'),
+  vehicle: optionalText('the vehicle', 60),
+});
+/** One pickup point row in the trip form. */
+export const pickupPointSchema = z.object({
+  place: text('the pickup place', 2, 120),
+  time: optionalText('the pickup time', 20),
+  notes: optionalText('the pickup notes', 200),
+});
+
 const adventureFields = {
   title: text('a trip name', 3, 120),
   description: text('a description', 20, 5000),
@@ -168,6 +216,8 @@ const adventureFields = {
   location: text('a location', 2, 120),
   includes: z.array(text('each inclusion', 1, 80)).max(30, 'Add up to 30 inclusions.').optional(),
   requirements: z.array(text('each requirement', 1, 80)).max(30, 'Add up to 30 requirements.').optional(),
+  drivers: z.array(driverSchema).max(10, 'Add up to 10 drivers.').optional(),
+  pickupPoints: z.array(pickupPointSchema).max(15, 'Add up to 15 pickup points.').optional(),
   featured: z.boolean().optional(),
   active: z.boolean().optional(),
   coordinatorId: orEmpty(id('coordinator')),

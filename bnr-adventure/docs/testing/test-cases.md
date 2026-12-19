@@ -86,4 +86,4 @@ Preconditions for all cases, unless the case says different: database mode, seed
 | ID | Description | Steps | Expected result if the issue exists | Actual | Status |
 |---|---|---|---|---|---|
 | TC-KI-25 | Review saved two times | Submit one review in database mode. Count rows for the booking. | 2 rows | | Not run |
-| TC-KI-02 | Broadcast read state | Mark an announcement read. Reload. | Unread again | | Not run |
+| TC-KI-02 | Broadcast read state (fixed) | Mark an announcement read. Reload. | Stays read | Stays read (local database, 2026-12-19) | Passed |

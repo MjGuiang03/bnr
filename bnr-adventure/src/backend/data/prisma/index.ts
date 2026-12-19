@@ -10,6 +10,7 @@ export * from './announcements';
 export * from './payments';
 export * from './departures';
 export * from './notifications';
+export * from './pushSubscriptions';
 export * from './waivers';
 export * from './savedAdventures';
 export * from './reviews';

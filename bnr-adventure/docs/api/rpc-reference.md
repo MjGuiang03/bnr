@@ -70,9 +70,13 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `getPaymentReceiptsByBookingId` | `[bookingId]` | Owner or staff | |
 | `getWaiverByBookingId` | `[bookingId]` | Owner or staff | |
 | `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | No field validation |
-| `getAllNotifications` | `[userId?]` | User | Admin with no argument: all rows |
-| `markNotificationAsRead` | `[id]` | User | Own rows only. `all` rows: returns `true`, saves nothing. |
+| `getAllNotifications` | `[userId?]` | User | Own rows. Admin with no argument: all rows |
+| `markNotificationAsRead` | `[id]` | User | Own rows only |
 | `markAllNotificationsAsRead` | `[]` | User | Argument ignored. Uses the session user. |
+| `getUnreadNotificationCount` | `[]` | User | Unread rows of the session user. Used by the bell icons. |
+| `updateNotificationPrefs` | `[prefs]` | User | `{ emailNotifications?, bookingUpdates? }`, booleans. Session user only. |
+| `createPushSubscription` | `[subscription]` | User | `{ endpoint, keys: { p256dh, auth } }`. Upsert by endpoint; max 10 devices per user. |
+| `deletePushSubscription` | `[endpoint]` | User | Own devices only |
 | `toggleSavedAdventure` | `[_, adventureId]` | User | First argument ignored |
 | `createReview` | `[review]` | User | `userId`, `userName` from session. No booking owner check. |
 | `updateUser` | `[userId, patch]` | Self or admin | |

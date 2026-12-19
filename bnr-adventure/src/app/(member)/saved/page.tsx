@@ -1,5 +1,7 @@
 'use client';
 
+import { SavedGridSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
@@ -87,9 +89,7 @@ export default function SavedExpeditionsPage() {
           </div>
 
           {loading ? (
-            <div className="py-20 text-center text-xs font-semibold text-muted">
-              Loading your saved bucket list...
-            </div>
+            <SavedGridSkeleton />
           ) : savedAdventures.length === 0 ? (
             <div className="bg-white rounded-2xl border border-forest/10 p-16 phone:px-6 phone:py-10 text-center shadow-sm max-w-xl mx-auto">
               <div className="w-14 h-14 rounded-full bg-forest/8 flex items-center justify-center mx-auto mb-4">

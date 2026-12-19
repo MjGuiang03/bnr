@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getAllUsers, createUser, updateUserRole, getUserByEmail, createAuditLog } from '@/backend/data';
 import { requireAdmin } from '@/backend/auth/guards';
 import { UserRole } from '@/shared/types';
+import { roleChanged } from '@/backend/services/notify';
 
 const roleChangeSchema = z.object({ userId: id('user'), role: userRole });
 
@@ -44,5 +45,6 @@ export async function PUT(request: NextRequest) {
   const { userId, role } = parsed.data;
   if (userId === s.id) return NextResponse.json({ error: 'You cannot change your own role.' }, { status: 403 });
   const ok = await updateUserRole(userId, role as UserRole);
+  if (ok) await roleChanged(userId, role);
   return ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: 'User not found.' }, { status: 404 });
 }

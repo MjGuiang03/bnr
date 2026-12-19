@@ -34,7 +34,7 @@ export function pick<T extends object>(obj: any, keys: (keyof T)[]): Partial<T> 
 
 export const ADVENTURE_FIELDS: (keyof Adventure)[] = [
   'title', 'description', 'imageUrl', 'images', 'videoUrl', 'category', 'price', 'duration', 'durationLabel',
-  'maxParticipants', 'difficulty', 'location', 'includes', 'requirements', 'featured', 'active', 'coordinatorId',
+  'maxParticipants', 'difficulty', 'location', 'includes', 'requirements', 'drivers', 'pickupPoints', 'featured', 'active', 'coordinatorId',
 ];
 export const BATCH_FIELDS: (keyof DepartureBatch)[] = [
   'adventureId', 'adventureTitle', 'departureDate', 'returnDate', 'coordinatorId', 'coordinatorName',
