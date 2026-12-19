@@ -12,6 +12,8 @@ import type {
   DepartureBatch,
   PaymentReceiptStatus,
   Notification,
+  NotificationPrefs,
+  PushSubscriptionInput,
   BookingWaiver,
   Review,
   AuditLog,
@@ -108,8 +110,22 @@ export function getCurrentUser(): User | null {
   }
 }
 /** Ends the session on the server and clears the cached profile. */
+/** Stops push notifications for the signed-in user on this device. Best effort, at most 3 seconds. */
+async function stopPushOnThisDevice(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const work = (async () => {
+    const sub = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
+    if (!sub) return;
+    await rpc('deletePushSubscription', sub.endpoint).catch(() => {});
+    await sub.unsubscribe();
+  })().catch(() => {});
+  await Promise.race([work, new Promise((r) => setTimeout(r, 3000))]);
+}
+
 export async function logout(): Promise<void> {
   try {
+    // While the session still exists, so the server can remove this device.
+    await stopPushOnThisDevice();
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
   } finally {
     setCurrentUser(null);
@@ -146,6 +162,11 @@ export const deleteDepartureBatch = (id: string) => rpc<boolean>('deleteDepartur
 export const getAllNotifications = (userId?: string) => rpc<Notification[]>('getAllNotifications', userId);
 export const markNotificationAsRead = (id: string) => rpc<boolean>('markNotificationAsRead', id);
 export const markAllNotificationsAsRead = (userId: string) => rpc<boolean>('markAllNotificationsAsRead', userId);
+// The server uses the session's user; the id is for browser-storage mode.
+export const getUnreadNotificationCount = (_userId?: string) => rpc<number>('getUnreadNotificationCount');
+export const updateNotificationPrefs = (_userId: string, prefs: NotificationPrefs) => rpc<User | null>('updateNotificationPrefs', prefs);
+export const createPushSubscription = (sub: PushSubscriptionInput) => rpc<boolean>('createPushSubscription', sub);
+export const deletePushSubscription = (endpoint: string) => rpc<boolean>('deletePushSubscription', endpoint);
 
 // --- Waivers & check-in ---
 export const getAllWaivers = () => rpc<BookingWaiver[]>('getAllWaivers');

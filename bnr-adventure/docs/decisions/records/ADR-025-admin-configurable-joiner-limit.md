@@ -38,7 +38,7 @@ The developer answered "depends on the admin" on 2026-12-18. The default of 10 k
 
 ## Related Components
 - `prisma/schema.prisma` (`SystemConfig.maxJoinersPerBooking`)
-- `src/shared/config/joinerLimit.ts`, `src/backend/data/prisma/systemConfig.ts`, `src/backend/data/prisma/shared.ts`
+- `src/shared/config/joinerLimit.ts`, `src/backend/data/prisma/systemConfig.ts`, `src/backend/data/prisma/shared.ts` (removed by ADR-028; these paths no longer hold the joiner limit)
 - `src/app/api/bookings/route.ts`, `src/frontend/components/bookings/BookingForm.tsx`, `src/app/admin/settings/page.tsx`
 
 ## References

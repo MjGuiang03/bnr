@@ -6,6 +6,8 @@ import { User } from '@/shared/types';
 
 import { adventureSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
+import TripLogisticsFields from './TripLogisticsFields';
+import type { PickupPoint, TripDriver } from '@/shared/types';
 import FieldError from '@/frontend/components/ui/FieldError';
 type Difficulty = 'Easy' | 'Moderate' | 'Hard';
 
@@ -24,6 +26,8 @@ export interface TripDraft {
   coordinatorId: string;
   includes: string[];
   requirements: string[];
+  drivers: TripDriver[];
+  pickupPoints: PickupPoint[];
   active: boolean;
   featured: boolean;
 }
@@ -43,6 +47,8 @@ export const emptyTripDraft = (coordinatorId = ''): TripDraft => ({
   coordinatorId,
   includes: ['Accredited guide', 'DENR permits', 'Environmental fees'],
   requirements: ['Trek shoes', '2L water', 'Trail snacks'],
+  drivers: [],
+  pickupPoints: [],
   active: true,
   featured: false,
 });
@@ -93,7 +99,7 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
   const categories = Array.from(new Set([...BASE_CATEGORIES, ...knownCategories.filter(Boolean)]));
   const duration = tripDuration(d);
   const v = useFormValidation(
-    adventureSchema.pick({ title: true, description: true, category: true, difficulty: true, price: true, location: true, includes: true, requirements: true, coordinatorId: true }),
+    adventureSchema.pick({ title: true, description: true, category: true, difficulty: true, price: true, location: true, includes: true, requirements: true, drivers: true, pickupPoints: true, coordinatorId: true }),
     d
   );
 
@@ -105,12 +111,6 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
 
   return (
     <form onSubmit={submit} noValidate className="space-y-6 font-manrope">
-      {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          {error}
-        </p>
-      )}
 
       {/* ── The trip ── */}
       <Section title="The trip">
@@ -342,6 +342,17 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
         </Field>
       </Section>
 
+      {/* ── Drivers / pickup ── */}
+      <Section title="Drivers and pickup points">
+        <TripLogisticsFields
+          drivers={d.drivers}
+          pickupPoints={d.pickupPoints}
+          onDrivers={(rows) => set('drivers', rows)}
+          onPickups={(rows) => set('pickupPoints', rows)}
+          v={v}
+        />
+      </Section>
+
       {/* ── Visibility ── */}
       <Section title="Visibility">
         <div className="divide-y divide-forest/10 rounded-xl border border-forest/15 bg-white">
@@ -360,6 +371,13 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
         </div>
       </Section>
 
+      {/* Next to the buttons, where the eye is after pressing Publish */}
+      {error && (
+        <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          {error}
+        </p>
+      )}
       <div className="sheet-actions flex justify-end gap-3 border-t border-forest/10 pt-4">
         <button
           type="button"

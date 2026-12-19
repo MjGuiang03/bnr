@@ -21,6 +21,9 @@ Variable descriptions are in [environment setup](../development/environment-setu
 | `RESEND_API_KEY` | Production key |
 | `EMAIL_FROM` | Address on a domain that is verified in Resend |
 | `APP_URL` | Public site URL with `https://`, no slash at the end |
+| `CRON_SECRET` | Long random string. Needed for the daily reminders in `vercel.json` |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | The same pair as local `.env`. Never change after launch. |
+| `VAPID_SUBJECT` | `mailto:` your real support address |
 | `NEXT_PUBLIC_ENABLE_ADMIN_TODO` | `true` or `false`, as the owner prefers |
 
 ## Variables to remove after setup

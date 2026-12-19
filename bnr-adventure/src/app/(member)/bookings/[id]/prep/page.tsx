@@ -1,28 +1,24 @@
 'use client';
 
+import { PrepSkeleton } from '@/frontend/components/skeletons/BookingSkeletons';
+
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft,
   CheckCircle2,
-  Clock,
   MapPin,
   Phone,
   ShieldCheck,
   AlertTriangle,
   FileText,
-  Compass,
-  Sparkles,
   Luggage,
-  Calendar,
-  Users,
   CheckSquare,
   Square,
-  HeartPulse
 } from 'lucide-react';
-import { Booking, Adventure, BookingWaiver } from '@/shared/types';
-import { getBookingById, getAdventureById, getWaiverByBookingId, submitWaiver } from '@/frontend/data/client';
+import { Booking, BookingWaiver } from '@/shared/types';
+import { getBookingById, getWaiverByBookingId, submitWaiver } from '@/frontend/data/client';
 
 import { waiverSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
@@ -33,7 +29,6 @@ export default function BookingPreparationPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [adventure, setAdventure] = useState<Adventure | null>(null);
   const [existingWaiver, setExistingWaiver] = useState<BookingWaiver | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'checklist' | 'assembly' | 'waiver'>('checklist');
@@ -84,11 +79,7 @@ export default function BookingPreparationPage() {
           setParticipantName(currentUser.name || '');
         }
 
-        const [adv, waiver] = await Promise.all([
-          b.adventureId ? getAdventureById(b.adventureId) : null,
-          getWaiverByBookingId(b.id),
-        ]);
-        if (adv) setAdventure(adv);
+        const waiver = await getWaiverByBookingId(b.id);
         if (waiver) {
           setExistingWaiver(waiver);
           setEmergencyName(waiver.emergencyContactName);
@@ -187,18 +178,7 @@ export default function BookingPreparationPage() {
   const totalChecked = Object.values(checkedItems).filter(Boolean).length;
   const checklistPct = Math.round((totalChecked / totalChecklistItems) * 100);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-sand flex items-center justify-center font-manrope">
-        <div className="text-center">
-          <Luggage className="w-8 h-8 text-forest mx-auto mb-3" />
-          <p className="text-xs font-semibold text-forest">
-            Loading Trip Preparation Hub...
-          </p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <PrepSkeleton />;
 
   return (
     <div className="min-h-screen bg-sand font-manrope text-forest py-8 px-4 sm:px-6 lg:px-8 phone:px-4 phone:py-4">

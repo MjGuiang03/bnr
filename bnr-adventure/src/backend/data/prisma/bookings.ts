@@ -1,6 +1,6 @@
 // Bookings, Stats, Check-in
 import { prisma } from '@/backend/db/prisma';
-import type { Booking, DepartureBatch } from '@/shared/types';
+import type { Booking } from '@/shared/types';
 import { out, outAll, batchStatus } from './shared';
 
 /**

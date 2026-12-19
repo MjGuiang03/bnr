@@ -10,9 +10,9 @@ import {
   UserRole,
   PaymentReceipt,
   DepartureBatch,
-  PaymentMethod,
   PaymentReceiptStatus,
   Notification,
+  NotificationPrefs,
   BookingWaiver,
   Review,
   AuditLog,
@@ -999,6 +999,20 @@ export async function markNotificationAsRead(id: string): Promise<boolean> {
   storage.setItem(storageKeys.NOTIFICATIONS, JSON.stringify(notifs));
   invalidateCachePrefix('notifications:');
   return true;
+}
+
+export async function getUnreadNotificationCount(userId?: string): Promise<number> {
+  const uid = userId || getCurrentUser()?.id;
+  if (!uid) return 0;
+  return (await getAllNotifications(uid)).filter((n) => !n.read).length;
+}
+
+export async function updateNotificationPrefs(userId: string, prefs: NotificationPrefs): Promise<User | null> {
+  const { emailNotifications, bookingUpdates } = prefs;
+  const patch: NotificationPrefs = {};
+  if (typeof emailNotifications === 'boolean') patch.emailNotifications = emailNotifications;
+  if (typeof bookingUpdates === 'boolean') patch.bookingUpdates = bookingUpdates;
+  return updateUser(userId, patch);
 }
 
 export async function markAllNotificationsAsRead(userId: string): Promise<boolean> {

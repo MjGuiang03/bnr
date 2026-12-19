@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LegalLink } from '@/frontend/components/legal/LegalModal';
 import { Mountain, Phone, Mail, MapPin } from 'lucide-react';
 
 export default function Footer() {
@@ -108,8 +109,8 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} Biyahe Ni Ray — Travel &amp; Tours. All rights reserved.
           </p>
           <div className="flex gap-5">
-            <span className="hover:text-white/80 transition-colors cursor-pointer">Privacy</span>
-            <span className="hover:text-white/80 transition-colors cursor-pointer">Terms of Service</span>
+            <LegalLink doc="privacy" className="hover:text-white/80 transition-colors">Privacy</LegalLink>
+            <LegalLink doc="terms" className="hover:text-white/80 transition-colors" />
             <span className="hover:text-white/80 transition-colors cursor-pointer">Safety guidelines</span>
           </div>
         </div>

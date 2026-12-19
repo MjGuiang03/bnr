@@ -1,5 +1,15 @@
 'use client';
 
+import {
+  AttentionListSkeleton,
+  ColumnChartSkeleton,
+  MiniTextListSkeleton,
+  MiniTripListSkeleton,
+  TableSkeleton,
+  ValueSkeleton,
+} from '@/frontend/components/skeletons/AdminSkeletons';
+import { Skeleton } from '@/frontend/components/ui/Skeleton';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Mountain, CreditCard, Users, Megaphone, Plus, ArrowRight, MapPin, RefreshCw, CheckCircle2, AlertTriangle, CalendarClock, FileSignature, Wallet } from 'lucide-react';
@@ -238,11 +248,17 @@ export default function AdminOverviewPage() {
         {/* Needs attention */}
         <div className="lg:col-span-2 rounded-2xl bg-forest text-white p-5 phone:p-4 flex flex-col">
           <h2 className="font-display text-xl font-medium">Needs attention</h2>
+          {loading ? (
+            <Skeleton tone="dark" className="h-3 w-28 mt-1.5" />
+          ) : (
           <p className="text-xs text-white/60 mt-0.5">
-            {loading ? 'Checking…' : loadError ? 'Couldn’t check right now' : attention.length ? `${attention.length} ${attention.length === 1 ? 'thing' : 'things'} to handle` : 'Nothing waiting on you'}
+            {loadError ? 'Couldn’t check right now' : attention.length ? `${attention.length} ${attention.length === 1 ? 'thing' : 'things'} to handle` : 'Nothing waiting on you'}
           </p>
+          )}
 
-          {!loading && !loadError && attention.length === 0 ? (
+          {loading ? (
+            <AttentionListSkeleton />
+          ) : !loadError && attention.length === 0 ? (
             <div className="flex-1 grid place-items-center py-6 text-center">
               <div>
                 <CheckCircle2 className="w-10 h-10 text-moss mx-auto" />
@@ -282,7 +298,7 @@ export default function AdminOverviewPage() {
             <div>
               <p className="text-sm text-muted">Revenue so far this month</p>
               <p className="font-display text-3xl sm:text-4xl font-medium text-forest tabular-nums mt-1">
-                {loading ? '—' : peso(mtd.current)}
+                {loading ? <ValueSkeleton className="h-9 w-40" /> : peso(mtd.current)}
               </p>
               <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
                 {!loading && mtd.change !== null && (
@@ -309,7 +325,9 @@ export default function AdminOverviewPage() {
               <Link href="/admin/adventures" className="tap text-xs font-medium text-forest hover:text-clay">All trips</Link>
             </div>
             {loading ? (
-              <div className="grid h-[156px] place-items-center text-xs text-muted">Loading departures…</div>
+              <div className="h-[156px]">
+                <ColumnChartSkeleton height={124} columns={6} label="Loading departures" />
+              </div>
             ) : seatColumns.length ? (
               <ColumnChart
                 columns={seatColumns}
@@ -342,8 +360,8 @@ export default function AdminOverviewPage() {
           ].map((k) => (
             <div key={k.label} className="px-4 py-3">
               <dt className="text-xs text-muted">{k.label}</dt>
-              <dd className="font-display text-2xl font-medium text-forest tabular-nums mt-0.5">{loading ? '—' : k.value.toLocaleString()}</dd>
-              <dd className="text-xs text-muted truncate">{loading ? ' ' : k.sub}</dd>
+              <dd className="font-display text-2xl font-medium text-forest tabular-nums mt-0.5">{loading ? <ValueSkeleton className="h-7 w-14" /> : k.value.toLocaleString()}</dd>
+              <dd className="text-xs text-muted truncate">{loading ? <ValueSkeleton className="h-3 w-24" /> : k.sub}</dd>
             </div>
           ))}
         </dl>
@@ -359,7 +377,7 @@ export default function AdminOverviewPage() {
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-xs text-muted">Loading bookings…</div>
+            <TableSkeleton label="Loading bookings" columns={['w-40', 'w-16', 'w-6', 'w-16', 'w-20']} headClassName="" />
           ) : bookings.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="stack-table w-full text-left text-sm">
@@ -456,6 +474,7 @@ export default function AdminOverviewPage() {
             <h2 className="text-sm font-medium text-forest">Adventures</h2>
             <Link href="/admin/adventures" className="tap text-xs font-medium text-forest hover:text-clay">View all</Link>
           </div>
+          {loading ? <MiniTripListSkeleton /> : (
           <ul className="space-y-2.5">
             {adventures.slice(0, 4).map((adv) => (
               <li key={adv.id}>
@@ -472,6 +491,7 @@ export default function AdminOverviewPage() {
               </li>
             ))}
           </ul>
+          )}
         </div>
 
         {/* Shortcuts */}
@@ -497,7 +517,9 @@ export default function AdminOverviewPage() {
             <h2 className="text-sm font-medium text-forest">Announcements</h2>
             <Link href="/admin/announcements" className="tap text-xs font-medium text-forest hover:text-clay">Manage</Link>
           </div>
-          {announcements.length > 0 ? (
+          {loading ? (
+            <MiniTextListSkeleton />
+          ) : announcements.length > 0 ? (
             <ul className="mt-2 divide-y divide-forest/10">
               {announcements.slice(0, 3).map((a) => (
                 <li key={a.id} className="py-2">

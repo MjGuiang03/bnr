@@ -1,5 +1,13 @@
 'use client';
 
+import {
+  ColumnChartSkeleton,
+  PeopleListSkeleton,
+  ShareBarsSkeleton,
+  TableSkeleton,
+  ValueSkeleton,
+} from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { getAllAdventures, getAllBookings, getAllUsers, getAllDepartureBatches } from '@/frontend/data/client';
@@ -152,7 +160,7 @@ export default function AdminReportsPage() {
   };
 
   const card = 'rounded-2xl border border-forest/10 bg-white';
-  const dash = loading ? '—' : null;
+  const dash = loading ? <ValueSkeleton className="h-7 w-20" /> : null;
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4">
@@ -197,7 +205,7 @@ export default function AdminReportsPage() {
       <section className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         <div className={`${card} lg:col-span-3 p-5 phone:p-4`}>
           <p className="text-sm text-muted">Revenue · {RANGE_LABEL[range].toLowerCase()}</p>
-          <p className="font-display text-3xl sm:text-4xl font-medium text-forest tabular-nums mt-1">{dash ?? peso(revenue)}</p>
+          <p className="font-display text-3xl sm:text-4xl font-medium text-forest tabular-nums mt-1">{loading ? <ValueSkeleton className="h-9 w-44" /> : peso(revenue)}</p>
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
             {change !== null && (
               <span className={`font-medium tabular-nums ${change >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
@@ -213,7 +221,9 @@ export default function AdminReportsPage() {
           )}
 
           <div className="mt-4">
-            {!loading && months.every((m) => m.revenue === 0) ? (
+            {loading ? (
+              <ColumnChartSkeleton height={150} columns={monthCount} label="Loading monthly revenue" />
+            ) : months.every((m) => m.revenue === 0) ? (
               <p className="rounded-xl bg-sand px-4 py-6 text-center text-xs text-muted">
                 No paid bookings in the last {monthCount} months yet. The monthly chart fills in as payments are verified.
               </p>
@@ -252,8 +262,10 @@ export default function AdminReportsPage() {
             <h2 className="font-display text-lg font-medium text-forest">Routes</h2>
             <p className="text-xs text-muted">Ranked by revenue in this period</p>
           </div>
-          {routes.length === 0 ? (
-            <p className="py-12 text-center text-xs text-muted">{loading ? 'Loading…' : 'No adventures yet.'}</p>
+          {loading ? (
+            <TableSkeleton label="Loading routes" columns={['w-40', 'w-10', 'w-10', 'w-12', 'w-24']} rows={5} headClassName="" />
+          ) : routes.length === 0 ? (
+            <p className="py-12 text-center text-xs text-muted">No adventures yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="stack-table w-full text-left text-sm">
@@ -295,7 +307,9 @@ export default function AdminReportsPage() {
         <div className={`${card} p-5`}>
           <h2 className="font-display text-base font-medium text-forest">By category</h2>
           <p className="text-xs text-muted">Share of revenue</p>
-          {categories.length === 0 ? (
+          {loading ? (
+            <ShareBarsSkeleton />
+          ) : categories.length === 0 ? (
             <p className="mt-6 text-xs text-muted">No paid bookings in this period</p>
           ) : (
             <ul className="mt-4 space-y-3">
@@ -326,7 +340,9 @@ export default function AdminReportsPage() {
           <h2 className="text-sm font-medium text-forest">Coordinators</h2>
           <span className="text-xs text-muted">From assigned departures, all time</span>
         </div>
-        {coordinators.length === 0 ? (
+        {loading ? (
+          <PeopleListSkeleton />
+        ) : coordinators.length === 0 ? (
           <p className="mt-3 text-xs text-muted">No coordinators yet</p>
         ) : (
           <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 divide-y sm:divide-y-0 divide-forest/10">

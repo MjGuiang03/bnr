@@ -12,6 +12,7 @@ Source: `git status` and the source files. These changes are not committed. See 
 - Soft delete for adventures: column `Adventure.deletedAt` ([ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md)).
 - Private R2 bucket for payment receipts, env var `R2_PRIVATE_BUCKET_NAME`, route `GET /api/media/private`, and `src/backend/services/receipts.ts` ([ADR-026](../decisions/records/ADR-026-private-bucket-for-payment-receipts.md)).
 - Migration `20261218120000_soft_delete_adventures`.
+- Skeleton loaders on all data pages (2026-12-19). The base component is `src/frontend/components/ui/Skeleton.tsx`. The page skeletons are in `src/frontend/components/skeletons/` (`MemberSkeletons`, `BookingSkeletons`, `PublicSkeletons`, `AdminSkeletons`). Each skeleton copies the layout of its page. The pages show them in place of the old "Loading…" text and spinners. New `loading.tsx` files show the same skeletons during route changes.
 - Developer documentation in `docs/` (this folder).
 - PostgreSQL data layer `src/backend/data/prisma/` and server facade `src/backend/data/index.ts`.
 - Data mode switch `NEXT_PUBLIC_USE_DATABASE` and other switches in `src/shared/config/features.ts`.

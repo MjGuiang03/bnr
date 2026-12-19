@@ -7,6 +7,7 @@ import { isAdmin, isStaff, type Session } from '@/backend/auth/session';
 import { getSession, forgetAuthState } from '@/backend/auth/currentSession';
 import { tooMany, clientIp, MINUTE } from '@/backend/http/rateLimit';
 import { resolveReceiptUpload } from '@/backend/services/receipts';
+import * as notices from '@/backend/services/notify';
 import { arg, InvalidInput } from '@/backend/http/validate';
 import * as v from '@/shared/validation';
 import { z } from 'zod';
@@ -59,12 +60,17 @@ const videoFilters = z
 const bookingRef = z.object({ bookingId: v.id('booking') }).passthrough();
 const receiptStatus = z.enum(['verified', 'rejected'], { error: 'Choose verify or reject.' });
 
+// Driver names and numbers are for staff; travelers get the trip without them.
+const forViewer = <T extends { drivers?: unknown }>(a: T, s: Session | null): T =>
+  isStaff(s) ? a : { ...a, drivers: undefined };
+
 const handlers: Record<string, Handler> = {
   // --- Public ---
-  getAllAdventures: async (s, [activeOnly = true]) => data.getAllAdventures(isStaff(s) ? arg(z.boolean(), activeOnly) : true),
+  getAllAdventures: async (s, [activeOnly = true]) =>
+    (await data.getAllAdventures(isStaff(s) ? arg(z.boolean(), activeOnly) : true)).map((a) => forViewer(a, s)),
   getAdventureById: async (s, [id]) => {
     const a = await data.getAdventureById(arg(v.id('trip'), id));
-    return a && (a.active || isStaff(s)) ? a : null;
+    return a && (a.active || isStaff(s)) ? forViewer(a, s) : null;
   },
   getDepartureBatchesByAdventure: async (_s, [adventureId]) => data.getDepartureBatchesByAdventure(arg(v.id('trip'), adventureId)),
   getAllDepartureBatches: async () => data.getAllDepartureBatches(),
@@ -93,6 +99,7 @@ const handlers: Record<string, Handler> = {
     }
     const ok = await data.updateBookingStatus(bookingId, next);
     if (ok && isStaff(me)) audit(me, `Set booking ${next}`, 'booking', bookingId, `${booking.adventureTitle} → ${next}`);
+    if (ok) await notices.bookingStatusChanged(booking, next, me);
     return ok;
   },
   createPaymentReceipt: async (s, [receipt]) => {
@@ -105,7 +112,7 @@ const handlers: Record<string, Handler> = {
     // Same receipt rules as POST /api/bookings/[id]/payment: private storage only (ADR-026).
     const stored = resolveReceiptUpload({ receiptUrl: receipt?.receiptUrl, r2Key: receipt?.r2Key }, me.id);
     if ('error' in stored) throw new InvalidInput(stored.error);
-    return data.createPaymentReceipt({
+    const created = await data.createPaymentReceipt({
       ...fields,
       referenceNumber: fields.referenceNumber.replace(/\s/g, ''),
       bookingId,
@@ -114,6 +121,8 @@ const handlers: Record<string, Handler> = {
       receiptUrl: stored.receiptUrl,
       r2Key: stored.r2Key,
     });
+    await notices.receiptSubmitted(created, me.name);
+    return created;
   },
   getPaymentReceiptsByBookingId: async (s, [bookingId]) => {
     const bid = arg(v.id('booking'), bookingId);
@@ -145,10 +154,16 @@ const handlers: Record<string, Handler> = {
     const me = needUser(s);
     const nid = arg(v.id('notification'), id);
     const n = await data.getNotificationById(nid);
-    if (!n || (n.userId !== me.id && n.userId !== 'all')) return false;
-    return n.userId === 'all' ? true : data.markNotificationAsRead(nid);
+    if (!n || n.userId !== me.id) return false;
+    return data.markNotificationAsRead(nid);
   },
   markAllNotificationsAsRead: async (s) => data.markAllNotificationsAsRead(needUser(s).id),
+  getUnreadNotificationCount: async (s) => data.getUnreadNotificationCount(needUser(s).id),
+  updateNotificationPrefs: async (s, [prefs]) =>
+    data.updateNotificationPrefs(needUser(s).id, arg(v.notificationPrefsSchema, prefs)),
+  createPushSubscription: async (s, [sub]) => data.createPushSubscription(needUser(s).id, arg(v.pushSubscriptionSchema, sub)),
+  deletePushSubscription: async (s, [endpoint]) =>
+    data.deletePushSubscription(needUser(s).id, arg(z.string().max(1000, 'Invalid push endpoint.'), endpoint)),
   getSavedAdventureIds: async (s) => (s ? data.getSavedAdventureIds(s.id) : []),
   toggleSavedAdventure: async (s, [, adventureId]) => data.toggleSavedAdventure(needUser(s).id, arg(v.id('trip'), adventureId)),
   createReview: async (s, [review]) => {
@@ -187,7 +202,9 @@ const handlers: Record<string, Handler> = {
     const me = needUser(s);
     const t = arg(v.supportTicketSchema, ticket);
     if (t.bookingId) await ownBooking(s, t.bookingId);
-    return data.createSupportTicket({ ...t, bookingId: t.bookingId || undefined, userId: me.id, userName: me.name, userEmail: me.email });
+    const created = await data.createSupportTicket({ ...t, bookingId: t.bookingId || undefined, userId: me.id, userName: me.name, userEmail: me.email });
+    await notices.supportTicketCreated(created);
+    return created;
   },
   getAllAnnouncements: async (s) => {
     needUser(s);
@@ -216,6 +233,7 @@ const handlers: Record<string, Handler> = {
     const a = arg(v.announcementSchema, { title, content, targetRole, priority });
     const created = await data.createAnnouncement(a.title, a.content, a.targetRole, a.priority, me.id);
     audit(me, 'Published advisory', 'adventure', created.id, a.title);
+    await notices.announcementPublished(created);
     return created;
   },
   getAllUsers: async (s) => {
@@ -238,6 +256,7 @@ const handlers: Record<string, Handler> = {
     if (ok) {
       forgetAuthState(uid); // The new role applies on the user's next request.
       audit(me, 'Changed user role', 'user', uid, `Role → ${next}`);
+      await notices.roleChanged(uid, next);
     }
     return ok;
   },
@@ -279,8 +298,11 @@ const handlers: Record<string, Handler> = {
     const next = arg(receiptStatus, status);
     const why = arg(v.rejectionReason, reason ?? undefined);
     const r = await data.updatePaymentReceiptStatus(receiptId, next, why);
-    if (r) audit(me, next === 'verified' ? 'Verified payment' : 'Rejected payment', 'payment', receiptId,
-      `${r.adventureTitle} ₱${r.amount.toLocaleString()} ref ${r.referenceNumber}${why ? `: ${why}` : ''}`);
+    if (r) {
+      audit(me, next === 'verified' ? 'Verified payment' : 'Rejected payment', 'payment', receiptId,
+        `${r.adventureTitle} ₱${r.amount.toLocaleString()} ref ${r.referenceNumber}${why ? `: ${why}` : ''}`);
+      await notices.paymentReviewed(r);
+    }
     return r;
   },
   createDepartureBatch: async (s, [batch]) => {
@@ -290,8 +312,16 @@ const handlers: Record<string, Handler> = {
     return b;
   },
   updateDepartureBatch: async (s, [id, patch]) => {
-    needAdmin(s);
-    return data.updateDepartureBatch(arg(v.id('departure'), id), arg(v.departureUpdateSchema, patch) as any);
+    const me = needAdmin(s);
+    const batchId = arg(v.id('departure'), id);
+    const changes = arg(v.departureUpdateSchema, patch) as any;
+    const before = await data.getDepartureBatchById(batchId);
+    const updated = await data.updateDepartureBatch(batchId, changes);
+    if (before && updated) {
+      audit(me, 'Updated departure', 'schedule', batchId, `${updated.adventureTitle} ${updated.departureDate} (${updated.status})`);
+      await notices.departureChanged(before, updated);
+    }
+    return updated;
   },
   deleteDepartureBatch: async (s, [id]) => {
     const me = needAdmin(s);
@@ -314,7 +344,10 @@ const handlers: Record<string, Handler> = {
   },
   resolveSupportTicket: async (s, [id]) => {
     needStaff(s);
-    return data.resolveSupportTicket(arg(v.id('ticket'), id));
+    const ticketId = arg(v.id('ticket'), id);
+    const ok = await data.resolveSupportTicket(ticketId);
+    if (ok) await notices.supportTicketResolved(ticketId);
+    return ok;
   },
   createVideo: async (s, [video]) => {
     needAdmin(s);

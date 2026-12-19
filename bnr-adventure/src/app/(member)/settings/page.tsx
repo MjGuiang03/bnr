@@ -1,13 +1,14 @@
 'use client';
 
+import { SettingsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
+
 import { useState, useEffect } from 'react';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
 import AppHeader from '@/frontend/components/layout/AppHeader';
 import AppSidebar from '@/frontend/components/layout/AppSidebar';
 import EmailVerifyNotice from '@/frontend/components/auth/EmailVerifyNotice';
-import { updateUser as dbUpdateUser } from '@/frontend/data/client';
+import { updateUser as dbUpdateUser, updateNotificationPrefs } from '@/frontend/data/client';
 import {
-  Mountain,
   CheckCircle2,
   AlertCircle,
   Eye,
@@ -18,6 +19,11 @@ import { profileSchema, changePasswordFormSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
 import { nameChars } from '@/frontend/lib/inputFilters';
+import { LegalLink } from '@/frontend/components/legal/LegalModal';
+import { PUSH_ENABLED } from '@/shared/config/features';
+import { disablePush, enablePush, pushState, pushSupport } from '@/frontend/lib/push';
+
+type PushUi = 'loading' | 'on' | 'off' | 'blocked' | 'unsupported' | 'needs-install';
 export default function SettingsPage() {
   const { currentUser, loading, logout, updateUser } = useAppAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -26,6 +32,7 @@ export default function SettingsPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [profileSaved, setProfileSaved] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
   // Password fields
   const [currentPassword, setCurrentPassword] = useState('');
@@ -37,26 +44,92 @@ export default function SettingsPage() {
   const profileV = useFormValidation(profileSchema.pick({ name: true }), { name });
   const passwordV = useFormValidation(changePasswordFormSchema, { currentPassword, newPassword, confirmPassword });
 
-  // Notifications
+  // Notifications: saved on the account as soon as a switch changes.
   const [emailNotifs, setEmailNotifs] = useState(true);
   const [bookingUpdates, setBookingUpdates] = useState(true);
+  const [prefsError, setPrefsError] = useState('');
+  // Push is per device, not per account: this browser's subscription.
+  const [push, setPush] = useState<PushUi>('loading');
+  const [pushBusy, setPushBusy] = useState(false);
 
-  // Sync local state once user loads
+  // Your data (Data Privacy Act): download and delete
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  // Sync local state once user loads. Keyed on the fields, so saving a switch keeps an unsaved name edit.
   useEffect(() => {
     if (currentUser) {
       setName(currentUser.name || '');
       setEmail(currentUser.email || '');
     }
-  }, [currentUser]);
+  }, [currentUser?.id, currentUser?.name, currentUser?.email]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setEmailNotifs(currentUser.emailNotifications !== false);
+    setBookingUpdates(currentUser.bookingUpdates !== false);
+  }, [currentUser?.id, currentUser?.emailNotifications, currentUser?.bookingUpdates]);
+
+  useEffect(() => {
+    if (!currentUser?.id || !PUSH_ENABLED) return;
+    const support = pushSupport();
+    if (support !== 'ok') {
+      setPush(support === 'needs-install' ? 'needs-install' : 'unsupported');
+      return;
+    }
+    pushState()
+      .then(setPush)
+      .catch(() => setPush('off'));
+  }, [currentUser?.id]);
+
+  const togglePush = async () => {
+    setPrefsError('');
+    setPushBusy(true);
+    try {
+      if (push === 'on') {
+        await disablePush();
+        setPush('off');
+      } else {
+        await enablePush();
+        setPush('on');
+      }
+    } catch (e: any) {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') setPush('blocked');
+      setPrefsError(e?.message || 'We couldn’t change push notifications. Try again.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const savePref = async (key: 'emailNotifications' | 'bookingUpdates', value: boolean, setter: (v: boolean) => void) => {
+    if (!currentUser) return;
+    setter(value);
+    setPrefsError('');
+    try {
+      const saved = await updateNotificationPrefs(currentUser.id, { [key]: value });
+      if (!saved) throw new Error('');
+      updateUser({ ...currentUser, ...saved });
+    } catch (e: any) {
+      setter(!value);
+      setPrefsError(e?.message || 'We couldn’t save that setting. Try again.');
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProfileError('');
     if (!currentUser || !profileV.submit()) return;
     // Email changes need verification, so only the name is saved for now.
-    const saved = await dbUpdateUser(currentUser.id, { name });
-    if (saved) updateUser({ ...currentUser, ...saved });
-    setProfileSaved(true);
-    setTimeout(() => setProfileSaved(false), 2500);
+    try {
+      const saved = await dbUpdateUser(currentUser.id, { name });
+      if (saved) updateUser({ ...currentUser, ...saved });
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 2500);
+    } catch (err: any) {
+      setProfileError(err?.message || 'We couldn’t save your profile. Try again.');
+    }
   };
 
   const handleSavePassword = async (e: React.FormEvent) => {
@@ -83,16 +156,30 @@ export default function SettingsPage() {
     setTimeout(() => setPasswordSaved(false), 2500);
   };
 
-  if (loading) return (
-    <div className="min-h-screen bg-sand flex items-center justify-center">
-      <div className="text-center">
-        <div className="grid h-12 w-12 place-items-center rounded-full bg-forest mx-auto mb-3">
-          <Mountain className="w-6 h-6 text-moss" />
-        </div>
-        <p className="text-sm font-semibold text-forest">Loading</p>
-      </div>
-    </div>
-  );
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleteError('');
+    if (!deletePassword) { setDeleteError('Enter your password.'); return; }
+    setDeleting(true);
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setDeleteError(data.error || 'We couldn’t delete your account. Try again.');
+        return;
+      }
+      localStorage.removeItem('bnr-current-user');
+      window.location.href = '/';
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (loading) return <SettingsSkeleton />;
 
   return (
     <div className="min-h-screen bg-sand flex flex-col">
@@ -127,6 +214,11 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     Profile saved.
+                  </div>
+                )}
+                {profileError && (
+                  <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    <AlertCircle className="w-4 h-4 shrink-0" />{profileError}
                   </div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -232,9 +324,37 @@ export default function SettingsPage() {
               <h2 className="px-6 pt-6 phone:px-4 phone:pt-4 font-display font-semibold text-lg text-forest">Notifications</h2>
               <div className="px-6 pb-4 pt-2 phone:px-4">
                 {[
-                  { label: 'Email notifications', desc: 'Receive booking confirmations and updates via email.', value: emailNotifs, setter: setEmailNotifs },
-                  { label: 'Booking status updates', desc: 'Get notified when your booking status changes.', value: bookingUpdates, setter: setBookingUpdates },
-                ].map(({ label, desc, value, setter }) => (
+                  {
+                    label: 'Email notifications',
+                    desc: 'Booking updates, reminders and urgent trail advisories by email. Payment results, schedule changes and security alerts are always emailed.',
+                    value: emailNotifs,
+                    onToggle: () => savePref('emailNotifications', !emailNotifs, setEmailNotifs),
+                  },
+                  {
+                    label: 'Booking status updates',
+                    desc: 'Get notified when we confirm, cancel or complete your booking.',
+                    value: bookingUpdates,
+                    onToggle: () => savePref('bookingUpdates', !bookingUpdates, setBookingUpdates),
+                  },
+                  ...(PUSH_ENABLED
+                    ? [
+                        {
+                          label: 'Push notifications on this device',
+                          desc:
+                            push === 'unsupported'
+                              ? 'This browser can’t show push notifications. Try Chrome, Edge, Firefox or Safari.'
+                              : push === 'needs-install'
+                                ? 'On iPhone or iPad: tap Share, then Add to Home Screen. Open Biyahe ni Ray from your Home Screen and turn this on there.'
+                                : push === 'blocked'
+                                  ? 'Notifications are blocked for this site. Allow them in your browser’s site settings, then turn this on.'
+                                  : 'Get every notification on this phone or computer, even when the site is closed. Turn it on for each device you use.',
+                          value: push === 'on',
+                          disabled: pushBusy || push === 'loading' || push === 'unsupported' || push === 'needs-install',
+                          onToggle: togglePush,
+                        },
+                      ]
+                    : []),
+                ].map(({ label, desc, value, onToggle, disabled }: { label: string; desc: string; value: boolean; onToggle: () => void; disabled?: boolean }) => (
                   <div key={label} className="flex items-start justify-between gap-4 py-3 border-b border-forest/10 last:border-0">
                     <div>
                       <p className="text-sm font-semibold text-forest">{label}</p>
@@ -245,13 +365,80 @@ export default function SettingsPage() {
                       role="switch"
                       aria-checked={value}
                       aria-label={label}
-                      onClick={() => setter(!value)}
-                      className={`tap relative h-[22px] w-10 rounded-full transition-colors shrink-0 mt-0.5 ${value ? 'bg-forest' : 'bg-gray-300'}`}
+                      disabled={disabled}
+                      onClick={onToggle}
+                      className={`tap relative h-[22px] w-10 rounded-full transition-colors shrink-0 mt-0.5 disabled:opacity-40 disabled:cursor-not-allowed ${value ? 'bg-forest' : 'bg-gray-300'}`}
                     >
                       <span className={`absolute phone:left-0 top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${value ? 'translate-x-5' : 'translate-x-0.5'}`} />
                     </button>
                   </div>
                 ))}
+                {prefsError && (
+                  <p role="alert" className="pt-2 text-xs font-semibold text-red-700">
+                    {prefsError}
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* ── Your data ── */}
+            <section className="bg-white rounded-2xl border border-forest/10 overflow-hidden">
+              <h2 className="px-6 pt-6 phone:px-4 phone:pt-4 font-display font-semibold text-lg text-forest">Your data</h2>
+              <div className="p-6 pt-2 space-y-5 phone:p-4 phone:pt-2">
+                <p className="text-xs text-muted leading-relaxed">
+                  See how we use your information in our <LegalLink doc="privacy" className="font-semibold text-forest underline underline-offset-2" />.
+                </p>
+                <div className="flex items-start justify-between gap-4 phone:flex-col phone:gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-forest">Download your data</p>
+                    <p className="text-xs text-muted mt-0.5">Your profile, bookings, payments, waivers and reviews as a JSON file.</p>
+                  </div>
+                  <a href="/api/account/export" download className="shrink-0 rounded-full border border-forest/25 px-5 py-2 text-xs font-semibold text-forest hover:bg-sand transition-colors phone:w-full phone:text-center phone:min-h-[44px] phone:leading-[28px]">
+                    Download
+                  </a>
+                </div>
+                <div className="border-t border-forest/10 pt-5">
+                  <div className="flex items-start justify-between gap-4 phone:flex-col phone:gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-rose-700">Delete your account</p>
+                      <p className="text-xs text-muted mt-0.5">
+                        Removes your name, contact details, waivers and reviews. Booking and payment records are kept without your details, as tax law requires. This can’t be undone.
+                      </p>
+                    </div>
+                    {!deleteOpen && (
+                      <button type="button" onClick={() => setDeleteOpen(true)} className="shrink-0 rounded-full border border-rose-300 px-5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition-colors phone:w-full phone:min-h-[44px]">
+                        Delete account
+                      </button>
+                    )}
+                  </div>
+                  {deleteOpen && (
+                    <form onSubmit={handleDeleteAccount} noValidate className="mt-4 space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4">
+                      {deleteError && (
+                        <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                          <AlertCircle className="w-4 h-4 shrink-0" />{deleteError}
+                        </div>
+                      )}
+                      <label htmlFor="delete-password" className="block text-xs font-semibold text-forest">Enter your password to confirm</label>
+                      <input
+                        id="delete-password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        maxLength={200}
+                        className="w-full px-4 py-2.5 rounded-xl bg-white border border-forest/20 text-sm text-forest outline-none focus:border-forest focus:ring-2 focus:ring-forest/10"
+                      />
+                      <div className="flex justify-end gap-2 phone:flex-col-reverse">
+                        <button type="button" onClick={() => { setDeleteOpen(false); setDeletePassword(''); setDeleteError(''); }} className="rounded-full px-5 py-2 text-xs font-semibold text-muted hover:text-forest phone:min-h-[44px]">
+                          Keep my account
+                        </button>
+                        <button type="submit" disabled={deleting} className="rounded-full bg-rose-700 text-white px-5 py-2 text-xs font-semibold hover:bg-rose-800 transition-colors disabled:opacity-50 phone:min-h-[44px]">
+                          {deleting ? 'Deleting…' : 'Delete my account'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
               </div>
             </section>
 

@@ -42,7 +42,13 @@ export async function updateDepartureBatch(id: string, updates: Partial<Departur
     if (data.status === undefined) data.status = batchStatus(current.bookedSlots, data.maxCapacity, current.status);
   }
   try {
-    return out<DepartureBatch>(await prisma.departureBatch.update({ where: { id }, data }));
+    const row = await prisma.$transaction(async (tx) => {
+      const updated = await tx.departureBatch.update({ where: { id }, data });
+      // Bookings keep a copy of the departure date. Keep it in step so pages and reminders use the new date.
+      if (data.departureDate) await tx.booking.updateMany({ where: { batchId: id }, data: { date: data.departureDate } });
+      return updated;
+    });
+    return out<DepartureBatch>(row);
   } catch {
     return null;
   }

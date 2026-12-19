@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Logo from '@/frontend/components/ui/Logo';
 
 // Shared frame for the small auth pages (forgot / reset password).
 export default function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
@@ -7,9 +8,7 @@ export default function AuthCard({ title, subtitle, children }: { title: string;
       <div className="w-full max-w-[420px] rounded-2xl bg-sand p-8 shadow-sm border border-forest/15 phone:border-0 phone:bg-transparent phone:p-0 phone:pt-2 phone:shadow-none">
         <div className="flex items-center justify-between pb-6 border-b border-forest/15 mb-6 phone:hidden">
           <Link href="/" className="flex items-center gap-3">
-            <span className="grid h-8 w-8 place-items-center rounded-full border border-forest/30">
-              <span className="h-2.5 w-2.5 rotate-45 rounded-sm bg-clay" />
-            </span>
+            <Logo size={32} />
             <span className="font-display text-lg font-semibold text-forest tracking-tight">Biyahe ni Ray</span>
           </Link>
           <Link href="/login" className="text-xs font-semibold text-muted hover:text-forest transition-colors">

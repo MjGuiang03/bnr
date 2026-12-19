@@ -1,9 +1,11 @@
 'use client';
 
+import { AdminTripCardsSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
-  Mountain,
   Plus,
   Search,
   MapPin,
@@ -13,9 +15,6 @@ import {
   Trash2,
   X,
   CalendarDays,
-  Calendar,
-  CheckCircle2,
-  XCircle,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -25,8 +24,6 @@ import {
   updateAdventure,
   getAllDepartureBatches,
   createDepartureBatch,
-  updateDepartureBatch,
-  deleteDepartureBatch,
   getAllUsers,
 } from '@/frontend/data/client';
 import { Adventure, DepartureBatch, User, durationText } from '@/shared/types';
@@ -36,6 +33,7 @@ import { useConfirm } from '@/frontend/components/ui/useConfirm';
 import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import LoadError from '@/frontend/components/admin/LoadError';
 import TripForm, { TripDraft, tripDuration } from '@/frontend/components/admin/TripForm';
+import { cleanDrivers, cleanPickups } from '@/frontend/components/admin/TripLogisticsFields';
 
 import { batchFormSchema, dateRowSchema, check, todayPH } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
@@ -48,10 +46,9 @@ export default function AdminAdventuresPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'routes' | 'batches'>('routes');
+  const router = useRouter();
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [batchStatusFilter, setBatchStatusFilter] = useState('all');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Create Adventure Modal
@@ -181,6 +178,8 @@ export default function AdminAdventuresPage() {
           location: draft.location,
           includes: draft.includes,
           requirements: draft.requirements,
+          drivers: cleanDrivers(draft.drivers),
+          pickupPoints: cleanPickups(draft.pickupPoints),
           featured: draft.featured,
           active: draft.active,
           coordinatorId: assignedGuideId,
@@ -235,6 +234,17 @@ export default function AdminAdventuresPage() {
     setIsBatchModalOpen(true);
   };
 
+  // The trip detail page links here as /admin/adventures?addDates=<id> to open this modal.
+  useEffect(() => {
+    if (loading) return;
+    const params = new URLSearchParams(window.location.search);
+    const advId = params.get('addDates');
+    if (!advId || !adventures.some((a) => a.id === advId)) return;
+    openBatchModal(advId);
+    window.history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
     const rows = dateRows.filter((r) => r.dep || r.ret);
@@ -270,38 +280,10 @@ export default function AdminAdventuresPage() {
       setIsBatchModalOpen(false);
       setBatchError(null);
       setDateRows([emptyRow()]);
-      setActiveTab('batches');
       await loadData();
     } catch (e) {
       console.error(e);
       setBatchError('Couldn’t save these departures. Try again.');
-    }
-  };
-
-  const handleBatchStatusChange = async (batchId: string, status: DepartureBatch['status']) => {
-    setActionLoading(batchId);
-    try {
-      await updateDepartureBatch(batchId, { status });
-      await loadData();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const handleDeleteBatch = async (batchId: string) => {
-    if (!(await confirm({ title: 'Remove this departure?', confirmLabel: 'Remove', danger: true }))) return;
-    setActionLoading(batchId);
-    setDeleteError(null);
-    try {
-      await deleteDepartureBatch(batchId);
-      await loadData();
-    } catch (e) {
-      console.error(e);
-      setDeleteError(ruleOrFriendlyError(e, 'We couldn’t remove this departure. Try again.'));
-    } finally {
-      setActionLoading(null);
     }
   };
 
@@ -322,18 +304,12 @@ export default function AdminAdventuresPage() {
     return matchCat && matchSearch;
   });
 
-  const filteredBatches = batches.filter((b) => {
-    const matchStatus = batchStatusFilter === 'all' || b.status === batchStatusFilter;
-    const matchSearch =
-      !searchTerm ||
-      b.adventureTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.coordinatorName.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchStatus && matchSearch;
-  });
 
-  const countOpenBatches = batches.filter((b) => b.status === 'open').length;
-  const countSoldOut = batches.filter((b) => b.status === 'sold_out').length;
-  const totalBookedSeats = batches.reduce((sum, b) => sum + (b.bookedSlots || 0), 0);
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const upcomingBatches = batches.filter((b) => b.departureDate.slice(0, 10) >= todayISO && b.status !== 'cancelled' && b.status !== 'completed');
+  const countUpcomingDates = upcomingBatches.length;
+  const countSoldOut = upcomingBatches.filter((b) => b.status === 'sold_out').length;
+  const totalBookedSeats = upcomingBatches.reduce((sum, b) => sum + (b.bookedSlots || 0), 0);
   const activeRoutesCount = adventures.filter((a) => a.active).length;
 
   return (
@@ -342,10 +318,10 @@ export default function AdminAdventuresPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="phone:hidden">
           <h1 className="font-display text-2xl font-medium text-forest tracking-tight">
-            Adventures and departures
+            Adventures
           </h1>
           <p className="text-sm text-muted mt-0.5">
-            Add trips, assign coordinators, and schedule departures
+            Every trip you posted, with all of its dates
           </p>
         </div>
 
@@ -356,14 +332,6 @@ export default function AdminAdventuresPage() {
             title="Refresh data"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-
-          <button
-            onClick={() => openBatchModal()}
-            className="inline-flex items-center gap-2 rounded-xl border border-forest/20 bg-white px-4 py-2.5 text-xs font-medium text-forest hover:bg-sand transition-colors phone:flex-1 phone:justify-center phone:text-sm"
-          >
-            <CalendarDays className="w-4 h-4 text-muted" />
-            <span>Schedule batch</span>
           </button>
 
           <button
@@ -384,64 +352,40 @@ export default function AdminAdventuresPage() {
       {/* ── KPI METRICS ── */}
       <div className="snap-row [--snap:44%] grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
-          <p className="text-sm text-muted mb-1">Active routes</p>
+          <p className="text-sm text-muted mb-1">Active adventures</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
             {activeRoutesCount} <span className="text-sm font-normal text-muted">/ {adventures.length}</span>
           </div>
-          <p className="text-sm text-muted mt-0.5">Published on explorer catalog</p>
+          <p className="text-sm text-muted mt-0.5">Open for booking</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
-          <p className="text-sm text-muted mb-1">Open batches</p>
+          <p className="text-sm text-muted mb-1">Upcoming dates</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
-            {countOpenBatches}
+            {countUpcomingDates}
           </div>
-          <p className="text-sm text-muted mt-0.5">Accepting hiker slots</p>
+          <p className="text-sm text-muted mt-0.5">Across all adventures</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
-          <p className="text-sm text-muted mb-1">Booked slots</p>
+          <p className="text-sm text-muted mb-1">Seats booked</p>
           <div className="font-display text-2xl font-medium tabular-nums text-forest">
             {totalBookedSeats}
           </div>
-          <p className="text-sm text-muted mt-0.5">Across {batches.length} scheduled batches</p>
+          <p className="text-sm text-muted mt-0.5">On upcoming dates</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-forest/10 px-4 py-3 phone:px-3.5 phone:py-3">
-          <p className="text-sm text-muted mb-1">Sold out</p>
+          <p className="text-sm text-muted mb-1">Sold-out dates</p>
           <div className="font-display text-2xl font-medium tabular-nums text-clay">
             {countSoldOut}
           </div>
-          <p className="text-sm text-muted mt-0.5">Quota &amp; van capacity full</p>
+          <p className="text-sm text-muted mt-0.5">No seats left</p>
         </div>
       </div>
 
-      {/* ── VIEW TABS + SEARCH & FILTER BAR ── */}
+      {/* ── SEARCH & FILTER BAR ── */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-forest/10 phone:gap-3 phone:rounded-none phone:border-0 phone:bg-transparent phone:p-0">
-        {/* View Switcher */}
-        <div className="flex gap-1 bg-sand p-1 rounded-xl w-fit phone:w-full phone:bg-forest/[0.06] phone:[&>*]:flex-1 phone:[&>*]:px-1">
-          <button
-            onClick={() => setActiveTab('routes')}
-            className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors ${
-              activeTab === 'routes'
-                ? 'bg-forest text-white shadow-sm'
-                : 'text-muted hover:text-forest'
-            }`}
-          >
-            Expedition Routes ({adventures.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('batches')}
-            className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors ${
-              activeTab === 'batches'
-                ? 'bg-forest text-white shadow-sm'
-                : 'text-muted hover:text-forest'
-            }`}
-          >
-            Departure Batches ({batches.length})
-          </button>
-        </div>
-
         {/* Search + Contextual Filters */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 lg:justify-end">
           <div className="relative w-full sm:w-64">
@@ -455,7 +399,6 @@ export default function AdminAdventuresPage() {
             />
           </div>
 
-          {activeTab === 'routes' ? (
             <div className="chip-row flex flex-wrap gap-1.5">
               {categories.map((cat) => (
                 <button
@@ -471,38 +414,13 @@ export default function AdminAdventuresPage() {
                 </button>
               ))}
             </div>
-          ) : (
-            <div className="chip-row flex flex-wrap gap-1.5">
-              {[
-                { id: 'all', label: 'All' },
-                { id: 'open', label: 'Open' },
-                { id: 'almost_full', label: 'Almost full' },
-                { id: 'sold_out', label: 'Sold out' },
-              ].map(({ id, label }) => (
-                <button
-                  key={id}
-                  onClick={() => setBatchStatusFilter(id)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    batchStatusFilter === id
-                      ? 'bg-forest text-white'
-                      : 'bg-white text-muted border border-forest/15 hover:bg-gray-50'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 
-      {/* ── TAB 1: EXPEDITION ROUTES CARDS (WITH SLOTS, OPEN STATUS & ASSIGNED GUIDE) ── */}
-      {activeTab === 'routes' && (
+      {/* ── ADVENTURE CARDS: one per trip, with all of its dates ── */}
         <>
           {loading ? (
-            <div className="py-10 text-center text-xs text-muted">
-              Loading expedition records...
-            </div>
+            <AdminTripCardsSkeleton />
           ) : filteredAdventures.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 phone:grid-cols-1 phone:gap-3">
               {filteredAdventures.map((adv) => {
@@ -520,7 +438,12 @@ export default function AdminAdventuresPage() {
                 return (
                   <div
                     key={adv.id}
-                    className="bg-white rounded-2xl border border-forest/10 overflow-hidden transition-colors flex flex-col justify-between"
+                    onClick={(e) => {
+                      // The whole card opens the trip; its own buttons, links and status menu keep working.
+                      if ((e.target as HTMLElement).closest('a, button, select, input, label')) return;
+                      router.push(`/admin/adventures/${adv.id}`);
+                    }}
+                    className="bg-white rounded-2xl border border-forest/10 overflow-hidden transition-colors flex flex-col justify-between cursor-pointer hover:border-forest/30"
                   >
                     <div>
                       {/* Cover Image & Badges */}
@@ -570,7 +493,9 @@ export default function AdminAdventuresPage() {
                       <div className="px-4 py-3 space-y-3">
                         <div>
                           <h3 className="font-display text-lg font-medium text-forest leading-snug">
-                            {adv.title}
+                            <Link href={`/admin/adventures/${adv.id}`} className="hover:text-clay transition-colors">
+                              {adv.title}
+                            </Link>
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted mt-1">
                             <span className="flex items-center gap-1">
@@ -589,7 +514,7 @@ export default function AdminAdventuresPage() {
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-muted flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-forest" /> Slot Availability:
+                              <Users className="w-3.5 h-3.5 text-forest" /> Next date seats:
                             </span>
                             <span className="font-medium text-forest">
                               {booked} / {capacity} Pax ({capacity - booked > 0 ? `${capacity - booked} left` : 'Full'})
@@ -607,23 +532,31 @@ export default function AdminAdventuresPage() {
                               style={{ width: `${Math.min(occupancyPct, 100)}%` }}
                             />
                           </div>
-                          {upcomingCount > 1 && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-clay">
-                              <CalendarDays className="w-3.5 h-3.5" /> {upcomingCount} upcoming dates
-                            </span>
-                          )}
-                          {nextBatch && (
-                            <span className="text-xs text-muted block">
-                              Next departure:{' '}
-                              <strong className="text-forest">
-                                {new Date(nextBatch.departureDate).toLocaleDateString('en-PH', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric',
-                                })}
-                              </strong>
-                            </span>
-                          )}
+                          {/* Every upcoming date of this trip on the one card */}
+                          <div className="pt-1">
+                            <p className="flex items-center gap-1 text-xs font-medium text-forest">
+                              <CalendarDays className="w-3.5 h-3.5 text-clay" />
+                              {upcomingCount === 0 ? 'No upcoming dates' : upcomingCount === 1 ? '1 date' : `${upcomingCount} dates`}
+                            </p>
+                            {upcomingCount > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {upcoming.slice(0, 6).map((b) => (
+                                  <span
+                                    key={b.id}
+                                    title={`${b.bookedSlots}/${b.maxCapacity} seats`}
+                                    className={`rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums ${
+                                      b.status === 'sold_out' ? 'bg-rose-50 text-rose-700 line-through' : 'bg-sand text-forest'
+                                    }`}
+                                  >
+                                    {new Date(b.departureDate).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
+                                  </span>
+                                ))}
+                                {upcomingCount > 6 && (
+                                  <span className="rounded-md px-1.5 py-0.5 text-2xs font-medium text-muted">+{upcomingCount - 6} more</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -647,7 +580,7 @@ export default function AdminAdventuresPage() {
                           Add dates
                         </button>
                         <Link
-                          href={`/admin/adventures/${adv.id}`}
+                          href={`/admin/adventures/${adv.id}/edit`}
                           aria-label={`Edit ${adv.title}`}
                           title="Edit trip"
                           className="grid h-9 w-9 place-items-center rounded-lg border border-forest/15 text-forest transition-colors hover:border-forest/40 hover:bg-forest/5"
@@ -675,150 +608,6 @@ export default function AdminAdventuresPage() {
             </div>
           )}
         </>
-      )}
-
-      {/* ── TAB 2: DEPARTURE BATCHES GRID ── */}
-      {activeTab === 'batches' && (
-        <>
-          {loading ? (
-            <div className="py-10 text-center text-xs font-medium text-muted">
-              Loading departure schedules...
-            </div>
-          ) : filteredBatches.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-forest/10 p-16 phone:px-6 phone:py-10 text-center">
-              <CalendarDays className="w-12 h-12 text-forest/30 mx-auto mb-3" />
-              <h3 className="font-display text-xl font-medium text-forest">
-                No scheduled batches found
-              </h3>
-              <p className="text-xs text-muted mt-1 mb-6">
-                Schedule a weekend departure batch to begin accepting reservations for this trail.
-              </p>
-              <button
-                onClick={() => openBatchModal()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-forest text-white text-xs font-medium"
-              >
-                <Plus className="w-4 h-4" />
-                Schedule first batch
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 phone:grid-cols-1 phone:gap-3">
-              {filteredBatches.map((batch) => {
-                const occupancyPct = Math.round(
-                  ((batch.bookedSlots || 0) / batch.maxCapacity) * 100
-                );
-                const isFull = occupancyPct >= 100 || batch.status === 'sold_out';
-
-                return (
-                  <div
-                    key={batch.id}
-                    className="bg-white rounded-2xl border border-forest/10 p-6 phone:p-4 transition-colors flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-medium text-clay">
-                          Batch #{batch.id.slice(-6)}
-                        </span>
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                            batch.status === 'open'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                              : batch.status === 'almost_full'
-                              ? 'bg-amber-50 text-amber-800 border-amber-300'
-                              : batch.status === 'sold_out'
-                              ? 'bg-rose-50 text-rose-800 border-rose-300'
-                              : 'bg-gray-100 text-gray-700 border-gray-300'
-                          }`}
-                        >
-                          {batch.status.replace('_', ' ')}
-                        </span>
-                      </div>
-
-                      <h3 className="font-display text-lg font-medium text-forest mb-1 leading-snug">
-                        {batch.adventureTitle}
-                      </h3>
-
-                      <div className="flex items-center gap-2 text-xs text-muted mb-4">
-                        <Calendar className="w-3.5 h-3.5 text-clay shrink-0" />
-                        <span>
-                          {new Date(batch.departureDate).toLocaleDateString('en-PH', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
-                          {' – '}
-                          {new Date(batch.returnDate).toLocaleDateString('en-PH', {
-                            month: 'short',
-                            day: 'numeric',
-                          })}
-                        </span>
-                      </div>
-
-                      {/* Slot Capacity Progress */}
-                      <div className="space-y-1.5 mb-6">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-muted flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-forest" /> Slot Occupancy:
-                          </span>
-                          <span className="font-medium text-forest">
-                            {batch.bookedSlots || 0} / {batch.maxCapacity} ({occupancyPct}%)
-                          </span>
-                        </div>
-                        <div className="w-full bg-sand h-2 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-colors duration-500 ${
-                              isFull
-                                ? 'bg-rose-600'
-                                : occupancyPct >= 75
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-600'
-                            }`}
-                            style={{ width: `${Math.min(occupancyPct, 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-4 border-t border-forest/10 flex items-center justify-between">
-                      <div className="font-display font-medium text-base text-forest">
-                        ₱{batch.price.toLocaleString()}
-                        <span className="text-xs font-normal text-muted block">
-                          per explorer
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={batch.status}
-                          disabled={actionLoading === batch.id}
-                          onChange={(e) => handleBatchStatusChange(batch.id, e.target.value as any)}
-                          className="px-2.5 py-1.5 rounded-xl border border-forest/15 bg-white text-xs font-medium text-forest focus:outline-none"
-                        >
-                          <option value="open">Open</option>
-                          <option value="almost_full">Almost full</option>
-                          <option value="sold_out">Sold out</option>
-                          <option value="completed">Completed</option>
-                          <option value="cancelled">Cancelled</option>
-                        </select>
-
-                        <button
-                          type="button"
-                          disabled={actionLoading === batch.id}
-                          onClick={() => handleDeleteBatch(batch.id)}
-                          className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 transition-colors"
-                          title="Delete batch"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
 
       {/* ── CREATE ADVENTURE MODAL ── */}
       <Dialog

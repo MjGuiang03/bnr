@@ -10,3 +10,6 @@ export const phoneChars = (value: string) =>
 
 /** Digits, spaces and dashes only (bank account numbers). */
 export const digitChars = (value: string) => value.replace(/[^\d -]/g, '');
+
+/** Digits only, at most 11 (PH mobile: 09171234567). */
+export const digits11 = (v: string) => v.replace(/\D/g, '').slice(0, 11);

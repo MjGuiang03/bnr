@@ -1,5 +1,7 @@
 'use client';
 
+import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import {
   Users,
@@ -7,7 +9,6 @@ import {
   UserPlus,
   Shield,
   Compass,
-  X,
   Mail,
   AlertCircle
 } from 'lucide-react';
@@ -228,7 +229,7 @@ export default function AdminUsersPage() {
       {/* ── USERS TABLE ── */}
       <div className="rounded-2xl border border-forest/10 bg-white overflow-hidden">
         {loading ? (
-          <div className="py-10 text-center text-xs text-muted">Loading user directory…</div>
+          <TableSkeleton label="Loading users" columns={['w-32', 'w-40', 'w-20', 'w-24', 'w-24']} headClassName="bg-sand-light border-b border-forest/10" firstColumnAvatar />
         ) : filtered.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="stack-table w-full text-left text-sm">

@@ -1,5 +1,7 @@
 'use client';
 
+import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+
 import { useState, useEffect } from 'react';
 import {
   ShieldAlert,
@@ -153,9 +155,7 @@ export default function AdminAuditLogsPage() {
       {/* Logs Table */}
       <div className="bg-white rounded-2xl border border-forest/10 overflow-hidden">
         {loading ? (
-          <div className="p-16 text-center text-xs font-medium text-muted">
-            Loading audit trail...
-          </div>
+          <TableSkeleton label="Loading audit logs" columns={['w-28', 'w-24', 'w-20', 'w-28', 'w-24', 'w-40']} />
         ) : filtered.length === 0 ? (
           <div className="p-16 text-center">
             <ShieldAlert className="w-10 h-10 text-forest/30 mx-auto mb-3" />

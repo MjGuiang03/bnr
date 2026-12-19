@@ -1,5 +1,8 @@
 'use client';
 
+import { AdventureDetailSkeleton } from '@/frontend/components/skeletons/PublicSkeletons';
+import PickupPointsList from '@/frontend/components/adventures/PickupPointsList';
+
 import { useParams } from 'next/navigation';
 
 import AdventureGallery from '@/frontend/components/adventures/AdventureGallery';
@@ -57,18 +60,7 @@ export default function AdventureDetailPage() {
     }
   }, [params?.id]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-sand flex items-center justify-center">
-        <div className="text-center">
-          <Mountain className="w-10 h-10 text-forest mx-auto mb-3" />
-          <p className="text-forest font-manrope font-semibold text-xs">
-            Loading expedition details...
-          </p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <AdventureDetailSkeleton />;
 
   if (!adventure) {
     return (
@@ -92,9 +84,14 @@ export default function AdventureDetailPage() {
 
 
   return (
-    <div className="min-h-screen bg-sand text-ink antialiased font-manrope">
+    <div className="relative isolate min-h-screen bg-sand text-ink antialiased font-manrope">
+      {/* Blurred trip photo behind the page, so the glass panels have something to frost */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <img src={adventure.imageUrl} alt="" className="h-full w-full scale-110 object-cover blur-2xl saturate-125" />
+        <div className="absolute inset-0 bg-sand/55" />
+      </div>
       {/* ── TOP NAV BAR ── */}
-      <header className="sticky top-0 z-30 border-b border-forest/10 bg-sand/90 phone:hidden">
+      <header className="sticky top-0 z-30 border-b border-white/40 bg-white/35 backdrop-blur-xl phone:hidden">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
             href="/home"
@@ -123,7 +120,7 @@ export default function AdventureDetailPage() {
       {/* ── MAIN CONTAINER ── */}
       <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10 phone:px-4 phone:py-0 phone:space-y-6">
         {/* ── PRIMARY SECTION: HERO IMAGE + KEY BOOKING INFO & CTA ── */}
-        <section className="bleed rounded-2xl border border-forest/12 bg-white p-5 sm:p-8 shadow-sm phone:px-4 phone:pb-5 phone:pt-0">
+        <section className="bleed rounded-2xl border border-white/60 bg-white/40 backdrop-blur-xl p-5 sm:p-8 shadow-[0_8px_32px_rgba(16,39,28,0.12)] phone:px-4 phone:pb-5 phone:pt-0">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center phone:gap-4">
             {/* Hero media: photo, or main view + thumbnails when there are more */}
             <div className="lg:col-span-7 w-full">
@@ -146,7 +143,7 @@ export default function AdventureDetailPage() {
               </div>
 
               {/* Key Trip Info: one container, one row per fact */}
-              <dl className="rounded-2xl border border-forest/10 bg-sand/70 px-4 text-sm divide-y divide-forest/10">
+              <dl className="rounded-2xl border border-forest/10 bg-white px-4 text-sm shadow-sm divide-y divide-forest/10">
                 {[
                   { label: 'Location', value: adventure.location || 'Philippines', Icon: MapPin },
                   { label: 'Duration', value: durationText(adventure), Icon: Clock },
@@ -155,7 +152,7 @@ export default function AdventureDetailPage() {
                 ].map(({ label, value, Icon }) => (
                   <div key={label} className="flex items-center justify-between gap-4 py-3">
                     <dt className="text-muted flex items-center gap-2 shrink-0">
-                      <Icon className="w-4 h-4 text-clay" /> {label}
+                      <Icon className="w-4 h-4 text-forest/70" strokeWidth={1.75} /> {label}
                     </dt>
                     <dd className="font-semibold text-forest text-right min-w-0 break-words">{value}</dd>
                   </div>
@@ -184,7 +181,7 @@ export default function AdventureDetailPage() {
         {/* ── SECONDARY DETAILS (LIGHTER, PLACED LOWER) ── */}
         <div className="space-y-6">
           {/* About, inclusions and what to bring: one container */}
-          <section className="bleed rounded-2xl border border-forest/10 bg-white/80 p-6 sm:p-7 phone:px-4 phone:py-5 divide-y divide-forest/10">
+          <section className="bleed rounded-2xl border border-white/60 bg-white/40 backdrop-blur-xl shadow-[0_8px_32px_rgba(16,39,28,0.1)] p-6 sm:p-7 phone:px-4 phone:py-5 divide-y divide-forest/10">
             <div className="pb-6">
               <h2 className="text-xs font-semibold text-muted mb-2">About this expedition</h2>
               <p className="text-sm sm:text-base leading-relaxed text-ink/80">{adventure.description}</p>
@@ -223,11 +220,18 @@ export default function AdventureDetailPage() {
                 )}
               </div>
             )}
+
+            {(adventure.pickupPoints?.length ?? 0) > 0 && (
+              <div className="pt-6">
+                <h3 className="text-xs font-semibold text-muted mb-3">Pickup points</h3>
+                <PickupPointsList points={adventure.pickupPoints} />
+              </div>
+            )}
           </section>
 
           {/* Trail Videos (if any) */}
           {trailVideos.length > 0 && (
-            <section className="bleed rounded-2xl border border-forest/10 bg-white/80 p-6 sm:p-7 phone:px-4 phone:py-5 space-y-4">
+            <section className="bleed rounded-2xl border border-white/60 bg-white/40 backdrop-blur-xl shadow-[0_8px_32px_rgba(16,39,28,0.1)] p-6 sm:p-7 phone:px-4 phone:py-5 space-y-4">
               <div className="flex items-center gap-2">
                 <Video className="w-4 h-4 text-clay" />
                 <h3 className="text-xs font-semibold text-muted">

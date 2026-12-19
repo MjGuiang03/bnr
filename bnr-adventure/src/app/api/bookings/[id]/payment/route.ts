@@ -5,6 +5,7 @@ import { tooMany, HOUR } from '@/backend/http/rateLimit';
 import { getPaymentReceiptsByBookingId, createPaymentReceipt } from '@/backend/data';
 import { requireOwnBooking } from '@/backend/auth/guards';
 import { resolveReceiptUpload } from '@/backend/services/receipts';
+import { receiptSubmitted } from '@/backend/services/notify';
 
 
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       notes: notes || undefined,
       idempotencyKey,
     });
+    await receiptSubmitted(receipt, r.session.name); // A repeated submit returns the same receipt; its notice is sent once.
     return NextResponse.json({ message: 'Payment receipt submitted', receipt }, { status: 201 });
   } catch (error) {
     console.error('Submit receipt error:', error);

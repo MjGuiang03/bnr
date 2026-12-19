@@ -28,6 +28,9 @@ model User {
   emailVerified     DateTime?
   avatar            String?
   savedAdventureIds String[] @default([])
+  // Settings > Notifications. Security, payment and schedule-change emails ignore emailNotifications.
+  emailNotifications Boolean @default(true)
+  bookingUpdates     Boolean @default(true)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -37,6 +40,22 @@ model User {
   waivers        BookingWaiver[]
   supportTickets SupportTicket[]
   authTokens     AuthToken[]
+  pushSubscriptions PushSubscription[]
+}
+
+// One row per browser or device that turned on push notifications (Settings > Notifications).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Adventure {
@@ -55,6 +74,8 @@ model Adventure {
   location        String
   includes        String[] @default([])
   requirements    String[] @default([])
+  drivers         Json     @default("[]") // [{ name, phone, vehicle? }], staff only
+  pickupPoints    Json     @default("[]") // [{ place, time?, notes? }], shown to travelers
   featured        Boolean  @default(false)
   active          Boolean  @default(true)
   coordinatorId   String
@@ -164,19 +185,30 @@ model Announcement {
   endDate       String
   isRead        Boolean  @default(false)
   createdAt     DateTime @default(now())
+
+  notifications Notification[]
 }
 
+// One row per recipient. Announcements are copied to each targeted user, so read state is per user.
+// Created by src/backend/services/notify.ts.
 model Notification {
-  id        String   @id @default(cuid())
-  userId    String   // user id, or "all" for a broadcast
-  title     String
-  message   String
-  type      String   // "booking" | "advisory" | "payment" | "coordinator"
-  read      Boolean  @default(false)
-  linkUrl   String?
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  userId         String
+  title          String
+  message        String
+  type           String   // "booking" | "advisory" | "payment" | "coordinator" | "support" | "account"
+  read           Boolean  @default(false)
+  linkUrl        String?
+  // Same key for the same user is stored once (retries, daily reminder runs).
+  dedupeKey      String?
+  announcementId String?
+  createdAt      DateTime @default(now())
 
+  announcement Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
   @@index([userId])
+  @@index([announcementId])
 }
 
 model BookingWaiver {

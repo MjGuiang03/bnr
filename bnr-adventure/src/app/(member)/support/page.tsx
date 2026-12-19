@@ -1,5 +1,7 @@
 'use client';
 
+import { SupportPolicySkeleton, SupportTicketsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
+
 import { useState, useEffect } from 'react';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
 import AppHeader from '@/frontend/components/layout/AppHeader';
@@ -48,6 +50,8 @@ const trailFaqs = [
 export default function SupportCenterPage() {
   const { currentUser, loading: authLoading, logout } = useAppAuth();
   const [config, setConfig] = useState<SystemConfig | null>(null);
+  const [configLoading, setConfigLoading] = useState(true);
+  const [ticketsLoading, setTicketsLoading] = useState(true);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -63,9 +67,11 @@ export default function SupportCenterPage() {
   const [sentSuccess, setSentSuccess] = useState(false);
 
   useEffect(() => {
-    getSystemConfig().then(setConfig);
+    getSystemConfig().then(setConfig).finally(() => setConfigLoading(false));
     if (!authLoading && currentUser) {
-      getAllSupportTickets(currentUser.id).then(setTickets);
+      getAllSupportTickets(currentUser.id).then(setTickets).finally(() => setTicketsLoading(false));
+    } else if (!authLoading) {
+      setTicketsLoading(false);
     }
   }, [authLoading, currentUser]);
 
@@ -182,6 +188,7 @@ export default function SupportCenterPage() {
                 })}
               </div>
 
+              {configLoading && <SupportPolicySkeleton />}
               {config && (
                 <div className="bg-forest text-white rounded-2xl p-6 phone:p-4 space-y-3 shadow-sm">
                   <div className="flex items-center gap-2 text-moss">
@@ -294,9 +301,11 @@ export default function SupportCenterPage() {
               {/* Recent Inquiries */}
               <div className="bg-white rounded-2xl border border-forest/10 p-6 phone:p-4 shadow-sm space-y-3">
                 <h3 className="font-display text-base font-semibold text-forest">
-                  Your Support Tickets ({tickets.length})
+                  Your Support Tickets{ticketsLoading ? '' : ` (${tickets.length})`}
                 </h3>
-                {tickets.length === 0 ? (
+                {ticketsLoading ? (
+                  <SupportTicketsSkeleton />
+                ) : tickets.length === 0 ? (
                   <p className="text-xs text-muted">No inquiries submitted yet</p>
                 ) : (
                   <div className="space-y-2.5">

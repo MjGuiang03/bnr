@@ -2,7 +2,6 @@
 import { prisma } from '@/backend/db/prisma';
 import type { Announcement } from '@/shared/types';
 import { out, outAll } from './shared';
-import { createNotification } from './notifications';
 
 export async function createAnnouncement(
   title: string,
@@ -23,9 +22,7 @@ export async function createAnnouncement(
       endDate: new Date(now.getTime() + 7 * 86400000).toISOString(),
     },
   });
-  if (targetRole === 'all' || targetRole === 'users') {
-    await createNotification({ userId: 'all', title, message: content, type: 'advisory' });
-  }
+  // The RPC handler copies it to each targeted user's inbox (notify.announcementPublished).
   return out<Announcement>(row);
 }
 

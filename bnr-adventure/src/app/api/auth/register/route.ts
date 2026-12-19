@@ -6,8 +6,8 @@ import { createUser, getUserByEmail, getUserForLogin } from '@/backend/data';
 import { passwordFingerprint } from '@/backend/auth/currentSession';
 import { setSessionCookie } from '@/backend/auth/session';
 import { EMAIL_AUTH_ENABLED } from '@/shared/config/features';
-import { issueToken } from '@/backend/auth/tokens';
-import { sendEmail, verifyEmailMessage, appUrl } from '@/backend/services/email';
+import { issueOtp, OTP_TTL_MIN } from '@/backend/auth/tokens';
+import { sendEmail, otpMessage } from '@/backend/services/email';
 
 export async function POST(request: NextRequest) {
   const limited = await tooMany(
@@ -26,13 +26,14 @@ export async function POST(request: NextRequest) {
     // Always a traveler account; roles are changed by an admin.
     const user = await createUser(name, email, password, phone, emergencyContact);
     if (EMAIL_AUTH_ENABLED) {
-      // Account works right away; the link only confirms the address. A failed send must not block signup.
-      issueToken(user.id, 'verify_email')
-        .then((token) => {
-          const msg = verifyEmailMessage(user.name, `${appUrl()}/api/auth/verify-email?token=${token}`);
-          return sendEmail(user.email, msg.subject, msg.text, msg.html);
-        })
-        .catch((err) => console.error('Verification email failed:', err));
+      // No session until the code is confirmed. A failed send is fine: the form offers "Resend code".
+      try {
+        const msg = otpMessage(user.name, await issueOtp(user.id), OTP_TTL_MIN);
+        await sendEmail(user.email, msg.subject, msg.text, msg.html);
+      } catch (err) {
+        console.error('Verification code email failed:', err);
+      }
+      return NextResponse.json({ needsVerification: true, email: user.email }, { status: 201 });
     }
 
     const response = NextResponse.json({ user }, { status: 201 });

@@ -1,7 +1,7 @@
 // Users
 import { prisma } from '@/backend/db/prisma';
 import { hashPassword } from '@/backend/auth/password';
-import type { User, UserRole } from '@/shared/types';
+import type { NotificationPrefs, User, UserRole } from '@/shared/types';
 import { publicUser, pick } from './shared';
 
 export async function getAllUsers(): Promise<User[]> {
@@ -47,6 +47,15 @@ export async function updateUser(userId: string, data: Partial<Omit<User, 'id'>>
   const allowed: any = pick<User>(data, ['name', 'phone', 'emergencyContact', 'avatar']);
   try {
     return publicUser(await prisma.user.update({ where: { id: userId }, data: allowed }));
+  } catch {
+    return null;
+  }
+}
+
+export async function updateNotificationPrefs(userId: string, prefs: NotificationPrefs): Promise<User | null> {
+  const data: any = pick<User>(prefs, ['emailNotifications', 'bookingUpdates']);
+  try {
+    return publicUser(await prisma.user.update({ where: { id: userId }, data }));
   } catch {
     return null;
   }

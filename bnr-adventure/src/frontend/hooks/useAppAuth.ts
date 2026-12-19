@@ -16,7 +16,13 @@ export function useAppAuth() {
 
   useEffect(() => {
     const toLogin = () => router.replace(`/login?next=${encodeURIComponent(pathname || '/home')}`);
+    // Member pages are for travelers. Admins work from /admin (links in old notifications land there too).
+    const toAdmin = () => router.replace(pathname === '/notifications' ? '/admin/notifications' : '/admin');
     const cached = getCurrentUser();
+    if (cached?.role === 'ADMIN') {
+      toAdmin();
+      return;
+    }
     if (cached) {
       setCurrentUser(cached);
       setLoading(false);
@@ -40,6 +46,10 @@ export function useAppAuth() {
         }
         const { user } = await res.json();
         cacheUser(user);
+        if (user?.role === 'ADMIN') {
+          toAdmin();
+          return;
+        }
         setCurrentUser(user);
         setLoading(false);
       })

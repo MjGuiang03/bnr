@@ -46,8 +46,19 @@ export const newPassword = z
   .min(1, 'Enter a password.')
   .min(8, 'Use at least 8 characters.')
   .max(72, 'Use 72 characters or fewer.')
-  .regex(/[A-Za-z]/, 'Add at least one letter.')
-  .regex(/[0-9]/, 'Add at least one number.');
+  .regex(/[a-z]/, 'Add a lowercase letter.')
+  .regex(/[A-Z]/, 'Add a capital letter.')
+  .regex(/[0-9]/, 'Add a number.')
+  .regex(/[^A-Za-z0-9]/, 'Add a special character, like ! or @.');
+
+/** The same rules as newPassword, as a list for live feedback while typing. */
+export const PASSWORD_RULES: { label: string; test: (v: string) => boolean }[] = [
+  { label: 'At least 8 characters', test: (v) => v.length >= 8 },
+  { label: 'A capital letter (A–Z)', test: (v) => /[A-Z]/.test(v) },
+  { label: 'A lowercase letter (a–z)', test: (v) => /[a-z]/.test(v) },
+  { label: 'A number (0–9)', test: (v) => /[0-9]/.test(v) },
+  { label: 'A special character (! @ # …)', test: (v) => /[^A-Za-z0-9]/.test(v) },
+];
 
 /** An existing password (login, confirm current). No strength rules: it was set earlier. */
 export const existingPassword = z
@@ -67,6 +78,14 @@ export const phone = (label = 'a mobile number') =>
       (v) => /^(09\d{9}|\+639\d{9}|\+(?!63)\d{7,14})$/.test(stripPhone(v)),
       'Enter a valid mobile number, like 0917 123 4567 or +63 917 123 4567.'
     );
+
+/** Sign-up mobile number: exactly 11 digits, 09XX XXX XXXX. Spaces and dashes are ignored. */
+export const mobile11 = (label = 'a mobile number') =>
+  z
+    .string({ error: `Enter ${label}.` })
+    .trim()
+    .min(1, `Enter ${label}.`)
+    .refine((v) => /^09\d{9}$/.test(v.replace(/[\s-]/g, '')), `Enter ${label} as 11 digits starting with 09, like 0917 123 4567.`);
 
 /** A Philippine mobile number only (GCash and Maya accounts). */
 export const phMobile = (label: string) =>
