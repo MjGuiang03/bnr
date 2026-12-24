@@ -34,10 +34,12 @@ flowchart LR
 | `/adventures/:id` | One adventure, its adventure videos, its batches (in the booking form) |
 | `/bookings/:id/payment` | Booking, adventure, system config |
 | `/my-bookings` | Own bookings, all reviews |
-| `/notifications` | Own and `all` notifications |
+| `/notifications`, `/admin/notifications` | `listNotifications({ type, page })`: 25 of the user's own notifications, the count of each type, the unread count |
 | `/admin` | `getDashboardSummary`: counts, revenue, attention items, the next 8 departures, 6 recent bookings, 4 trips, 3 announcements |
 | `/admin/reports` | `getReportsSummary(range)`; `exportBookingsCsv(range)` on Export |
 | `/admin/bookings` | `listBookings({ tab, q, page })`: 25 rows, tab counts, verified revenue; `getBookingDetail(id)` when a booking opens |
+| `/admin/users` | `listUsers({ role, q, page })`: 25 users, the count of each role |
+| `/admin/audit-logs` | `listAuditLogs({ category, q, page })`: 25 entries; `exportAuditLogsCsv({ category, q })` on Export |
 
 ## Data copied between records
 

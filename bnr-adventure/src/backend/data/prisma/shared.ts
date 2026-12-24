@@ -25,6 +25,9 @@ export const publicUser = (u: any): User | null => {
   return out<User>(rest);
 };
 
+/** A quoted CSV text field. A leading = + - @ gets a ' so spreadsheet apps do not run it as a formula. */
+export const csvField = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+
 // Strip fields that callers must never set directly.
 export function pick<T extends object>(obj: any, keys: (keyof T)[]): Partial<T> {
   const o: any = {};

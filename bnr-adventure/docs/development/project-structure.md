@@ -119,7 +119,7 @@ Seven pages are in the route group `(shell)/`. Its `layout.tsx` mounts `AppHeade
 | `bookings/[id]/prep/page.tsx` | `/bookings/:id/prep` | Packing checklist, assembly details, waiver form. | `getWaiverByBookingId`, `POST /api/bookings/:id/waiver` |
 | `(shell)/my-bookings/page.tsx` | `/my-bookings` | List of the user's bookings. Review ("Summit Logbook") form. | `GET /api/bookings?userId=`, `POST /api/reviews` |
 | `(shell)/saved/page.tsx` | `/saved` | Saved adventures. | `getSavedAdventureIds`, `toggleSavedAdventure` |
-| `(shell)/notifications/page.tsx` | `/notifications` | Notification list. | `getAllNotifications`, `markNotificationAsRead`, `markAllNotificationsAsRead` |
+| `(shell)/notifications/page.tsx` | `/notifications` | Notification list (`NotificationCenter`), 25 a page. | `listNotifications`, `markNotificationAsRead`, `markAllNotificationsAsRead` |
 | `(shell)/profile/page.tsx` | `/profile` | Profile summary and booking counts. | `GET /api/bookings?userId=` |
 | `(shell)/settings/page.tsx` | `/settings` | Edit profile and change password. | `updateUser`, `POST /api/auth/password` |
 | `(shell)/support/page.tsx` | `/support` | Contact details and support tickets. | `getSystemConfig`, `getAllSupportTickets`, `createSupportTicket` |
@@ -147,9 +147,10 @@ The middleware lets only `ADMIN` users open these pages.
 | `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
 | `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": manifest for each departure, waivers, check-in. |
 | `videos/page.tsx` | `/admin/videos` | Upload and manage videos. |
-| `users/page.tsx` | `/admin/users` | User list, roles, make accounts. |
+| `users/page.tsx` | `/admin/users` | User list, 25 a page from the server (`listUsers`), search, roles, make accounts. |
 | `announcements/page.tsx` | `/admin/announcements` | Publish and delete announcements. |
-| `audit-logs/page.tsx` | `/admin/audit-logs` | Audit log list. |
+| `audit-logs/page.tsx` | `/admin/audit-logs` | Audit log, 25 entries a page from the server (`listAuditLogs`), search, category filter, CSV export (`exportAuditLogsCsv`). |
+| `notifications/page.tsx` | `/admin/notifications` | The admin's own notifications (`NotificationCenter`). |
 | `settings/page.tsx` | `/admin/settings` | Organization details, payment accounts, QR images, deposit percent, cancellation policy. |
 
 ### API routes: `src/app/api/`
@@ -195,6 +196,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `auth/` | `AuthModal.tsx` (login/registration panel), `AuthCard.tsx` (frame for password pages), `EmailVerifyNotice.tsx` |
 | `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
 | `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names) |
+| `notifications/` | `NotificationCenter.tsx` (the notification list of `/notifications` and `/admin/notifications`) |
 | `admin/` | `TripForm.tsx` (adventure form, `tripDuration`), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
 
 ### `frontend/hooks/`
@@ -227,7 +229,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `index.ts` | `@/backend/data` | **The only data entry point for API routes.** Re-exports `prisma/`. |
 | `prisma/index.ts` | (via `index.ts`) | Barrel for the Postgres implementation. |
 | `cached.ts` | `@/backend/data/cached` | Public reads in the Next.js data cache (tags `adventures`, `videos`, `departures`, `config`) and `invalidate(...tags)` ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)). |
-| `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`. |
+| `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`, `csvField` (one CSV cell; a leading `=`, `+`, `-` or `@` gets a `'`). |
 | `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). |
 | `prisma/users.ts` | | Users, login lookup, roles. |
 | `prisma/bookings.ts` | | Booking creation (price and capacity rules), status, stats, check-in. |
@@ -261,7 +263,7 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 | `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
-| `types/views.ts` | Shapes of the composite reads (`DashboardSummary`, `ReportsSummary`, `Paged`). Re-exported by `types/index.ts`. |
+| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`). Re-exported by `types/index.ts`. |
 | `lib/tripDate.ts` | Philippine calendar days: `todayPH`, `tripDay`, `addDays`, `daysBetween`, `phParts`, `phDayStart`. |
 
 ## Files that are not used

@@ -80,7 +80,7 @@ Revenue is the booking total of paid bookings. It is not the sum of verified rec
 
 ## 8. Audit logs (`/admin/audit-logs`)
 
-`getAllAuditLogs` returns the newest 500 rows. Access: admin.
+`listAuditLogs({ category, q, page })` returns 25 entries a page, newest first, so every entry can be reached (the old list stopped at the newest 500). The category filter and the search (actor, action, details, target ID) run on the server. Export CSV calls `exportAuditLogsCsv({ category, q })`: the matching entries, newest first, at most 10,000 rows. A text field that starts with `=`, `+`, `-` or `@` gets a leading `'`. Access: admin.
 
 Events that write an audit log:
 

@@ -39,6 +39,10 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - In the CSV export, a trip title that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps do not run it as a formula.
 - `/admin/bookings` loads 25 rows at a time from the server (`listBookings`), with the tab counts and the verified revenue, in place of every booking, receipt and user. The search runs on the server, 300 ms after typing stops; the last rows stay on screen, dimmed, until the new ones arrive. The booking dialog loads its own data (`getBookingDetail`). Approve, reject and cancel reload only the open booking and the current page.
 - Receipt images on `/admin/bookings` load only when a booking dialog is open.
+- `/admin/users` loads 25 users at a time from the server (`listUsers`), with the count of each role, in place of every user. The search (name or email) runs on the server, 300 ms after typing stops. A role change shows at once. If the server refuses it, the old role comes back and an error message shows.
+- `/admin/audit-logs` loads 25 entries at a time from the server (`listAuditLogs`). Every entry can be reached; before, the list stopped at the newest 500. Export CSV asks the server for the matching entries (`exportAuditLogsCsv`, at most 10,000 rows).
+- `/notifications` and `/admin/notifications` load 25 notifications at a time (`listNotifications`), with the count of each type and the unread count from the server. Before, the list held the newest 200. Mark as read and mark all as read show at once.
+- `markAllNotificationsAsRead()` in `src/frontend/data/rpc.ts` sends no argument. The server always used the session user.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).

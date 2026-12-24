@@ -26,6 +26,12 @@ import type {
   BookingTab,
   BookingList,
   BookingDetail,
+  UserFilter,
+  UserList,
+  AuditFilter,
+  AuditLogList,
+  NotificationFilter,
+  NotificationList,
 } from '@/shared/types';
 
 export class RpcError extends Error {
@@ -67,6 +73,8 @@ export const deleteAdventure = (id: string) => rpc<boolean>('deleteAdventure', i
 
 // --- Users ---
 export const getAllUsers = () => rpc<User[]>('getAllUsers');
+/** Admin: one page of /admin/users with the count of each role. */
+export const listUsers = (opts: { role?: UserFilter; q?: string; page?: number }) => rpc<UserList>('listUsers', opts);
 export const getUserById = (id: string) => rpc<User | null>('getUserById', id);
 export async function updateUser(userId: string, data: Partial<Omit<User, 'id'>>): Promise<User | null> {
   const user = await rpc<User | null>('updateUser', userId, data);
@@ -175,7 +183,10 @@ export const deleteDepartureBatch = (id: string) => rpc<boolean>('deleteDepartur
 // --- Notifications ---
 export const getAllNotifications = (userId?: string) => rpc<Notification[]>('getAllNotifications', userId);
 export const markNotificationAsRead = (id: string) => rpc<boolean>('markNotificationAsRead', id);
-export const markAllNotificationsAsRead = (userId: string) => rpc<boolean>('markAllNotificationsAsRead', userId);
+/** The signed-in user's notifications, one page at a time, with the count of each type and of unread ones. */
+export const listNotifications = (opts: { type?: NotificationFilter; page?: number }) => rpc<NotificationList>('listNotifications', opts);
+// The server marks the session user's notifications; the id is not needed.
+export const markAllNotificationsAsRead = (_userId?: string) => rpc<boolean>('markAllNotificationsAsRead');
 // The server uses the session's user; the id is for browser-storage mode.
 export const getUnreadNotificationCount = (_userId?: string) => rpc<number>('getUnreadNotificationCount');
 export const updateNotificationPrefs = (_userId: string, prefs: NotificationPrefs) => rpc<User | null>('updateNotificationPrefs', prefs);
@@ -206,6 +217,10 @@ export const exportBookingsCsv = (range: ReportRange) => rpc<string>('exportBook
 
 // --- Audit logs ---
 export const getAllAuditLogs = () => rpc<AuditLog[]>('getAllAuditLogs');
+/** Admin: one page of the audit log, newest first. */
+export const listAuditLogs = (opts: { category?: AuditFilter; q?: string; page?: number }) => rpc<AuditLogList>('listAuditLogs', opts);
+/** Admin: the matching audit entries as CSV (at most 10,000, newest first). */
+export const exportAuditLogsCsv = (opts: { category?: AuditFilter; q?: string }) => rpc<string>('exportAuditLogsCsv', opts);
 
 // --- System config ---
 export const getSystemConfig = () => rpc<SystemConfig>('getSystemConfig');

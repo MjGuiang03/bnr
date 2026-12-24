@@ -63,6 +63,13 @@ const receiptStatus = z.enum(['verified', 'rejected'], { error: 'Choose verify o
 const reportRange = z.enum(['30d', '90d', 'year', 'all'], { error: 'Choose a period.' });
 const pageNumber = z.number().int().min(1).max(100_000).optional();
 const searchText = z.string().max(100, 'Search is too long.').optional();
+const userListArgs = z.object({ role: z.enum(['All', ...v.USER_ROLES]).optional(), q: searchText, page: pageNumber });
+const auditFilter = z.object({ category: z.enum(['all', ...v.AUDIT_CATEGORIES]).optional(), q: searchText });
+const auditListArgs = auditFilter.extend({ page: pageNumber });
+const notificationListArgs = z.object({
+  type: z.enum(['all', 'booking', 'advisory', 'payment', 'coordinator', 'support', 'account']).optional(),
+  page: pageNumber,
+});
 const bookingListArgs = z.object({
   tab: z.enum([...data.BOOKING_TABS, 'auto'], { error: 'Choose a tab.' }),
   q: searchText,
@@ -172,6 +179,8 @@ const handlers: Record<string, Handler> = {
     await notices.waiverSigned(booking);
     return saved;
   },
+  /** The signed-in user's notifications, one page at a time. */
+  listNotifications: async (s, [opts]) => data.listNotifications(needUser(s).id, arg(notificationListArgs, opts ?? {})),
   getAllNotifications: async (s, [userId]) => {
     const me = needUser(s);
     return data.getAllNotifications(isAdmin(me) && !userId ? undefined : me.id);
@@ -393,6 +402,18 @@ const handlers: Record<string, Handler> = {
   getBookingDetail: async (s, [id]) => {
     needAdmin(s);
     return data.getBookingDetail(arg(v.id('booking'), id));
+  },
+  listUsers: async (s, [opts]) => {
+    needAdmin(s);
+    return data.listUsers(arg(userListArgs, opts ?? {}));
+  },
+  listAuditLogs: async (s, [opts]) => {
+    needAdmin(s);
+    return data.listAuditLogs(arg(auditListArgs, opts ?? {}));
+  },
+  exportAuditLogsCsv: async (s, [opts]) => {
+    needAdmin(s);
+    return data.exportAuditLogsCsv(arg(auditFilter, opts ?? {}));
   },
   getAllAuditLogs: async (s) => {
     needAdmin(s);

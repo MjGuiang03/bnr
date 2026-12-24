@@ -5,6 +5,7 @@ import { prisma } from '@/backend/db/prisma';
 import type { Booking, DashboardSummary, ReportRange, ReportsSummary } from '@/shared/types';
 import { isPaid, bookingTotal, joinersOf, madeAt, sumRevenue, monthlyRevenue, monthToDate } from '@/shared/lib/revenue';
 import { todayPH, addDays, phParts, phDayStart } from '@/shared/lib/tripDate';
+import { csvField } from './shared';
 
 const DAY = 86400_000;
 const PAID = ['confirmed', 'completed'];
@@ -202,9 +203,6 @@ export async function getReportsSummary(range: ReportRange, now = new Date()): P
   };
 }
 
-/** A CSV text field. A leading = + - @ gets a ' so spreadsheet apps do not run it as a formula. */
-const csvText = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-
 /** Every booking made in the period (any status), newest first, as CSV for the Export button. */
 export async function exportBookingsCsv(range: ReportRange, now = new Date()): Promise<string> {
   const days = RANGE_DAYS[range];
@@ -212,7 +210,7 @@ export async function exportBookingsCsv(range: ReportRange, now = new Date()): P
   const bookings = await bookingFacts(days === null ? undefined : new Date(t - days * DAY));
   const rows = (days === null ? bookings : bookings.filter((b) => t - madeAt(b).getTime() <= days * DAY)).map((b) => [
     b.id,
-    csvText(b.adventureTitle),
+    csvField(b.adventureTitle),
     (b.createdAt || '').slice(0, 10),
     b.date,
     joinersOf(b),

@@ -48,6 +48,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 | Function | Operation | Notes |
 |---|---|---|
 | `getAllUsers()` | `findMany`, order `createdAt` ascending | No password |
+| `listUsers({ role, q, page })` | `findMany` (25 rows, `skip`), `count`, `groupBy` role | No password. `q`: name or email `contains`, case insensitive |
 | `getUserById(id)` | `findUnique` | No password |
 | `getUserByEmail(email)` | `findFirst`, email equals, case insensitive | |
 | `getUserForLogin(email)` | `findFirst`, case insensitive | **Returns the password hash.** Only for login. |
@@ -94,18 +95,21 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 
 | Function | Operation | Notes |
 |---|---|---|
-| `getAllNotifications(userId?)` | `findMany` where `userId IN (userId, 'all')`, max 200 | No `userId`: all rows |
+| `getAllNotifications(userId?)` | `findMany` where `userId`, newest first, max 200 | No `userId`: all rows |
+| `listNotifications(userId, { type, page })` | `findMany` (25 rows, `skip`), `groupBy` type, `count` unread | Leaves out `dedupeKey` |
 | `createNotification(n)` | `create` | |
 | `getNotificationById(id)` | `findUnique` | |
 | `markNotificationAsRead(id)` | `updateMany` | |
-| `markAllNotificationsAsRead(userId)` | `updateMany` where `userId` | Does not change rows with `userId = 'all'` |
-| `createAnnouncement(title, content, targetRole, priority, coordinatorId)` | `create`, then maybe `createNotification` | `endDate` = now + 7 days. Notification to `all` when target is `all` or `users`. |
+| `markAllNotificationsAsRead(userId)` | `updateMany` where `userId`, unread | |
+| `createAnnouncement(title, content, targetRole, priority, coordinatorId)` | `create` | `endDate` = now + 7 days. The RPC handler then copies it to the inbox of each targeted user (`src/backend/services/notify.ts`). |
 | `getAllAnnouncements()`, `deleteAnnouncement(id)` | `findMany`, `deleteMany` | |
 | `getAllWaivers()`, `getWaiverByBookingId(id)` | `findMany`, `findUnique` | |
 | `submitWaiver(data)` | `upsert` on `bookingId`, then `booking.update(waiverSigned = true)` | Not in a transaction |
 | `getAllReviews(adventureId?)`, `createReview(data)` | `findMany`, `create` | Rating limited to 1–5. Invalid rating becomes 5. |
 | `getAllAuditLogs()`, `createAuditLog(data)` | `findMany` max 500, `create` | |
-| `getSystemConfig()` | `upsert` on `id = 'default'` | Makes the row if missing |
+| `listAuditLogs({ category, q, page })` | `findMany` (25 rows, `skip`), `count` | `q`: actor, action, details or target ID `contains`, case insensitive |
+| `exportAuditLogsCsv({ category, q })` | `findMany`, max 10,000 | Same filter as `listAuditLogs` |
+| `getSystemConfig()` | `findUnique` on `id = 'default'` | Makes the row (`createMany`, `skipDuplicates`) only if it is missing |
 | `updateSystemConfig(updates)` | `upsert` | Rounds `depositPercentage` |
 | `getAllSupportTickets(userId?)`, `createSupportTicket(data)`, `resolveSupportTicket(id)` | `findMany`, `create` + admin notifications, `updateMany` | |
 | `getAllVideos(filters?)`, `createVideo`, `updateVideo`, `deleteVideo` | Video CRUD | `getAllVideos` adds `adventureTitle` from a join |

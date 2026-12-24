@@ -1,6 +1,6 @@
 // Shapes of the composite reads that pages get from /api/rpc. Each carries only the fields its page
 // shows, so a page makes one small request instead of loading whole tables.
-import type { Adventure, Announcement, Booking, DepartureBatch, PaymentReceipt, User } from './index';
+import type { Adventure, Announcement, AuditLog, Booking, DepartureBatch, Notification, NotificationType, PaymentReceipt, User, UserRole } from './index';
 import type { MonthRevenue } from '@/shared/lib/revenue';
 
 /** One page of a server-paged list (ADR-034). `counts` holds the totals for the tabs or filters. */
@@ -108,4 +108,21 @@ export interface BookingDetail {
   receipts: PaymentReceipt[];
   paid: number;
   depositPercentage: number;
+}
+
+/** Role filter of /admin/users. */
+export type UserFilter = 'All' | `${UserRole}`;
+export type UserListRow = Pick<User, 'id' | 'name' | 'email' | 'role' | 'createdAt'>;
+/** One page of /admin/users; counts hold every role and 'All'. */
+export type UserList = Paged<UserListRow, UserFilter>;
+
+/** Category filter of /admin/audit-logs. */
+export type AuditFilter = 'all' | AuditLog['category'];
+export type AuditLogList = Paged<AuditLog, never>;
+
+/** Type filter of the notification list. */
+export type NotificationFilter = 'all' | NotificationType;
+/** One page of the signed-in user's notifications; counts hold each type and 'all'. */
+export interface NotificationList extends Paged<Notification, NotificationFilter> {
+  unread: number;
 }

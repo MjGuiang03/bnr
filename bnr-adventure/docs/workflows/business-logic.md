@@ -96,10 +96,10 @@ stateDiagram-v2
 
 | Rule | Source |
 |---|---|
-| Announcements to `all` or `users` make one notification with `userId = 'all'`. | `createAnnouncement` |
+| An announcement is copied to the inbox of each targeted user. | `createAnnouncement` |
 | A new support ticket notifies each admin. | `createSupportTicket` |
 | Payment events notify admins or the traveler. | Payment functions |
-| A user sees own notifications and `all` notifications. Max 200. | `getAllNotifications` |
+| A user sees only their own notifications, 25 a page, newest first. | `listNotifications` |
 
 ## Reviews
 

@@ -1,12 +1,46 @@
 // Users
 import { prisma } from '@/backend/db/prisma';
 import { hashPassword } from '@/backend/auth/password';
-import type { NotificationPrefs, User, UserRole } from '@/shared/types';
-import { publicUser, pick } from './shared';
+import type { NotificationPrefs, User, UserFilter, UserList, UserListRow, UserRole } from '@/shared/types';
+import { ROWS_PER_PAGE } from '@/shared/config/pagination';
+import { out, publicUser, pick } from './shared';
 
 export async function getAllUsers(): Promise<User[]> {
   const rows = await prisma.user.findMany({ orderBy: { createdAt: 'asc' } });
   return rows.map((u) => publicUser(u)!) ;
+}
+
+/** One page of /admin/users, oldest account first, with the count of each role. */
+export async function listUsers({ role = 'All', q = '', page = 1 }: { role?: UserFilter; q?: string; page?: number }): Promise<UserList> {
+  const text = q.trim();
+  const where = {
+    ...(role !== 'All' ? { role: role as any } : {}),
+    ...(text ? { OR: [{ name: { contains: text, mode: 'insensitive' as const } }, { email: { contains: text, mode: 'insensitive' as const } }] } : {}),
+  };
+  const [rows, total, byRole] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      orderBy: { createdAt: 'asc' },
+      skip: (page - 1) * ROWS_PER_PAGE,
+      take: ROWS_PER_PAGE,
+      select: { id: true, name: true, email: true, role: true, createdAt: true },
+    }),
+    prisma.user.count({ where }),
+    prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
+  ]);
+  const count = (r: string) => byRole.find((g) => g.role === r)?._count._all ?? 0;
+  return {
+    rows: rows.map((u) => out<UserListRow>(u)),
+    total,
+    page,
+    pageSize: ROWS_PER_PAGE,
+    counts: {
+      All: byRole.reduce((s, g) => s + g._count._all, 0),
+      ADMIN: count('ADMIN'),
+      COORDINATOR: count('COORDINATOR'),
+      USER: count('USER'),
+    },
+  };
 }
 
 export async function getUserById(userId: string): Promise<User | null> {

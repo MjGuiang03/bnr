@@ -71,6 +71,7 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `getWaiverByBookingId` | `[bookingId]` | Owner or staff | |
 | `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | No field validation |
 | `getAllNotifications` | `[userId?]` | User | Own rows. Admin with no argument: all rows |
+| `listNotifications` | `[{ type?, page? }]`; `type` is `all` or a notification type | User | One page (25) of the session user's notifications, newest first, with the count of each type and the unread count. Returns `NotificationList`. |
 | `markNotificationAsRead` | `[id]` | User | Own rows only |
 | `markAllNotificationsAsRead` | `[]` | User | Argument ignored. Uses the session user. |
 | `getUnreadNotificationCount` | `[]` | User | Unread rows of the session user. Used by the bell icons. |
@@ -119,6 +120,9 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `exportBookingsCsv` | `[range]` | CSV text of the bookings made in the period. |
 | `listBookings` | `[{ tab, q?, page? }]`; `tab` is `review`, `unpaid`, `confirmed`, `cancelled`, `all` or `auto` | One page (25 rows) of `/admin/bookings`, with the tab counts and the verified revenue. `auto` opens `review` while receipts wait. Returns `BookingList`. |
 | `getBookingDetail` | `[id]` | The booking dialog: booking, joiner contact, receipts (no images), paid amount, deposit percent. Returns `BookingDetail`. |
+| `listUsers` | `[{ role?, q?, page? }]`; `role` is `All`, `ADMIN`, `COORDINATOR` or `USER` | One page (25) of `/admin/users`, oldest account first, with the count of each role. `q` matches the name or email. No passwords. Returns `UserList`. |
+| `listAuditLogs` | `[{ category?, q?, page? }]`; `category` is `all` or an audit category | One page (25) of the audit log, newest first. `q` matches the actor, action, details or target ID. Every entry can be reached. Returns `AuditLogList`. |
+| `exportAuditLogsCsv` | `[{ category?, q? }]` | CSV text of the matching entries, newest first, at most 10,000 rows. |
 | `createVideo` | `[video]` | |
 | `updateVideo` | `[id, patch]` | |
 | `deleteVideo` | `[id]` | |
