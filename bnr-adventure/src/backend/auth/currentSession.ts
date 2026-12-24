@@ -4,7 +4,6 @@
 import crypto from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { readSession, type Session, type SessionRole } from '@/backend/auth/session';
-import { USE_DATABASE } from '@/shared/config/features';
 import { prisma } from '@/backend/db/prisma';
 
 /** Short fingerprint of the stored password hash. It changes whenever the password changes. */
@@ -33,7 +32,7 @@ export function forgetAuthState(userId: string) {
 
 export async function getSession(req: NextRequest): Promise<Session | null> {
   const s = await readSession(req);
-  if (!s || !USE_DATABASE) return s;
+  if (!s) return s;
   try {
     const state = await authState(s.id);
     if (!state || state.pv !== s.pv) return null;

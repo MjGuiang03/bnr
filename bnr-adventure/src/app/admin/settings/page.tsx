@@ -11,13 +11,12 @@ import {
   Phone,
   QrCode,
 } from 'lucide-react';
-import { getSystemConfig, updateSystemConfig, createAuditLog } from '@/frontend/data/client';
+import { getSystemConfig, updateSystemConfig } from '@/frontend/data/client';
 import { SystemConfig, PaymentMethod } from '@/shared/types';
 import { systemConfigSchema, MAX_DATA_IMAGE_CHARS } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
 import { ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
-import { USE_DATABASE } from '@/shared/config/features';
 import { nameChars, phoneChars, digitChars } from '@/frontend/lib/inputFilters';
 
 const QR_FIELDS: { field: keyof SystemConfig; label: string }[] = [
@@ -123,20 +122,7 @@ export default function AdminPlatformSettingsPage() {
       const updated = await updateSystemConfig(config);
       setConfig(updated);
 
-      // With the database, the server writes the audit entry. Browser-storage mode keeps it locally.
-      if (!USE_DATABASE) {
-        const rawUser = localStorage.getItem('bnr-current-user');
-        const actor = rawUser ? JSON.parse(rawUser) : { id: 'admin', name: 'Admin User', role: 'ADMIN' };
-        await createAuditLog({
-          actorId: actor.id,
-          actorName: actor.name,
-          actorRole: actor.role,
-          action: 'Updated Platform Configuration',
-          category: 'settings',
-          targetId: 'system-config',
-          details: `Updated payment rails, hotline (${updated.emergencyHotline}), and deposit percentage (${updated.depositPercentage}%).`,
-        });
-      }
+      // The server writes the audit entry (updateSystemConfig in src/app/api/rpc/route.ts).
 
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 4000);

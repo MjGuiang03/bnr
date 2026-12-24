@@ -38,7 +38,7 @@ Option 3 lets two travelers pay for the last seat; the later one finds out only 
 
 ## Consequences
 - Notifications and the payment form no longer say that an unpaid slot is "on hold".
-- Browser-storage mode still saves new bookings as `confirmed` (ADR-002), so there the seats are still counted when the booking is made.
+- Browser-storage mode still saves new bookings as `confirmed` (ADR-002), so there the seats are still counted when the booking is made. Browser-storage mode was removed on 2026-12-24 ([ADR-032](ADR-032-database-only.md)).
 
 ## Related Components
 - `src/shared/lib/seats.ts`, `src/backend/data/prisma/bookings.ts`, `src/backend/data/prisma/payments.ts`, `src/app/api/bookings/[id]/payment/route.ts`, `src/frontend/components/bookings/PaymentForm.tsx`

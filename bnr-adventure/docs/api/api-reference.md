@@ -95,13 +95,11 @@ Makes a booking for the logged-in user.
 |---|---|
 | Access | User |
 | Body | `adventureId` (string, required), `participantNames` (string[], 1 to the trip's `maxParticipants`, required), `date` (string) or `batchId` (string), one is required |
-| Ignored in database mode | `userId`, `adventureTitle`, `price`, `participantCount` |
+| Ignored | `userId`, `adventureTitle`, `price`, `participantCount` |
 | Response 201 | `Booking` |
 | Errors | 400 validation, 401, 404 `This adventure is no longer available.`, 409 business rule message, 500 |
 
 409 messages come from `createBooking`: `This adventure is no longer available.`, `That departure no longer exists.`, `That departure is closed.`, `Only N slots left on this departure.`, `This departure is sold out.`
-
-Browser-storage mode: if the server does not know the adventure, and `adventureTitle` is given, the server makes the booking with the browser's title and price.
 
 ### GET `/api/bookings/:id`
 

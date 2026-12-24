@@ -16,7 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Booking, PaymentMethod } from '@/shared/types';
-import { getSystemConfig, createPaymentReceipt, getDepartureBatchById, updateDepartureBatch, USE_DATABASE } from '@/frontend/data/client';
+import { getSystemConfig, getDepartureBatchById } from '@/frontend/data/client';
 import { holdsSeats } from '@/shared/lib/seats';
 import { newIdempotencyKey } from '@/frontend/lib/idempotencyKey';
 import { paymentSchema, REFERENCE_MAX_DIGITS } from '@/shared/validation';
@@ -270,20 +270,6 @@ export default function PaymentForm({
 
     setIsSubmitting(true);
     try {
-      if (!USE_DATABASE) {
-        // Browser-storage mode: save a local copy so the admin pages in this browser see it.
-        await createPaymentReceipt({
-          bookingId: booking.id,
-          userId: booking.userId || 'unknown',
-          adventureTitle: booking.adventureTitle || 'Expedition',
-          amount: payableAmount,
-          paymentMethod: selectedMethod,
-          referenceNumber: referenceNumber.trim(),
-          receiptUrl,
-          notes: notes.trim(),
-        });
-      }
-
       const res = await fetch(`/api/bookings/${booking.id}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -302,18 +288,6 @@ export default function PaymentForm({
         const data = await res.json().catch(() => ({}));
         // 409: the departure filled up or closed. That message already says what to do.
         throw Object.assign(new Error(data.error || 'We couldn’t send your payment proof.'), { final: res.status === 409 });
-      }
-
-      if (!USE_DATABASE && needsSeats && booking.batchId) {
-        // Browser-storage mode has no server seat counter: take the seats here, as the server does.
-        const b = await getDepartureBatchById(booking.batchId).catch(() => null);
-        if (b) {
-          const booked = (b.bookedSlots || 0) + booking.participantCount;
-          await updateDepartureBatch(b.id, {
-            bookedSlots: booked,
-            status: booked >= b.maxCapacity ? 'sold_out' : booked >= b.maxCapacity * 0.8 ? 'almost_full' : 'open',
-          }).catch(() => {});
-        }
       }
 
       setSubmitted(true);

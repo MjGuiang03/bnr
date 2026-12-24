@@ -1,6 +1,6 @@
 # Business logic
 
-This document collects the business rules that the code applies. Each rule gives its source. All rules are for database mode, unless the rule says a different mode.
+This document collects the business rules that the code applies. Each rule gives its source.
 
 ## Roles and access
 

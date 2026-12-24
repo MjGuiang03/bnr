@@ -7,7 +7,6 @@ import Link from 'next/link';
 import AdventureCard from '@/frontend/components/adventures/AdventureCard';
 import Dialog from '@/frontend/components/ui/Dialog';
 import { usePhone } from '@/frontend/hooks/usePhone';
-import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { getAllAdventures } from '@/frontend/data/client';
 import {
   ArrowLeft,
@@ -46,8 +45,7 @@ export default function AdventuresPage() {
   const itemsPerPage = 8;
 
   useEffect(() => {
-    initializeSampleData()
-      .then(() => getAllAdventures(true))
+    getAllAdventures(true)
       .then((data) => {
         setAdventures(data);
         // "See all" on the home screen links here with a category.

@@ -48,7 +48,7 @@ The "Installed" column shows the version in `node_modules` on the analysis compu
 
 | Technology | Version | Purpose | Configuration |
 |---|---|---|---|
-| PostgreSQL | Not documented | Main database in database mode | `prisma/schema.prisma`: `provider = "postgresql"`, `url = env("DATABASE_URL")`, `directUrl = env("DIRECT_URL")` |
+| PostgreSQL | Not documented | Main database | `prisma/schema.prisma`: `provider = "postgresql"`, `url = env("DATABASE_URL")`, `directUrl = env("DIRECT_URL")` |
 
 ## Integrations
 

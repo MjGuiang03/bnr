@@ -8,7 +8,7 @@
 A booking held seats before payment (until ADR-029).
 
 ## Options Considered
-Not documented. Browser-storage mode still makes bookings as `confirmed` (old behavior in `src/shared/localStore/index.ts`).
+Not documented. Browser-storage mode still makes bookings as `confirmed` (old behavior in `src/shared/localStore/index.ts`). Browser-storage mode was removed on 2026-12-24 ([ADR-032](ADR-032-database-only.md)).
 
 ## Decision
 In database mode, `createBooking` sets `status = pending` and `paymentStatus = unpaid`. `updatePaymentReceiptStatus(..., 'verified')` sets `status = confirmed` and `paymentStatus = verified`.

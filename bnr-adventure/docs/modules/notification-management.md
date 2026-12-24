@@ -104,7 +104,6 @@ Announcement targets: `all` → every role, `users` → `USER`, `coordinators` �
 - **Departure move:** Updating `departureDate` also updates `Booking.date` for bookings on that departure, so pages and reminders use the new date.
 - **Clean-up:** The daily cron deletes read notifications older than 90 days.
 - **Unread count:** The bells poll every 60 seconds while the tab is visible, refresh on window focus, and refresh right after marking read. Bells on one page share one request.
-- **Browser-storage mode:** `notify` does nothing. `src/shared/localStore` keeps its own demo notifications.
 
 ## 8. Error handling
 

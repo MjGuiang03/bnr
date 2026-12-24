@@ -37,7 +37,6 @@ import { reviewFormSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
 import { ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
-import { USE_DATABASE } from '@/shared/config/features';
 import { isTripPast, isTripToday, todayPH, tripDay } from '@/shared/lib/tripDate';
 
 /** A trip date shown in Manila time; noon UTC keeps the calendar day fixed. */
@@ -256,16 +255,6 @@ export default function MyBookingsPage() {
         comment: comment.trim(),
         summitDate: logbookBooking.date,
       });
-
-      if (!USE_DATABASE) {
-        // Browser-storage mode only: let the server's in-memory copy know. In database mode the
-        // review above is already saved, and posting it again would create a duplicate.
-        await fetch('/api/reviews', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newReview),
-        }).catch(() => {});
-      }
 
       setReviews((prev) => [newReview, ...prev]);
       setLogbookBooking(null);

@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { getAllAdventures, getAllDepartureBatches } from '@/frontend/data/client';
-import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { Adventure, DepartureBatch } from '@/shared/types';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
 import CardRow from '@/frontend/components/adventures/CardRow';
@@ -24,8 +23,7 @@ export default function HomePage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    initializeSampleData()
-      .then(() => getAllAdventures(true))
+    getAllAdventures(true)
       .then((data) => { setAdventures(data); setLoadingAdventures(false); })
       .catch(() => setLoadingAdventures(false));
   }, []);

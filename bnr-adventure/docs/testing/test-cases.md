@@ -2,7 +2,7 @@
 
 All test cases are manual. No test case was run for this document. The "Actual result" column is empty and the status is **Not run**. Fill them in when you run the tests.
 
-Preconditions for all cases, unless the case says different: database mode, seeded database, the server runs at `http://localhost:3000`.
+Preconditions for all cases, unless the case says different: seeded database, the server runs at `http://localhost:3000`.
 
 ## Authentication
 
@@ -85,5 +85,5 @@ Preconditions for all cases, unless the case says different: database mode, seed
 
 | ID | Description | Steps | Expected result if the issue exists | Actual | Status |
 |---|---|---|---|---|---|
-| TC-KI-25 | Review saved two times | Submit one review in database mode. Count rows for the booking. | 2 rows | | Not run |
+| TC-KI-25 | Review saved two times (fixed) | Submit one review. Count rows for the booking. | 1 row | | Not run |
 | TC-KI-02 | Broadcast read state (fixed) | Mark an announcement read. Reload. | Stays read | Stays read (local database, 2026-12-19) | Passed |

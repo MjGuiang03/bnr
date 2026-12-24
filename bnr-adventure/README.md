@@ -1,6 +1,6 @@
 # 🏔️ BNR - Biyahe Ni Ray Adventure Booking Platform
 
-A modern full-stack adventure booking website built with Next.js 14, TypeScript, and Tailwind CSS. Users can explore adventures, book trips, view their booking history, and admins can manage everything.
+A modern full-stack adventure booking website built with Next.js 16, TypeScript, Tailwind CSS and PostgreSQL (Prisma 7). Users can explore adventures, book trips, view their booking history, and admins can manage everything.
 
 ## ✨ Features
 
@@ -28,16 +28,23 @@ A modern full-stack adventure booking website built with Next.js 14, TypeScript,
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 18.17 or later
-- npm or yarn
+- Node.js 20.19 or later
+- A PostgreSQL database. For development, use a free Neon branch, never the production database.
 
 ### Installation
 
-1. Navigate to the project directory:
+1. Install packages:
    ```bash
    cd bnr-adventure
    npm install
    ```
+2. Copy `.env.example` to `.env` and set at least `DATABASE_URL`, `DIRECT_URL` and `JWT_SECRET`.
+3. Create the tables and the first admin account:
+   ```bash
+   npx prisma migrate deploy
+   npx prisma db seed
+   ```
+   The seed prints the admin email (`SEED_ADMIN_EMAIL`). If `SEED_ADMIN_PASSWORD` is empty, it prints a generated password once.
 
 ### Running the Application
 
@@ -58,60 +65,30 @@ npm start
 
 ```
 bnr-adventure/
+├── prisma/
+│   ├── schema.prisma        # Database models
+│   ├── migrations/          # SQL migrations (npx prisma migrate deploy)
+│   └── seed.mjs             # First admin, sample trips and config
 ├── src/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── auth/          # Authentication endpoints
-│   │   │   ├── adventures/     # Adventure APIs
-│   │   │   ├── bookings/       # Booking APIs
-│   │   │   ├── admin/          # Admin-only APIs
-│   │   │   │   ├── adventures/
-│   │   │   │   └── users/
-│   │   │   └── route.ts        # Root APIs
-│   │   ├── adventures/         # Public adventure pages
-│   │   ├── bookings/           # User booking pages
-│   │   ├── admin/              # Admin dashboard
-│   │   ├── login/              # Login page
-│   │   ├── register/           # Registration page
-│   │   ├── layout.tsx          # Root layout with Navbar
-│   │   ├── page.tsx            # Home page
-│   │   └── globals.css         # Global styles
-│   ├── components/
-│   │   ├── Navbar.tsx          # Main navigation
-│   │   ├── AdventureCard.tsx   # Adventure card component
-│   │   ├── ui/                 # UI components
-│   │   ├── admin/              # Admin-only components
-│   │   └── auth/               # Auth-related components
-│   ├── lib/
-│   │   ├── auth.ts             # Authentication utilities
-│   │   ├── db.ts               # Database functions (localStorage)
-│   │   └── adventures.ts       # Adventure data
-│   ├── types/
-│   │   └── index.ts            # TypeScript type definitions
-│   └── src/app/(public)/page.tsx            # Home page (server component)
-├── types/                       # Shared types
-├── package.json
-├── tsconfig.json
-├── tailwind.config.ts
+│   ├── app/                 # Next.js routes
+│   │   ├── (public)/        # Landing, Explore, trip pages
+│   │   ├── (auth)/          # Forgot and reset password
+│   │   ├── (member)/        # Signed-in traveler pages
+│   │   ├── admin/           # Admin and coordinator pages
+│   │   └── api/             # Route handlers; /api/rpc serves page data
+│   ├── backend/             # Server only: auth, data (Prisma), http helpers, services
+│   ├── frontend/            # Components, hooks and the browser data client
+│   ├── shared/              # Types, validation, config and helpers used on both sides
+│   ├── generated/prisma/    # Generated Prisma client (do not edit)
+│   └── proxy.ts             # Route protection (Next.js 16 proxy)
+├── docs/                    # Architecture, decisions (ADRs), deployment, history
 └── next.config.js
 ```
 
 ## 🔐 Authentication & Access Control
 
-### Demo Credentials
-For testing purposes, use these credentials:
-
-**Admin:**
-- **Email:** `admin@bnr.ph`
-- **Password:** `admin123`
-
-**Coordinator:**
-- **Email:** `maria@bnr.ph`
-- **Password:** `maria123`
-
-**User:**
-- **Email:** `john@example.com`
-- **Password:** `john123`
+### First admin account
+`npx prisma db seed` creates one admin account from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`. Travelers sign up on the site. There are no built-in demo accounts.
 
 ### Role-Based Access Control (RBAC)
 The system supports three roles:
@@ -119,44 +96,19 @@ The system supports three roles:
 - **COORDINATOR** - Adventure coordinators who can create adventures and manage bookings
 - **ADMIN** - Full system access including user management and announcements
 
-## 🗄️ LocalStorage Database
+## 🗄️ Database
 
-For development, this project uses **LocalStorage** to simulate a database. Data persists in your browser but is not shared across different browsers or devices.
-
-### Available Datasets
-- `bnr-users` - User accounts and coordinators
-- `bnr-adventures` - Adventure listings
-- `bnr-bookings` - User bookings
-- `bnr-announcements` - Admin announcements
-- `bnr-current-user` - Currently logged-in user
-
-## 🎯 Current Demo Adventures
-
-1. **Mountain Hiking Adventure** (₱2,500) - Mount Pinatubo
-2. **Beach Cleanup** (₱500) - Manila Bay (Community)
-3. **Cave Exploring** (₱1,800) - Rio Tuba, Palawan (Hard mode)
-
-## 📊 Sample Data Pre-loaded
-
-The application includes sample users and adventures for testing:
-
-**Users (2):**
-- John Doe (USER)
-- Maria Santos (COORDINATOR)
-
-**Coordinators (2):**
-- Maria Santos (maria@bnr.ph)
-- Juan Rivera (juan@bnr.ph)
+All data lives in PostgreSQL, through Prisma (`prisma/schema.prisma`, client generated to `src/generated/prisma`). The old browser-storage mode was removed (ADR-032). Migrations are in `prisma/migrations`; apply them with `npx prisma migrate deploy`.
 
 ## 🛠️ Tech Stack
 
-- **Framework:** Next.js 14 (App Router)
+- **Framework:** Next.js 16 (App Router)
 - **Language:** TypeScript
 - **Styling:** Tailwind CSS
 - **Icons:** Lucide React
 - **Forms:** Built-in HTML5 with responsive design
-- **Database:** LocalStorage (simulated)
-- **Authentication:** JWT (simulated via localStorage)
+- **Database:** PostgreSQL (Neon) with Prisma 7
+- **Authentication:** signed JWT in an httpOnly cookie, checked on the server
 
 ## 🚦 Pages Overview
 
@@ -211,21 +163,18 @@ The application includes sample users and adventures for testing:
 
 These features are missing and will be added in production:
 
-1. **Password Hashing** - Currently using plaintext comparison
-2. **Real Database** - Using localStorage instead of PostgreSQL/MySQL
-3. **Email Verification** - No email confirmation system
-4. **Image Uploads** - Manual image URL input only
-5. **File Validation** - Limited input validation
-6. **Error Boundary** - Basic error handling only
-7. **Loading States** - Some pages lack proper loading indicators
-8. **Search & Filtering** - Adventure filtering not fully implemented
-9. **Pagination** - Adventure listing not paginated
-10. **SEO Optimization** - Basic metadata only
-11. **PWA Support** - Not set up
-12. **CI/CD Pipeline** - Not configured
-13. **Deployment Config** - Docker not set up
-14. **Logging System** - Basic console logs only
-15. **Analytics** - Statistics displayed but not tracked
+1. **Email Verification** - No email confirmation system
+2. **Image Uploads** - Manual image URL input only
+3. **File Validation** - Limited input validation
+4. **Error Boundary** - Basic error handling only
+5. **Loading States** - Some pages lack proper loading indicators
+6. **Search & Filtering** - Adventure filtering not fully implemented
+7. **SEO Optimization** - Basic metadata only
+8. **PWA Support** - Not set up
+9. **CI/CD Pipeline** - Not configured
+10. **Deployment Config** - Docker not set up
+11. **Logging System** - Basic console logs only
+12. **Analytics** - Statistics displayed but not tracked
 
 ## 🚀 Next Steps for Production
 
@@ -273,11 +222,5 @@ Built with ❤️ using **Next.js** and **Claude Code**
 - ✅ User and coordinator stats
 - ✅ Responsive design
 - ✅ Tailwind CSS styling
-- ✅ LocalStorage database (development)
+- ✅ PostgreSQL database (Prisma)
 - ✅ Tab-based admin navigation
-- ✅ Demo credentials provided
-
-**Quick Access Demo Credentials:**
-- 👨‍💼 **Admin:** admin@bnr.ph / admin123
-- 👷 **Coordinator:** maria@bnr.ph / maria123
-- 👥 **User:** john@example.com / john123

@@ -272,11 +272,9 @@ Indexes: `AuthToken_tokenHash_key` UNIQUE (`tokenHash`), `AuthToken_userId_type_
 The database checks only types, `NOT NULL`, unique keys, and foreign keys.
 All other validation is in the code. See [business logic](../workflows/business-logic.md#validation-rules).
 
-## Browser-storage mode
+## Data kept in the browser
 
-In browser-storage mode, the same data is JSON in `localStorage`. The keys are in `storageKeys` in `src/shared/localStore/index.ts`:
-
-`bnr-users`, `bnr-adventures`, `bnr-bookings`, `bnr-announcements`, `bnr-batches`, `bnr-payments`, `bnr-notifications`, `bnr-waivers`, `bnr-reviews`, `bnr-audit-logs`, `bnr-system-config`, `bnr-support-tickets`, `bnr-videos`, `bnr-saved-<userId>`, `bnr-current-user`.
+All records are in PostgreSQL. The browser keeps only two `localStorage` keys: `bnr-current-user` (the signed-in profile, for display; the server never trusts it) and `bnr-packing-<bookingId>` (packing checklist ticks on that device).
 
 ## Related documents
 

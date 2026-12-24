@@ -19,7 +19,6 @@ import {
   Trash2,
   Mountain,
 } from 'lucide-react';
-import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { getAllAdventures, getSavedAdventureIds, toggleSavedAdventure } from '@/frontend/data/client';
 import { Adventure, durationText } from '@/shared/types';
 
@@ -32,7 +31,7 @@ export default function SavedExpeditionsPage() {
 
   useEffect(() => {
     if (!authLoading && currentUser) {
-      initializeSampleData().then(() => Promise.all([getAllAdventures(true), getSavedAdventureIds(currentUser.id)]))
+      Promise.all([getAllAdventures(true), getSavedAdventureIds(currentUser.id)])
         .then(([advs, ids]) => {
           setAdventures(advs);
           setSavedIds(ids);

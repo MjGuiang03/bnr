@@ -1,6 +1,6 @@
 # Database operations
 
-All database operations in database mode are in `src/backend/data/prisma/`.
+All database operations are in `src/backend/data/prisma/`.
 Some authentication routes use `prisma` directly (see the [last section](#direct-prisma-use-outside-the-data-layer)).
 
 ## Prisma Client
@@ -156,8 +156,6 @@ flowchart TD
 | `src/app/api/auth/reset-password/route.ts` | `user.update` |
 | `src/app/api/auth/send-verification/route.ts` | `user.findUnique` |
 | `src/app/api/auth/verify-email/route.ts` | `user.update` |
-
-These routes need a database. In browser-storage mode, `POST /api/auth/password` fails. See [KI-12](../debugging/known-issues.md#ki-12).
 
 ## Migrations
 

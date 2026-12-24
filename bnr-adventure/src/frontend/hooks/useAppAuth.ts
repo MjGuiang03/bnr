@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { getCurrentUser, setCurrentUser as cacheUser, logout as endSession, USE_DATABASE } from '@/frontend/data/client';
+import { getCurrentUser, setCurrentUser as cacheUser, logout as endSession } from '@/frontend/data/client';
 
 /**
  * Signed-in user for member pages. Shows the cached profile at once, then confirms
@@ -26,13 +26,6 @@ export function useAppAuth() {
     if (cached) {
       setCurrentUser(cached);
       setLoading(false);
-    }
-
-    if (!USE_DATABASE) {
-      // Browser-storage mode: the cached profile is the session.
-      if (!cached) toLogin();
-      setLoading(false);
-      return;
     }
 
     let cancelled = false;

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
-import { USE_DATABASE } from '@/shared/config/features';
 import { sendDailyReminders } from '@/backend/services/reminders';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +18,6 @@ export async function GET(request: NextRequest) {
   if (!secret || !sameSecret(request.headers.get('authorization') || '', `Bearer ${secret}`)) {
     return NextResponse.json({ error: 'Not allowed.' }, { status: 401 });
   }
-  if (!USE_DATABASE) return NextResponse.json({ skipped: 'Reminders need NEXT_PUBLIC_USE_DATABASE=true.' });
   try {
     const result = await sendDailyReminders();
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });

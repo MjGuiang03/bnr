@@ -35,7 +35,6 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 
 ### Limitations
 
-- In database mode, each review is saved two times: one time by RPC `createReview`, and one time by `POST /api/reviews`. The second call probably exists to copy the review to the server memory in browser-storage mode. [KI-25](../debugging/known-issues.md#ki-25)
 - No check that the trip happened. No limit of one review for each booking. [KI-18](../debugging/known-issues.md#ki-18)
 - RPC `createReview` does not check the booking owner. [KI-07](../debugging/known-issues.md#ki-07)
 - No page shows reviews to other users. The adventure detail page does not read reviews. Verified by search.
@@ -63,7 +62,7 @@ A user marks adventures to see them later on `/saved`.
 
 ### Rules
 
-- The IDs are in `User.savedAdventureIds` (array). In browser-storage mode they are in `localStorage` key `bnr-saved-<userId>`.
+- The IDs are in `User.savedAdventureIds` (array).
 - The toggle reads, then writes. Two fast clicks can lose one change. **Not verified.**
 
 ## Part C: Support tickets

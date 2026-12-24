@@ -6,7 +6,7 @@ BNR Adventure is one Next.js 16 application. It uses the App Router.
 The same application gives the web pages and the API endpoints.
 Pages are React client components. They get data from the API through `fetch`.
 API route handlers run on the server. They read the session cookie and call the data layer.
-The data layer stores data in PostgreSQL (database mode) or in memory and `localStorage` (browser-storage mode).
+The data layer stores all data in PostgreSQL.
 Cloudflare R2 stores uploaded videos and images. Resend sends email.
 
 ## Overall architecture
@@ -17,7 +17,6 @@ flowchart LR
     P[React pages<br/>src/app/**/page.tsx]
     C[Components<br/>src/components]
     DB[src/frontend/data/client.ts<br/>data facade]
-    LS[(localStorage)]
   end
 
   subgraph "Next.js server"
@@ -26,7 +25,6 @@ flowchart LR
     REST[REST routes<br/>/api/auth, /api/bookings,<br/>/api/reviews, /api/media,<br/>/api/admin/users]
     DATA[src/backend/data/index.ts<br/>server facade]
     PR[src/backend/data/prisma/]
-    LOC[src/shared/localStore/index.ts<br/>server memory]
   end
 
   PG[(PostgreSQL)]
@@ -36,36 +34,26 @@ flowchart LR
   P --> C
   P --> DB
   C --> DB
-  DB -- database mode --> RPC
-  DB -- browser-storage mode --> LS
+  DB --> RPC
   P -- fetch --> REST
   MW -.-> P
   RPC --> DATA
   REST --> DATA
-  DATA -- database mode --> PR --> PG
-  DATA -- browser-storage mode --> LOC
+  DATA --> PR --> PG
   REST -- presigned URL --> R2
   P -- PUT file --> R2
   REST --> RS
 ```
 
-## Data modes
+## Data layer
 
-The environment variable `NEXT_PUBLIC_USE_DATABASE` selects the data mode. See `src/shared/config/features.ts`.
-The value is read at build time, because the name starts with `NEXT_PUBLIC_`.
+All data is in PostgreSQL ([ADR-032](../decisions/records/ADR-032-database-only.md)). Browser-storage mode was removed on 2026-12-24.
 
-| Item | Browser-storage mode (`false`) | Database mode (`true`) |
-|---|---|---|
-| Browser data facade (`src/frontend/data/client.ts`) | Calls `src/shared/localStore/index.ts` directly in the browser | Calls `src/frontend/data/rpc.ts`, which sends each call to `POST /api/rpc` |
-| Server data facade (`src/backend/data/index.ts`) | Calls `src/shared/localStore/index.ts` on the server (memory only) | Calls `src/backend/data/prisma/` (PostgreSQL) |
-| Data location | Browser `localStorage`, plus a separate copy in server memory | PostgreSQL |
-| Data persistence | Server copy is lost when the server restarts | Permanent |
-| Access control | Browser code does the checks. Not secure. | Server checks each call with the session cookie |
-| Intended use | Local testing (comment in `src/shared/config/features.ts`) | Real users |
-
-> **WARNING:** In browser-storage mode, the browser data and the server data are two different copies. They can be different. See [known issue KI-01](../debugging/known-issues.md#ki-01).
-
-The two facades export the same function names. This lets pages and API routes work in the two modes without changes.
+| Item | Description |
+|---|---|
+| Browser data facade (`src/frontend/data/client.ts`) | Re-exports `src/frontend/data/rpc.ts`, which sends each call to `POST /api/rpc` |
+| Server data facade (`src/backend/data/index.ts`) | Re-exports `src/backend/data/prisma/` (PostgreSQL) |
+| Access control | The server checks each call with the session cookie |
 
 ## Frontend architecture
 
@@ -93,8 +81,8 @@ The backend is the set of Next.js route handlers in `src/app/api/`.
 | Route handlers | Read the request, check the session, validate input, call the data layer. | `src/app/api/**/route.ts` |
 | Access helpers | `requireUser`, `requireAdmin`, `requireOwnBooking`, `deny`. | `src/backend/auth/guards.ts` |
 | Session | Sign and read the JWT session cookie. | `src/backend/auth/session.ts` |
-| Data facade | Select the data implementation for the data mode. | `src/backend/data/index.ts` |
-| Data implementation | Database queries and business rules (price, capacity, status changes). | `src/backend/data/prisma/`, `src/shared/localStore/index.ts` |
+| Data facade | One import path for API routes. Re-exports the Prisma implementation. | `src/backend/data/index.ts` |
+| Data implementation | Database queries and business rules (price, capacity, status changes). | `src/backend/data/prisma/` |
 | Integrations | R2 storage, email, one-time tokens. | `src/backend/services/r2.ts`, `src/backend/services/email.ts`, `src/backend/auth/tokens.ts` |
 
 The project has no controllers, services, or models in separate folders. The data functions in `src/backend/data/prisma/` do the work of services.
@@ -175,24 +163,22 @@ Full details: [Authentication module](../modules/authentication.md).
 
 | Service | Purpose | Code | Required |
 |---|---|---|---|
-| PostgreSQL | Main database in database mode. Comments name Supabase, Neon, or AWS RDS. | `prisma/schema.prisma`, `src/backend/db/prisma.ts` | Only in database mode |
+| PostgreSQL | Main database. Hosted on Neon ([ADR-027](../decisions/records/ADR-027-hosting-vercel-and-neon.md)). | `prisma/schema.prisma`, `src/backend/db/prisma.ts` | Yes |
 | Cloudflare R2 | Storage for videos, adventure photos, QR images, and payment receipts. Uses the S3 API. | `src/backend/services/r2.ts` | No. Without R2, uploads of receipts and QR images are stored as data URLs. |
 | Resend | Sends password reset and verification emails through its HTTP API. | `src/backend/services/email.ts` | No. Without it, the server writes the email to the console. |
-| Unsplash, Pexels | Sample images and video URLs in seed and demo data. | `prisma/seed.mjs`, `src/shared/localStore/index.ts` | No |
+| Unsplash, Pexels | Sample images and video URLs in seed data. | `prisma/seed.mjs` | No |
 | Google Fonts | Font files, downloaded at build time by `next/font`. | `src/app/layout.tsx` | Yes, at build time |
 
 ## Data flow between components
 
-See [data flow](../workflows/data-flow.md) for the detailed flows for each data mode.
+See [data flow](../workflows/data-flow.md) for the detailed flow.
 
 ## Caching
 
 | Cache | Where | Use |
 |---|---|---|
 | `Cache-Control: no-store` | Most API responses with private data | Stops the browser and CDN from caching private data. |
-| `Cache-Control: public, s-maxage=60, stale-while-revalidate=120` | `GET /api/reviews` (through `cacheHeaders` in `src/shared/lib/cache.ts`) | CDN cache for public reviews. |
 | Same header in `next.config.js` | `/api/adventures`, `/api/videos` | These routes do not exist now. See [KI-06](../debugging/known-issues.md#ki-06). |
-| In-memory TTL cache | `src/shared/lib/cache.ts`, used by `src/shared/localStore/index.ts` | Only browser-storage mode. Not used in database mode. |
 
 ## Related documents
 

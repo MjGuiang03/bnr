@@ -13,8 +13,6 @@ The repository has no backup scripts and no backup schedule. **Not documented.**
 | Configuration | Host environment variables | Keep a secure copy outside the repository (for example a password manager) |
 | Source code and migrations | Git | Commit and push |
 
-Data in browser-storage mode is in each browser. It has no backup.
-
 ## Procedure: manual database backup
 
 Run this from a computer with the PostgreSQL client tools. Use the direct connection string.

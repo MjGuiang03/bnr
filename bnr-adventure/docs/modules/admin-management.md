@@ -46,7 +46,6 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 
 ## 5. Dashboard (`/admin`)
 
-- Calls `initializeSampleData()` first. In database mode this function does nothing (`if (USE_DATABASE) return`).
 - Reads adventures, bookings, users, announcements, receipts, and departures.
 - Shows paid revenue, month-to-date revenue against the same days of last month (`monthToDate`), and a booking status split.
 - "Needs attention" items: payment slips to verify, bookings awaiting payment, departures in the next 7 days, joiners without a signed waiver.

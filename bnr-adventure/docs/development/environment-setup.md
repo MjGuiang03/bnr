@@ -13,8 +13,8 @@ For local development, put them in `bnr-adventure/.env`. The file `.env.example`
 
 | Variable | Required | Read by | Description |
 |---|---|---|---|
-| `DATABASE_URL` | Database mode | `prisma/schema.prisma`, `src/backend/db/prisma.ts` | PostgreSQL connection string for the application. It can be a pooled connection. |
-| `DIRECT_URL` | Database mode | `prisma/schema.prisma` | Direct PostgreSQL connection string. Prisma Migrate uses it. |
+| `DATABASE_URL` | Yes | `prisma/schema.prisma`, `src/backend/db/prisma.ts` | PostgreSQL connection string for the application. It can be a pooled connection. |
+| `DIRECT_URL` | Yes (Prisma CLI) | `prisma/schema.prisma` | Direct PostgreSQL connection string. Prisma Migrate uses it. |
 
 ### Session
 
@@ -51,8 +51,7 @@ These switches are in `src/shared/config/features.ts`.
 
 | Variable | Default in `.env.example` | Constant | Effect |
 |---|---|---|---|
-| `NEXT_PUBLIC_USE_DATABASE` | `false` | `USE_DATABASE` | `true` selects database mode. See [system architecture](../overview/system-architecture.md#data-modes). |
-| `NEXT_PUBLIC_ENABLE_EMAIL_AUTH` | `false` | `EMAIL_AUTH_ENABLED` | `true` turns on password reset and email verification. It works only when `USE_DATABASE` is also `true`. |
+| `NEXT_PUBLIC_ENABLE_EMAIL_AUTH` | `false` | `EMAIL_AUTH_ENABLED` | `true` turns on password reset and email verification. |
 | `NEXT_PUBLIC_ENABLE_ADMIN_TODO` | `false` | `ADMIN_TODO_ENABLED` | `true` shows the "Needs attention" list on the admin dashboard (`src/frontend/components/admin/AdminTodo.tsx`). |
 
 ### Email
@@ -83,4 +82,4 @@ These switches are in `src/shared/config/features.ts`.
 
 1. Run `npm run dev`.
 2. Log in. If the login fails with a `JWT_SECRET` error, correct `JWT_SECRET`.
-3. In database mode, open `/admin`. If you see a database error, examine `DATABASE_URL`. See [troubleshooting](../debugging/troubleshooting.md).
+3. Open `/admin`. If you see a database error, examine `DATABASE_URL`. See [troubleshooting](../debugging/troubleshooting.md).

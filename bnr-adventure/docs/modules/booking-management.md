@@ -66,7 +66,7 @@ Details: [API reference](../api/api-reference.md#bookings).
 }
 ```
 
-The browser also sends `userId`, `adventureTitle`, `participantCount`, and `price`. The server ignores them in database mode. It uses the session user and calculates the price.
+The browser also sends `userId`, `adventureTitle`, `participantCount`, and `price`. The server ignores them. It uses the session user and calculates the price.
 
 Response `201`: the `Booking` object.
 
@@ -143,7 +143,6 @@ A booking is "completed" in `my-bookings` if `status = completed`, or if `status
 
 ## 12. Known limitations
 
-- Browser-storage mode uses a different `createBooking`. It sets `confirmed` at once, ignores capacity, and does not set `paymentStatus`. [KI-01](../debugging/known-issues.md#ki-01)
 - No booking delete function.
 - No notification to the traveler when the booking is made. Only payment events make notifications.
 - `completed` is not set automatically.

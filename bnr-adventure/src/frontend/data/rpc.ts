@@ -76,8 +76,6 @@ export const getAllBookings = () => rpc<Booking[]>('getAllBookings');
 export const getBookingsByUser = (userId: string) => rpc<Booking[]>('getBookingsByUser', userId);
 export const updateBookingStatus = (id: string, status: 'confirmed' | 'pending' | 'completed' | 'cancelled') =>
   rpc<boolean>('updateBookingStatus', id, status);
-/** No longer needed: bookings live on the server. Kept so older callers compile. */
-export async function upsertBookingLocal(_booking: Booking): Promise<void> {}
 
 // --- Announcements ---
 export const createAnnouncement = (

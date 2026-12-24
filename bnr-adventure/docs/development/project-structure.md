@@ -16,8 +16,7 @@ All paths start from `bnr-adventure/`. Updated 2026-12-18 after the frontend / b
 Where to look when debugging:
 
 - A screen looks or acts wrong: `src/app/(group)/<page>` then `src/frontend/components/<area>/`.
-- Data is wrong in database mode: `src/app/api/rpc/route.ts` then `src/backend/data/prisma/<domain>.ts`.
-- Data is wrong in browser-storage mode: `src/shared/localStore/index.ts`.
+- Data is wrong: `src/app/api/rpc/route.ts` then `src/backend/data/prisma/<domain>.ts`.
 - Login, session or permission problem: `src/backend/auth/`.
 - Upload problem: `src/backend/services/r2.ts` and `src/shared/config/uploadLimits.ts`.
 
@@ -69,8 +68,7 @@ src/
 │   └── services/               Email (Resend), file storage (Cloudflare R2)
 ├── shared/                     Code safe in browser and server
 │   ├── config/                 Feature switches, upload limits
-│   ├── lib/                    Pure helpers (revenue maths, memory cache)
-│   ├── localStore/             Browser-storage data mode (demo data)
+│   ├── lib/                    Pure helpers (revenue maths, seats, trip dates, review rules)
 │   └── types/                  All shared TypeScript types
 └── proxy.ts                    Guards /admin/* (was middleware.ts)
 ```
@@ -180,7 +178,7 @@ The middleware lets only `ADMIN` users open these pages.
 
 | File | Import as | Purpose |
 |---|---|---|
-| `client.ts` | `@/frontend/data/client` | **The only data entry point for pages and components.** Picks `rpc.ts` or `shared/localStore` from `USE_DATABASE`. |
+| `client.ts` | `@/frontend/data/client` | **The only data entry point for pages and components.** Re-exports `rpc.ts`. |
 | `rpc.ts` | (via `client.ts`) | Calls `POST /api/rpc`. Also `setCurrentUser`, `getCurrentUser`, `logout`, `RpcError`. |
 
 ### `frontend/components/`
@@ -216,7 +214,7 @@ The middleware lets only `ADMIN` users open these pages.
 
 | File | Import as | Purpose |
 |---|---|---|
-| `index.ts` | `@/backend/data` | **The only data entry point for API routes.** Picks `prisma/` or `shared/localStore` from `USE_DATABASE`. |
+| `index.ts` | `@/backend/data` | **The only data entry point for API routes.** Re-exports `prisma/`. |
 | `prisma/index.ts` | (via `index.ts`) | Barrel for the Postgres implementation. |
 | `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`. |
 | `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). |
@@ -226,13 +224,13 @@ The middleware lets only `ADMIN` users open these pages.
 | `prisma/departures.ts` | | Departure batches. |
 | `prisma/notifications.ts`, `announcements.ts`, `waivers.ts`, `reviews.ts`, `savedAdventures.ts`, `auditLogs.ts`, `systemConfig.ts`, `supportTickets.ts`, `videos.ts` | | One domain each. |
 
-To add a data function: write it in the matching `prisma/<domain>.ts`, add the same function to `shared/localStore/index.ts`, add the name to the export list in `backend/data/index.ts` (and `frontend/data/client.ts` if pages call it), then allow it in `app/api/rpc/route.ts`.
+To add a data function: write it in the matching `prisma/<domain>.ts` (the barrels re-export it), add a wrapper in `frontend/data/rpc.ts` if pages call it, then allow it in `app/api/rpc/route.ts`.
 
 ### Other backend folders
 
 | File | Purpose |
 |---|---|
-| `db/prisma.ts` | Single `PrismaClient` instance. |
+| `db/prisma.ts` | Single `PrismaClient` instance. Stops with a clear error when `DATABASE_URL` is not set. |
 | `auth/session.ts` | JWT session cookie: `signSession`, `readSession`, `setSessionCookie`, `clearSessionCookie`, `isStaff`, `isAdmin`. Edge-safe (used by middleware). |
 | `auth/guards.ts` | `requireUser`, `requireAdmin`, `requireOwnBooking`, `deny`. |
 | `auth/password.ts` | `hashPassword`, `verifyPassword`. `hasPermission` (not used). |
@@ -245,12 +243,9 @@ To add a data function: write it in the matching `prisma/<domain>.ts`, add the s
 
 | File | Purpose |
 |---|---|
-| `config/features.ts` | Feature switches: `USE_DATABASE`, `EMAIL_AUTH_ENABLED`, `ADMIN_TODO_ENABLED`. |
+| `config/features.ts` | Feature switches: `EMAIL_AUTH_ENABLED`, `ADMIN_TODO_ENABLED`, `PUSH_ENABLED` (from `VAPID_PUBLIC_KEY`). |
 | `config/uploadLimits.ts` | `MAX_VIDEO_BYTES` (100 MB), `MAX_IMAGE_BYTES` (10 MB), `uploadSizeError`. |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
-| `lib/cache.ts` | In-memory TTL cache and `cacheHeaders`. |
-| `localStore/index.ts` | Browser-storage data mode: demo data, `localStorage`, server memory copy. |
-| `localStore/demoSeed.ts` | `initializeSampleData` for browser-storage mode. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
 
 ## Files that are not used
@@ -260,9 +255,6 @@ To add a data function: write it in the matching `prisma/<domain>.ts`, add the s
 | `src/frontend/components/admin/AdminTodo.tsx` | No page imports it yet. |
 | `src/frontend/components/layout/Footer.tsx` | No page imports it. |
 | `hasPermission` in `src/backend/auth/password.ts` | Not called. |
-| `isDatabaseConfigured` in `src/backend/db/prisma.ts` | Not called. |
-| `getCoordinatorStats` in `src/shared/localStore/index.ts` | Not called. |
-| `upsertBookingLocal` in `src/frontend/data/rpc.ts` | Empty function. Kept so old callers compile. |
 
 ## Folders that are not part of the application
 

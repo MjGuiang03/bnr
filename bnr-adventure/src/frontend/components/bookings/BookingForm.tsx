@@ -4,9 +4,8 @@ import { useState, useEffect, useRef } from 'react';
 import { newIdempotencyKey } from '@/frontend/lib/idempotencyKey';
 import Link from 'next/link';
 import { Calendar, AlertCircle, Minus, Plus } from 'lucide-react';
-import { getDepartureBatchesByAdventure, upsertBookingLocal, updateDepartureBatch, USE_DATABASE } from '@/frontend/data/client';
+import { getDepartureBatchesByAdventure } from '@/frontend/data/client';
 import { Adventure, Booking, DepartureBatch } from '@/shared/types';
-import { holdsSeats } from '@/shared/lib/seats';
 import DragScroll from '@/frontend/components/ui/DragScroll';
 
 import { bookingFormSchema } from '@/shared/validation';
@@ -117,18 +116,6 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'We couldn’t create your booking.');
 
-      if (!USE_DATABASE) {
-        // Browser-storage mode: keep a local copy, and count seats here when the booking holds them
-        // (this mode still saves bookings as confirmed, ADR-002; unpaid ones take seats at payment, ADR-029).
-        await upsertBookingLocal(batchId ? { ...data, batchId } : data);
-        if (selectedBatch && holdsSeats(data)) {
-          const booked = (selectedBatch.bookedSlots || 0) + participantCount;
-          await updateDepartureBatch(selectedBatch.id, {
-            bookedSlots: booked,
-            status: booked >= selectedBatch.maxCapacity ? 'sold_out' : booked >= selectedBatch.maxCapacity * 0.8 ? 'almost_full' : 'open',
-          }).catch(() => {});
-        }
-      }
       // The form is replaced by the payment step, so it can't book twice.
       setReservedBooking({ ...data, batchId: data.batchId ?? batchId ?? undefined });
     } catch (err: any) {

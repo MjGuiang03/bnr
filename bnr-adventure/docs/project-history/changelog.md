@@ -4,6 +4,23 @@ The project has no version tags and no release process. `package.json` shows `1.
 
 Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Changes, and Related Decisions. An empty section is left out.
 
+## [Unreleased] - branch `perf` on 2026-12-24
+
+### Removed
+- Browser-storage mode: `src/shared/localStore/` (demo data and a browser copy of every data function), `src/shared/lib/cache.ts`, `initializeSampleData`, `upsertBookingLocal` and the `NEXT_PUBLIC_USE_DATABASE` switch. All data is in PostgreSQL.
+- Login no longer accepts a password stored as plain text.
+- The in-memory rate-limit store. Counters are always in the `RateLimit` table.
+
+### Changed
+- The Prisma client stops with a clear error when `DATABASE_URL` is not set.
+- README setup is for the database only: Node.js 20.19+, `npx prisma migrate deploy`, `npx prisma db seed`. The demo accounts were removed from the README.
+
+### Fixed
+- KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
+
+### Related Decisions
+- [ADR-032](../decisions/records/ADR-032-database-only.md)
+
 ## [Unreleased] - branch `upgrade-deps` on 2026-12-24
 
 ### Technical Changes

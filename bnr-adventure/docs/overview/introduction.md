@@ -68,8 +68,8 @@ The application does **not** have these functions:
 |---|---|---|
 | Node.js | 20.19 or later | Minimum for Prisma 7 (Next.js 16 needs 20.9). The local computer used for analysis has v26.13.0. |
 | npm | Any recent version | `package-lock.json` exists. The local computer has 11.20.0. |
-| PostgreSQL | Any version that Prisma 7 supports | Only for database mode. |
-| Browser | A browser with `localStorage` and `fetch` | Browser-storage mode keeps data in `localStorage`. |
+| PostgreSQL | Any version that Prisma 7 supports | Required. All data is in PostgreSQL. |
+| Browser | A current browser | Pages use `fetch`, and keep the signed-in profile in `localStorage` for display. |
 
 ## Current status
 
@@ -77,7 +77,6 @@ The application does **not** have these functions:
 |---|---|
 | Version in `package.json` | `1.0.0`. The project has no git tags and no release process. **Not documented.** |
 | Development stage | Active. The working tree has many changes that are not committed (2026-12-18). |
-| Data mode in `.env.example` | `NEXT_PUBLIC_USE_DATABASE=false` (browser-storage mode). |
 | Email authentication | Off by default (`NEXT_PUBLIC_ENABLE_EMAIL_AUTH=false`). |
 | Hosting | Vercel (application) and Neon (database). Confirmed by the developer on 2026-12-18. [ADR-027](../decisions/records/ADR-027-hosting-vercel-and-neon.md) |
 

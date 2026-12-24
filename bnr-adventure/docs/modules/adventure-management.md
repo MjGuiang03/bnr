@@ -27,8 +27,7 @@ An adventure is a trip product, for example "Mt. Pulag Sea of Clouds". Admins ma
 | `src/frontend/components/admin/AdventureMediaFields.tsx` | Photo and video upload to R2 |
 | `src/frontend/components/adventures/AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` | Display components |
 | `src/shared/types/index.ts` | `Adventure` type, `durationText` |
-| `src/shared/localStore/demoSeed.ts` | Demo adventures in browser-storage mode |
-| `prisma/seed.mjs` | Sample adventures in database mode |
+| `prisma/seed.mjs` | Sample adventures |
 
 ## 4. Important functions
 
@@ -109,9 +108,7 @@ The last three rules are `withPublishRules` in `src/shared/validation/schemas.ts
 ## 12. Known limitations
 
 - Trips that were open before the publish rules stay open. The rules apply when such a trip is next saved in the edit form or turned on again.
-- In browser-storage mode only the forms check the publish rules. The list switch is not checked.
 - The admin pages cannot restore a deleted trip. To restore it, set `deletedAt` to null in the database.
-- In browser-storage mode, delete still removes the trip. [KI-05](../debugging/known-issues.md#ki-05)
 - `coordinatorId` has no foreign key.
 - Reviews are not shown on the detail page. [KI-18](../debugging/known-issues.md#ki-18)
 - No destination entity, no itinerary, no map. See [module index](README.md#modules-that-do-not-exist).

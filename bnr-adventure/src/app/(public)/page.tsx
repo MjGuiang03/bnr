@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getAllAdventures, getAllVideos, logout } from '@/frontend/data/client';
-import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { Adventure, VideoItem } from '@/shared/types';
 import AuthModal from '@/frontend/components/auth/AuthModal';
 import { ArrowRight, ArrowUpRight, LogOut, MapPin, Plus } from 'lucide-react';
@@ -55,11 +54,10 @@ export default function LandingPage() {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
 
   useEffect(() => {
-    initializeSampleData()
-      .then(() => Promise.all([
-        getAllAdventures(true),
-        getAllVideos({ placement: 'landing', activeOnly: true }),
-      ]))
+    Promise.all([
+      getAllAdventures(true),
+      getAllVideos({ placement: 'landing', activeOnly: true }),
+    ])
       .then(([data, vids]) => {
         setAdventures(data);
         setLandingVideos(vids);

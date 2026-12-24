@@ -17,7 +17,6 @@ import {
   getAllAdventures, getAllBookings, getAllUsers, getAllAnnouncements, updateBookingStatus,
   getAllPaymentReceipts, getAllDepartureBatches,
 } from '@/frontend/data/client';
-import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { isPaid, sumRevenue, monthToDate, peso } from '@/shared/lib/revenue';
 import ColumnChart, { Column } from '@/frontend/components/admin/ColumnChart';
 import LoadError from '@/frontend/components/admin/LoadError';
@@ -44,7 +43,6 @@ export default function AdminOverviewPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      await initializeSampleData();
       const [advs, bks, usrs, annos, rcpts, bts] = await Promise.all([
         getAllAdventures(false),
         getAllBookings(),

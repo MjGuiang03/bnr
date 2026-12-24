@@ -2,7 +2,7 @@
 
 File: `src/app/api/rpc/route.ts`. Browser client: `src/frontend/data/rpc.ts`.
 
-The RPC endpoint is one URL for most data functions. The browser uses it in database mode only. In browser-storage mode, `src/frontend/data/client.ts` calls `src/shared/localStore/index.ts` directly and no RPC call happens.
+The RPC endpoint is one URL for most data functions. Pages and components call it through `src/frontend/data/client.ts`, which re-exports `src/frontend/data/rpc.ts`.
 
 ## Request
 
@@ -125,12 +125,11 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 
 ## Procedure: add an RPC function
 
-1. Add the function to `src/backend/data/prisma/` and `src/shared/localStore/index.ts`.
-2. Add the name to the export lists in `src/backend/data/index.ts` and `src/frontend/data/client.ts`.
-3. Add a browser wrapper in `src/frontend/data/rpc.ts`: `export const myFn = (...) => rpc<T>('myFn', ...)`.
-4. Add a handler in `handlers` in `src/app/api/rpc/route.ts`.
-5. In the handler, call an access helper first.
-6. Take the user ID from the session, not from `args`.
-7. Add the function to this document.
+1. Add the function to the matching `src/backend/data/prisma/<domain>.ts`. `src/backend/data/prisma/index.ts` and `src/backend/data/index.ts` re-export it.
+2. Add a browser wrapper in `src/frontend/data/rpc.ts`: `export const myFn = (...) => rpc<T>('myFn', ...)`.
+3. Add a handler in `handlers` in `src/app/api/rpc/route.ts`.
+4. In the handler, call an access helper first.
+5. Take the user ID from the session, not from `args`.
+6. Add the function to this document.
 
 > **WARNING:** A handler with no access helper is public. Any visitor can call it.

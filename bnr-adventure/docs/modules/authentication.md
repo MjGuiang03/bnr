@@ -40,7 +40,7 @@ This module identifies users and controls access. It covers registration, login,
 | `secretKey()` | Reads `JWT_SECRET`. Throws if it is missing or shorter than 32 characters. |
 | `issueToken(userId, type)` | Makes 32 random bytes (base64url). Marks older unused tokens of the same type as used. Saves the SHA-256 hash. Returns the raw token. |
 | `consumeToken(raw, type)` | Finds the hash. Rejects unknown, wrong type, used, or expired tokens. Marks it used with a conditional update. Returns the user ID or `null`. |
-| `useAppAuth()` | Shows the cached profile. In database mode, calls `GET /api/auth/me`. On 401, clears the cache and goes to `/login?next=<path>`. |
+| `useAppAuth()` | Shows the cached profile, then calls `GET /api/auth/me`. On 401, clears the cache and goes to `/login?next=<path>`. |
 
 ## 5. Database dependencies
 
@@ -91,7 +91,7 @@ See [Authentication API](../api/authentication-api.md).
 - A successful password reset also sets `emailVerified`. Code comment: "A reset proves the user controls the inbox."
 - `forgot-password` gives the same answer for all emails. Code comment: this stops a person from finding which emails have accounts.
 - Logout clears the cookie on the server and the profile cache in the browser.
-- Login accepts a password that is stored as plain text if it does not start with `$2`. This is for the demo accounts in browser-storage mode (code comment). See [KI-20](../debugging/known-issues.md#ki-20).
+- Login signs in only when the stored password is a bcrypt hash (starts with `$2`) that matches. A value stored as plain text never signs in ([KI-20](../debugging/known-issues.md#ki-20), fixed).
 
 ## 10. Authorization
 
@@ -126,8 +126,6 @@ The role is in the JWT. A role change takes effect only after the user logs in a
 
 - No rate limit on login or password reset. [KI-19](../debugging/known-issues.md#ki-19)
 - No way to end all sessions of a user. A JWT stays valid until it expires.
-- Password change and email auth routes use Prisma directly. They do not work in browser-storage mode. [KI-12](../debugging/known-issues.md#ki-12)
-- In browser-storage mode, `useAppAuth` trusts the cached profile with no server check.
 
 ## Related decisions
 

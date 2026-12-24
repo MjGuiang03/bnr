@@ -1,23 +1,15 @@
 # Debugging guide
 
-## Step 1: Identify the data mode
-
-Many problems depend on the data mode. Do this first.
-
-1. Open `.env`. Read `NEXT_PUBLIC_USE_DATABASE`.
-2. If you changed it, restart `npm run dev`. The value is fixed at build time.
-3. In the browser console, a call to `/api/rpc` in the Network tab means database mode. No RPC calls means browser-storage mode.
-
 ## Frontend debugging
 
 ### Browser developer tools
 
 | Tool | Use |
 |---|---|
-| Console | Page errors. React warnings. `localStorage read error` and `localStorage write error` from `db.local.ts`. |
+| Console | Page errors. React warnings. |
 | Network | API calls, status codes, and JSON bodies. Filter by `api`. |
 | Application → Cookies | Look for `bnr-token`. It is `HttpOnly`, so JavaScript cannot read it. |
-| Application → Local Storage | `bnr-current-user` (profile cache). In browser-storage mode, all `bnr-*` data keys. |
+| Application → Local Storage | `bnr-current-user` (profile cache, display only). `bnr-packing-<bookingId>` (packing checklist ticks). |
 
 ### Read an RPC call
 
@@ -131,7 +123,7 @@ FROM "PaymentReceipt" r JOIN "Booking" k ON k.id = r."bookingId"
 WHERE r.status = 'verified' AND (k.status <> 'confirmed' OR k."paymentStatus" <> 'verified');
 ```
 
-Duplicate reviews ([KI-25](known-issues.md#ki-25)):
+Duplicate reviews saved before [KI-25](known-issues.md#ki-25) was fixed:
 
 ```sql
 SELECT "bookingId", "userId", COUNT(*) FROM "Review"

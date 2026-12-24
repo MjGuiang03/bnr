@@ -84,15 +84,6 @@ export default function AdminUsersPage() {
       const data = await res.json();
       if (!res.ok) throw Object.assign(new Error(data.error || 'Failed to create user'), { status: res.status });
 
-      if (data.user && typeof window !== 'undefined') {
-        const stored = localStorage.getItem('bnr-users');
-        const currentUsers: User[] = stored ? JSON.parse(stored) : [];
-        if (!currentUsers.some(u => u.id === data.user.id || u.email === data.user.email)) {
-          currentUsers.push(data.user);
-          localStorage.setItem('bnr-users', JSON.stringify(currentUsers));
-        }
-      }
-
       setIsAddUserModalOpen(false);
       setName('');
       setEmail('');

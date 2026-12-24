@@ -6,7 +6,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 | ID | Title | Severity | Area |
 |---|---|---|---|
-| [KI-01](#ki-01) | Browser-storage mode has two data copies that differ | Medium | Data mode |
+| [KI-01](#ki-01) | Browser-storage mode has two data copies that differ (fixed 2026-12-24) | Fixed | Data mode |
 | [KI-02](#ki-02) | Read state of broadcast notifications is not saved (fixed 2026-12-19) | Fixed | Notifications |
 | [KI-03](#ki-03) | No admin page for support tickets (fixed 2026-12-24) | Fixed | Support |
 | [KI-04](#ki-04) | Coordinator role has no UI | Medium | Roles |
@@ -17,7 +17,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 | [KI-09](#ki-09) | Unused packages and code | Low | Maintenance |
 | [KI-10](#ki-10) | README is out of date | Low | Docs |
 | [KI-11](#ki-11) | No ESLint configuration (fixed 2026-12-24) | Fixed | Tools |
-| [KI-12](#ki-12) | Password change fails in browser-storage mode | Low | Auth |
+| [KI-12](#ki-12) | Password change fails in browser-storage mode (fixed 2026-12-24) | Fixed | Auth |
 | [KI-13](#ki-13) | Server does not check the paid amount | Medium | Payments |
 | [KI-14](#ki-14) | Role changes do not apply to current sessions | Medium | Security |
 | [KI-15](#ki-15) | Possible overbooking under parallel requests | Medium | Booking |
@@ -25,12 +25,12 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 | [KI-17](#ki-17) | Joiner limit differs between browser and server (fixed 2026-12-18) | Fixed | Booking |
 | [KI-18](#ki-18) | Review rules are weak and reviews are not shown (fixed 2026-12-24) | Fixed | Reviews |
 | [KI-19](#ki-19) | No rate limit on login and password reset | Medium | Security |
-| [KI-20](#ki-20) | Demo accounts with plain-text passwords | Medium | Security |
+| [KI-20](#ki-20) | Demo accounts with plain-text passwords (fixed 2026-12-24) | Fixed | Security |
 | [KI-21](#ki-21) | Migrations and many source files are not committed | High | Repository |
 | [KI-22](#ki-22) | Media routes return raw error text | Low | API |
 | [KI-23](#ki-23) | Multi-step writes without a transaction | Low | Data |
 | [KI-24](#ki-24) | Some admin actions are not audited | Low | Audit |
-| [KI-25](#ki-25) | Reviews are saved two times in database mode | Medium | Reviews |
+| [KI-25](#ki-25) | Reviews are saved two times in database mode (fixed) | Fixed | Reviews |
 | [KI-26](#ki-26) | Reactivated cancelled booking does not take seats (fixed 2026-12-24) | Fixed | Booking |
 
 ---
@@ -39,13 +39,10 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Browser-storage mode has two data copies that differ**
 
-- **Problem:** In browser-storage mode, pages use `localStorage`. API routes use a separate copy in server memory.
-- **Symptoms:** A user who registered cannot log in after a server restart. Admin pages do not show bookings from another browser. A booking is `confirmed` at once, with no payment.
-- **Cause (verified):** `src/frontend/data/client.ts` selects `db.local.ts` in the browser. `src/backend/data/index.ts` selects `db.local.ts` on the server. `createBooking` in `db.local.ts` sets `status: 'confirmed'`, has no `batchId` parameter, and does not check seats.
-- **Files:** `src/shared/localStore/index.ts`, `src/frontend/data/client.ts`, `src/backend/data/index.ts`, `src/frontend/components/bookings/BookingForm.tsx`
-- **Reproduce:** Set `NEXT_PUBLIC_USE_DATABASE=false`. Register. Restart `npm run dev`. Log in. **Not verified** at runtime.
-- **Solution:** Use database mode for real data. Use browser-storage mode only for UI tests.
-- **Verification:** In database mode, the same steps keep the user.
+- **Status:** Fixed on 2026-12-24. Browser-storage mode was removed ([ADR-032](../decisions/records/ADR-032-database-only.md)).
+- **Old problem:** In browser-storage mode, pages used `localStorage` and API routes used a separate copy in server memory. A user who registered could not log in after a server restart, and admin pages did not show bookings from another browser.
+- **Fix:** All data is in PostgreSQL. `src/frontend/data/client.ts` re-exports `rpc.ts`, and `src/backend/data/index.ts` re-exports `prisma/`. `src/shared/localStore/` no longer exists.
+- **Verification:** Typecheck passes with the folder deleted.
 
 ## KI-02
 
@@ -85,7 +82,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 - **Old problem:** `deleteAdventure` did a hard delete. The foreign keys used `ON DELETE CASCADE`. All departure batches, bookings, payment receipts, waivers, reviews, and videos of the adventure were deleted.
 - **Step 1:** Migration `20261218000000_idempotency_ratelimit_restrict` changed the `Booking` foreign keys to `ON DELETE RESTRICT`. `deleteAdventure` then refused a trip with bookings.
 - **Step 2 (fix):** `deleteAdventure` now sets `Adventure.deletedAt` and `active = false`. The row and its history stay.
-- **Still open:** Browser-storage mode still removes the trip from browser storage. The admin pages have no restore button.
+- **Still open:** The admin pages have no restore button.
 - **Files:** `src/backend/data/prisma/adventures.ts`, `prisma/schema.prisma`
 
 ## KI-06
@@ -125,6 +122,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 **README is out of date**
 
 - **Verified:** `bnr-adventure/README.md` names `Navbar.tsx`, `api/adventures/`, and coordinator features that do not exist. The root `README.md` is a copy.
+- **Partly fixed (2026-12-24):** The setup steps, tech stack and folder layout are current, and the demo accounts were removed. The page list, API list and limitations are still out of date.
 - **Solution:** Replace it with a short README that links to `docs/README.md`.
 
 ## KI-11
@@ -141,9 +139,8 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Password change fails in browser-storage mode**
 
-- **Verified:** `POST /api/auth/password` uses `prisma` directly. The settings page always calls it.
-- **Effect:** In browser-storage mode with no database, the call fails with 500. **Not verified** at runtime.
-- **Solution:** Use a function from `src/backend/data/index.ts`, or hide the form when `USE_DATABASE` is `false`.
+- **Status:** Fixed on 2026-12-24. Browser-storage mode was removed, so the route always has a database ([ADR-032](../decisions/records/ADR-032-database-only.md)).
+- **Old problem:** `POST /api/auth/password` uses `prisma` directly. With no database, the call failed with 500.
 
 ## KI-13
 
@@ -205,11 +202,9 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Demo accounts with plain-text passwords**
 
-- **Verified:** `defaultUsers` in `src/shared/localStore/index.ts` has demo accounts with plain-text passwords. The login route accepts a stored value that does not start with `$2` as plain text.
-- **Effect:** In browser-storage mode, anyone who reads the source can log in as the demo admin. In database mode, `createUser` and the seed always hash. A plain-text value in the database works only if someone writes it by hand.
-- **Solution:** Do not deploy browser-storage mode. Optionally remove the plain-text branch in database mode.
-
-> **NOTE:** These documents do not repeat the demo passwords. Read them in the source if you need them for local tests.
+- **Status:** Fixed on 2026-12-24 ([ADR-032](../decisions/records/ADR-032-database-only.md)).
+- **Old problem:** `defaultUsers` in `src/shared/localStore/index.ts` had demo accounts with plain-text passwords, and the login route accepted a stored value that did not start with `$2` as plain text. In browser-storage mode, anyone who read the source could log in as the demo admin.
+- **Fix:** The demo accounts were deleted with `src/shared/localStore/`. `src/app/api/auth/login/route.ts` signs in only when the stored value is a bcrypt hash that matches.
 
 ## KI-21
 
@@ -243,10 +238,9 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Reviews are saved two times in database mode**
 
-- **Verified:** `handleSubmitLogbook` in `src/app/(member)/my-bookings/page.tsx` calls `createReview` (RPC, saves a row), then always calls `POST /api/reviews` with the result (saves a second row).
-- **Effect:** Each review exists two times in the `Review` table. **Not verified** at runtime.
-- **Solution:** Call `POST /api/reviews` only when `USE_DATABASE` is `false`, like the payment page does.
-- **Verification:** Submit one review. `SELECT count(*) FROM "Review" WHERE "bookingId" = '<id>'` returns 1.
+- **Status:** Fixed. `handleSubmitLogbook` in `src/app/(member)/my-bookings/page.tsx` calls only RPC `createReview`. The extra `POST /api/reviews` call, kept for browser-storage mode, was removed with that mode on 2026-12-24.
+- **Old problem:** `handleSubmitLogbook` called `createReview` (RPC, saves a row), then `POST /api/reviews` with the result (saves a second row).
+- **Verification:** Submit one review. `SELECT count(*) FROM "Review" WHERE "bookingId" = '<id>'` returns 1. Rows saved before the fix can still be duplicated; see [debugging guide](debugging-guide.md#data-consistency-checks).
 
 ## KI-26
 
@@ -256,5 +250,4 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 - **Old problem:** `updateBookingStatus` freed seats when a booking changed to `cancelled`, but did not take them back when it changed from `cancelled` to another status. Approving a receipt for a cancelled booking (`updatePaymentReceiptStatus`) set it to `confirmed` the same way. `bookedSlots` then fell below the real number of joiners, so more bookings than seats were possible.
 - **Fix:** `retakeSeats` in `src/backend/data/prisma/bookings.ts` adds the joiners back with the same capacity check as a new booking. Both paths claim the change away from `cancelled` first, so the seats are taken once. If the departure is cancelled, gone, or has too few seats, the change is refused and nothing is saved (for a receipt approval, the receipt stays pending).
 - **Files:** `src/backend/data/prisma/bookings.ts`, `src/backend/data/prisma/payments.ts`, `src/app/api/bookings/[id]/route.ts`, `src/app/admin/bookings/page.tsx`
-- **Not covered:** browser-storage mode does not track seats on cancel either, so it has nothing to take back.
 - **Verification:** Not tested at runtime. Typecheck passes.

@@ -11,7 +11,7 @@ Some features need extra setup (database, email) or are optional (admin to-do li
 Not documented.
 
 ## Decision
-`src/shared/config/features.ts` reads three switches: `NEXT_PUBLIC_USE_DATABASE`, `NEXT_PUBLIC_ENABLE_EMAIL_AUTH`, `NEXT_PUBLIC_ENABLE_ADMIN_TODO`. Email auth works only when the database switch is also on.
+`src/shared/config/features.ts` reads `NEXT_PUBLIC_ENABLE_EMAIL_AUTH` and `NEXT_PUBLIC_ENABLE_ADMIN_TODO`. The database switch `NEXT_PUBLIC_USE_DATABASE` was removed on 2026-12-24 ([ADR-032](ADR-032-database-only.md)).
 
 ## Rationale
 Partly documented. `.env.example`: "Off while testing. Turn on when ready." The reason for `NEXT_PUBLIC_` (browser-visible) names is not documented. Inference: pages need the values to show or hide UI.
