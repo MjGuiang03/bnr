@@ -19,7 +19,7 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | `src/app/(public)/adventures/[id]/page.tsx` | Opens the booking modal. `?book=1` opens it on load. |
 | `src/app/(public)/book/[id]/page.tsx` | Old URL. Redirects to `/adventures/:id?book=1`. |
 | `src/app/(member)/bookings/[id]/page.tsx` | Voucher and status |
-| `src/app/(member)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form |
+| `src/app/(member)/(shell)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form |
 | `src/app/admin/bookings/page.tsx` | Admin booking list and payment review |
 | `src/app/admin/page.tsx` | Dashboard with status change |
 | `src/app/api/bookings/route.ts` | `GET`, `POST` |

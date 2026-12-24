@@ -28,8 +28,8 @@ flowchart TD
   G --> H{role = ADMIN?}
   H -- Yes --> I[/admin]
   H -- No --> J[/home or next URL]
-  J --> K[useAppAuth on member pages]
-  K --> L[GET /api/auth/me]
+  J --> K[Member shell layout: useMemberGuard]
+  K --> L[GET /api/auth/me<br/>shared, at most once a minute]
   L --> M{200?}
   M -- Yes --> N[Show page]
   M -- No --> O[Clear cache<br/>redirect /login?next=...]

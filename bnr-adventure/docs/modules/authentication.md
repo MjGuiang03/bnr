@@ -22,7 +22,8 @@ This module identifies users and controls access. It covers registration, login,
 | `src/backend/auth/tokens.ts` | `issueToken`, `consumeToken` |
 | `src/backend/services/email.ts` | `sendEmail`, `verifyEmailMessage`, `resetPasswordMessage`, `appUrl` |
 | `src/proxy.ts` | Guard for `/admin/:path*` |
-| `src/frontend/hooks/useAppAuth.ts` | Session check for member pages |
+| `src/frontend/hooks/useSession.ts` | Session in the browser (SWR) |
+| `src/frontend/hooks/useAppAuth.ts` | `useAppAuth`, and `useMemberGuard` (sign-in check of the member shell layout) |
 | `src/frontend/data/rpc.ts` | `setCurrentUser`, `getCurrentUser`, `logout` (profile cache in `localStorage`) |
 | `src/app/api/auth/*/route.ts` | 9 endpoints |
 | `src/app/(auth)/login/page.tsx`, `src/app/(auth)/register/page.tsx`, `src/frontend/components/auth/AuthModal.tsx` | Login and registration UI |
@@ -40,7 +41,8 @@ This module identifies users and controls access. It covers registration, login,
 | `secretKey()` | Reads `JWT_SECRET`. Throws if it is missing or shorter than 32 characters. |
 | `issueToken(userId, type)` | Makes 32 random bytes (base64url). Marks older unused tokens of the same type as used. Saves the SHA-256 hash. Returns the raw token. |
 | `consumeToken(raw, type)` | Finds the hash. Rejects unknown, wrong type, used, or expired tokens. Marks it used with a conditional update. Returns the user ID or `null`. |
-| `useAppAuth()` | Shows the cached profile, then calls `GET /api/auth/me`. On 401, clears the cache and goes to `/login?next=<path>`. |
+| `useSession()` | Shows the cached profile at once, then confirms it with `GET /api/auth/me` through SWR. All components share one request, which runs again at most once a minute. On 401, clears the profile and all cached data. |
+| `useMemberGuard()` | Used by `src/app/(member)/(shell)/layout.tsx`. A signed-out user goes to `/login?next=<path>`. An admin goes to `/admin`. |
 
 ## 5. Database dependencies
 
@@ -100,7 +102,7 @@ See [Authentication API](../api/authentication-api.md).
 | Middleware (`/admin/*`) | No session: redirect to `/login?next=<path>`. Role not `ADMIN`: redirect to `/home`. |
 | REST routes | `requireUser`, `requireAdmin`, `requireOwnBooking` |
 | RPC | `needUser`, `needStaff`, `needAdmin`, `selfOrStaff`, `ownBooking`. See [RPC reference](../api/rpc-reference.md). |
-| Browser | `useAppAuth` and page checks. Display only. Not a security control. |
+| Browser | `useMemberGuard`, the admin layout check and page checks. Display only. Not a security control. |
 
 The role is in the JWT. A role change takes effect only after the user logs in again, or after the JWT expires. See [KI-14](../debugging/known-issues.md#ki-14).
 

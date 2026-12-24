@@ -108,6 +108,7 @@ All data lives in PostgreSQL, through Prisma (`prisma/schema.prisma`, client gen
 - **Icons:** Lucide React
 - **Forms:** Built-in HTML5 with responsive design
 - **Database:** PostgreSQL (Neon) with Prisma 7
+- **Data fetching:** SWR in the browser; the Next.js data cache on the server for public reads
 - **Authentication:** signed JWT in an httpOnly cookie, checked on the server
 
 ## 🚦 Pages Overview

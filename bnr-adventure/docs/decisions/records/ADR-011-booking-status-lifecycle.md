@@ -26,7 +26,7 @@ Documented in a code comment in `src/backend/data/prisma/`: "A booking starts as
 - The voucher and My bookings pages show one status from `status` and `paymentStatus`.
 
 ## Related Components
-- `src/backend/data/prisma/`, `src/app/(member)/bookings/[id]/page.tsx`, `src/app/(member)/my-bookings/page.tsx`
+- `src/backend/data/prisma/`, `src/app/(member)/bookings/[id]/page.tsx`, `src/app/(member)/(shell)/my-bookings/page.tsx`
 
 ## References
 - [Business logic](../../workflows/business-logic.md#booking-status)

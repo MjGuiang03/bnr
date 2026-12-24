@@ -8,8 +8,6 @@ import SuccessDialog from '@/frontend/components/ui/SuccessDialog';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
-import AppHeader from '@/frontend/components/layout/AppHeader';
-import AppSidebar from '@/frontend/components/layout/AppSidebar';
 import { Adventure, Booking, DepartureBatch, Review } from '@/shared/types';
 import { getAllReviews, createReview, getBookingsByUser, getAllAdventures, getDepartureBatchById } from '@/frontend/data/client';
 import { holdsSeats } from '@/shared/lib/seats';
@@ -116,7 +114,7 @@ function ActionControl({ action, className = '' }: { action: RowAction; classNam
 }
 
 export default function MyBookingsPage() {
-  const { currentUser, loading, logout } = useAppAuth();
+  const { currentUser, loading } = useAppAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [adventures, setAdventures] = useState<Map<string, Adventure>>(new Map());
@@ -124,7 +122,6 @@ export default function MyBookingsPage() {
   const [departures, setDepartures] = useState<Map<string, DepartureBatch>>(new Map());
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [scope, setScope] = useState<Scope>('upcoming');
   // The row whose details are open. `undefined` until the first load picks the next trip.
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
@@ -311,140 +308,122 @@ export default function MyBookingsPage() {
   if (loading) return <MyBookingsSkeleton />;
 
   return (
-    <div className="min-h-screen bg-sand flex flex-col font-manrope">
-      <AppHeader
-        currentUser={currentUser}
-        isSidebarOpen={isSidebarOpen}
-        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-        onLogout={logout}
-      />
-
-      <div className="flex flex-1">
-        <AppSidebar
-          currentUser={currentUser}
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
-          onLogout={logout}
-        />
-
-        <div className="flex-1 min-w-0">
-          <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 phone:px-4 phone:py-4">
-            {/* Title and shared controls in one row; the finding under the title. */}
-            <header className="grid gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-              {/* Phones show the title in the app bar. */}
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-forest phone:hidden">My bookings</h1>
-              <div className="flex flex-wrap items-center gap-3 md:row-span-2 md:justify-end">
-                {bookings.length > 0 && (
-                  <div
-                    role="tablist"
-                    aria-label="Show bookings"
-                    className="inline-flex rounded-full bg-forest/[0.06] p-1 phone:flex phone:w-full"
-                  >
-                    {SCOPES.map((s) => {
-                      const count = lists[s.id].length;
-                      const active = scope === s.id;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          aria-controls="booking-rows"
-                          onClick={() => changeScope(s.id)}
-                          className={`tap rounded-full px-4 py-1.5 text-sm font-semibold transition-colors phone:flex-1 phone:px-2 ${focusRing} ${
-                            active ? 'bg-white text-forest shadow-sm' : 'text-muted hover:text-forest'
-                          }`}
-                        >
-                          {s.label} <span className="tabular-nums font-medium text-muted">{count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                <Link href="/adventures" className={`${secondaryBtn} phone:hidden`}>
-                  <Compass className="h-4 w-4" aria-hidden="true" /> Find a trip
-                </Link>
-              </div>
-              {!loadingBookings && finding && (
-                <p className={`text-pretty text-sm ${finding.tone}`} aria-live="polite">
-                  {finding.text}
-                </p>
-              )}
-            </header>
-
-            {error && (
-              <div role="alert" className="mt-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {error}
+    <>
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 phone:px-4 phone:py-4">
+        {/* Title and shared controls in one row; the finding under the title. */}
+        <header className="grid gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+          {/* Phones show the title in the app bar. */}
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-forest phone:hidden">My bookings</h1>
+          <div className="flex flex-wrap items-center gap-3 md:row-span-2 md:justify-end">
+            {bookings.length > 0 && (
+              <div
+                role="tablist"
+                aria-label="Show bookings"
+                className="inline-flex rounded-full bg-forest/[0.06] p-1 phone:flex phone:w-full"
+              >
+                {SCOPES.map((s) => {
+                  const count = lists[s.id].length;
+                  const active = scope === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-controls="booking-rows"
+                      onClick={() => changeScope(s.id)}
+                      className={`tap rounded-full px-4 py-1.5 text-sm font-semibold transition-colors phone:flex-1 phone:px-2 ${focusRing} ${
+                        active ? 'bg-white text-forest shadow-sm' : 'text-muted hover:text-forest'
+                      }`}
+                    >
+                      {s.label} <span className="tabular-nums font-medium text-muted">{count}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
+            <Link href="/adventures" className={`${secondaryBtn} phone:hidden`}>
+              <Compass className="h-4 w-4" aria-hidden="true" /> Find a trip
+            </Link>
+          </div>
+          {!loadingBookings && finding && (
+            <p className={`text-pretty text-sm ${finding.tone}`} aria-live="polite">
+              {finding.text}
+            </p>
+          )}
+        </header>
 
-            <div className="mt-6 phone:mt-4">
-              {loadingBookings ? (
-                <BookingCardsSkeleton />
-              ) : bookings.length === 0 ? (
-                /* ── First visit: nothing booked ── */
-                <section className="rounded-2xl border border-forest/10 bg-white px-6 py-14 text-center shadow-sm phone:py-10">
-                  <Compass className="mx-auto h-8 w-8 text-forest/40" aria-hidden="true" />
-                  <h2 className="mt-4 font-display text-xl font-semibold text-forest">No trips booked yet</h2>
-                  <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-                    Pick a departure on an open trail. Each booking shows up here with its steps: trip details, payment and
-                    verification.
-                  </p>
-                  <Link href="/adventures" className={`${primaryBtn} mt-6 px-5 py-2.5`}>
-                    Find a trip
+        {error && (
+          <div role="alert" className="mt-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {error}
+          </div>
+        )}
+
+        <div className="mt-6 phone:mt-4">
+          {loadingBookings ? (
+            <BookingCardsSkeleton />
+          ) : bookings.length === 0 ? (
+            /* ── First visit: nothing booked ── */
+            <section className="rounded-2xl border border-forest/10 bg-white px-6 py-14 text-center shadow-sm phone:py-10">
+              <Compass className="mx-auto h-8 w-8 text-forest/40" aria-hidden="true" />
+              <h2 className="mt-4 font-display text-xl font-semibold text-forest">No trips booked yet</h2>
+              <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
+                Pick a departure on an open trail. Each booking shows up here with its steps: trip details, payment and
+                verification.
+              </p>
+              <Link href="/adventures" className={`${primaryBtn} mt-6 px-5 py-2.5`}>
+                Find a trip
+              </Link>
+            </section>
+          ) : rows.length === 0 ? (
+            /* ── This scope is empty: offer the way back ── */
+            <section className="flex flex-col gap-4 rounded-2xl border border-forest/10 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between phone:p-5">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-forest">
+                  {scope === 'upcoming' ? 'Nothing on the calendar' : scope === 'past' ? 'No past trips yet' : 'No cancelled bookings'}
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  {scope === 'upcoming' ? 'Book a departure and its steps show up here.' : 'Your other bookings are under the other tabs.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {scope === 'upcoming' ? (
+                  <Link href="/adventures" className={`${primaryBtn} px-5 py-2.5`}>
+                    <Compass className="h-4 w-4" aria-hidden="true" /> Find a trip
                   </Link>
-                </section>
-              ) : rows.length === 0 ? (
-                /* ── This scope is empty: offer the way back ── */
-                <section className="flex flex-col gap-4 rounded-2xl border border-forest/10 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between phone:p-5">
-                  <div>
-                    <h2 className="font-display text-lg font-semibold text-forest">
-                      {scope === 'upcoming' ? 'Nothing on the calendar' : scope === 'past' ? 'No past trips yet' : 'No cancelled bookings'}
-                    </h2>
-                    <p className="mt-1 text-sm text-muted">
-                      {scope === 'upcoming' ? 'Book a departure and its steps show up here.' : 'Your other bookings are under the other tabs.'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {scope === 'upcoming' ? (
-                      <Link href="/adventures" className={`${primaryBtn} px-5 py-2.5`}>
-                        <Compass className="h-4 w-4" aria-hidden="true" /> Find a trip
-                      </Link>
-                    ) : null}
-                    {SCOPES.filter((s) => s.id !== scope && lists[s.id].length).map((s) => (
-                      <button key={s.id} type="button" onClick={() => changeScope(s.id)} className={`${secondaryBtn} px-5 py-2.5`}>
-                        Show {s.label.toLowerCase()} ({lists[s.id].length})
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ) : (
-                <ul
-                  id="booking-rows"
-                  className="divide-y divide-forest/10 overflow-hidden rounded-2xl border border-forest/10 bg-white shadow-sm"
-                >
-                  {rows.map((b) => (
-                    <BookingRow
-                      key={b.id}
-                      booking={b}
-                      kind={scope}
-                      adventure={adventures.get(b.adventureId)}
-                      open={openId === b.id}
-                      progress={progress(b)}
-                      onToggle={() => setOpenId((cur) => (cur === b.id ? null : b.id))}
-                      action={actionFor(b, scope)}
-                      logbook={scope === 'past' ? getLogbookForBooking(b) : undefined}
-                      onPay={() => setPayBooking(b)}
-                      onWriteLogbook={() => handleOpenLogbook(b)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
-          </main>
+                ) : null}
+                {SCOPES.filter((s) => s.id !== scope && lists[s.id].length).map((s) => (
+                  <button key={s.id} type="button" onClick={() => changeScope(s.id)} className={`${secondaryBtn} px-5 py-2.5`}>
+                    Show {s.label.toLowerCase()} ({lists[s.id].length})
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <ul
+              id="booking-rows"
+              className="divide-y divide-forest/10 overflow-hidden rounded-2xl border border-forest/10 bg-white shadow-sm"
+            >
+              {rows.map((b) => (
+                <BookingRow
+                  key={b.id}
+                  booking={b}
+                  kind={scope}
+                  adventure={adventures.get(b.adventureId)}
+                  open={openId === b.id}
+                  progress={progress(b)}
+                  onToggle={() => setOpenId((cur) => (cur === b.id ? null : b.id))}
+                  action={actionFor(b, scope)}
+                  logbook={scope === 'past' ? getLogbookForBooking(b) : undefined}
+                  onPay={() => setPayBooking(b)}
+                  onWriteLogbook={() => handleOpenLogbook(b)}
+                />
+              ))}
+            </ul>
+          )}
         </div>
-      </div>
+      </main>
 
       {/* ── PAYMENT MODAL (step 2 of booking) ── */}
       <Dialog
@@ -564,7 +543,7 @@ export default function MyBookingsPage() {
               </div>
             </form>
       </Dialog>
-    </div>
+    </>
   );
 }
 

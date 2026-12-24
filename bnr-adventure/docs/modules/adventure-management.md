@@ -16,7 +16,7 @@ An adventure is a trip product, for example "Mt. Pulag Sea of Clouds". Admins ma
 | File | Content |
 |---|---|
 | `src/app/(public)/page.tsx` | Landing page with adventures and landing videos |
-| `src/app/(member)/home/page.tsx` | Rows of adventures by category, for logged-in users |
+| `src/app/(member)/(shell)/home/page.tsx` | Rows of adventures by category, for logged-in users |
 | `src/app/(public)/adventures/page.tsx` | List with category, difficulty, text search, and pages. Reads `?category=`. |
 | `src/app/(public)/adventures/[id]/page.tsx` | Detail page, gallery, booking modal (`?book=1`) |
 | `src/app/admin/adventures/page.tsx` | Admin list, create modal, departure batches |

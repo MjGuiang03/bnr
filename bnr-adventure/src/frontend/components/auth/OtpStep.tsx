@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MailCheck } from 'lucide-react';
+import { setCurrentUser } from '@/frontend/data/client';
 
 const COOLDOWN = 30;
 
@@ -42,7 +43,7 @@ export default function OtpStep({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'We couldn’t check that code. Try again.');
-      localStorage.setItem('bnr-current-user', JSON.stringify(data.user));
+      setCurrentUser(data.user);
       onVerified(data.user);
     } catch (err: any) {
       setError(err instanceof TypeError ? 'No internet connection. Check it and try again.' : err.message);

@@ -6,6 +6,8 @@
 flowchart LR
   subgraph Browser
     Page --> DBTS[src/frontend/data/client.ts]
+    Page --> HOOKS[src/frontend/data/hooks.ts<br/>SWR cache in memory]
+    HOOKS --> DBTS
     DBTS --> REM[src/frontend/data/rpc.ts]
     Page --> F[fetch REST]
     REM --> CACHE[(localStorage<br/>bnr-current-user<br/>display only)]
@@ -20,6 +22,7 @@ flowchart LR
 
 - One source of truth: PostgreSQL.
 - The browser keeps only the user profile in `localStorage` (`bnr-current-user`). It is for display. The server never trusts it.
+- SWR keeps the results of reads in memory for the open tab. It shows them at once and refreshes them in the background. Logout and any 401 response clear it ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)).
 - The cookie `bnr-token` carries the identity on each request.
 
 ## Data that each page reads

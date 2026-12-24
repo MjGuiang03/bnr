@@ -24,6 +24,7 @@
 |---|---|---|
 | User looks logged in, then the page goes to `/login` | Cached profile exists, but `GET /api/auth/me` returns 401 | Log in again. Examine the cookie and `JWT_SECRET`. |
 | Page shows old profile data | `bnr-current-user` is old | Log out and log in. Or remove the key. |
+| A list shows old rows for a moment | SWR shows the cached result first, then refreshes it | Expected. A full page reload clears the cache. |
 | A page shows "You're offline" | `navigator.onLine` is false, or `fetch` failed with a `TypeError` | Examine the network. See `src/frontend/lib/friendlyError.ts`. |
 | Hover styles do not show on a touch device | Expected. `hoverOnlyWhenSupported` is on. | None |
 | Layout is different below 768 px | Expected. `phone` screen and `MobileShell`. | Test at both widths. |

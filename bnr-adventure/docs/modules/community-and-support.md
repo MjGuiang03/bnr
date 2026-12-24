@@ -12,7 +12,7 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 
 | File | Content |
 |---|---|
-| `src/app/(member)/my-bookings/page.tsx` | Review form in the "Trip History" tab. Reads reviews with `getAllReviews`. `handleSubmitLogbook` calls `createReview` **and then** `POST /api/reviews` with the result. |
+| `src/app/(member)/(shell)/my-bookings/page.tsx` | Review form in the "Trip History" tab. Reads reviews with `getAllReviews`. `handleSubmitLogbook` calls `createReview`. |
 | `src/app/api/reviews/route.ts` | `GET`, `POST` |
 | `src/backend/data/prisma/` | `getAllReviews`, `createReview` |
 
@@ -50,7 +50,8 @@ A user marks adventures to see them later on `/saved`.
 | File | Content |
 |---|---|
 | `src/frontend/components/adventures/AdventureCard.tsx` | Save button |
-| `src/app/(member)/saved/page.tsx` | Saved list |
+| `src/frontend/hooks/useSavedTrips.ts` | Saved trips of the signed-in user, one request shared by all cards. Saving shows at once and is undone on error. |
+| `src/app/(member)/(shell)/saved/page.tsx` | Saved list |
 | `src/backend/data/prisma/` | `getSavedAdventureIds`, `toggleSavedAdventure` |
 
 ### API
@@ -75,7 +76,7 @@ A user sends a question to the organizer. The support page also shows contact de
 
 | File | Content |
 |---|---|
-| `src/app/(member)/support/page.tsx` | Contact details, ticket form, own tickets |
+| `src/app/(member)/(shell)/support/page.tsx` | Contact details, ticket form, own tickets |
 | `src/backend/data/prisma/` | `getAllSupportTickets`, `createSupportTicket`, `resolveSupportTicket` |
 
 ### API

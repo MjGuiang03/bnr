@@ -28,7 +28,7 @@ export class RpcError extends Error {
   }
 }
 
-async function rpc<T>(fn: string, ...args: unknown[]): Promise<T> {
+export async function rpc<T>(fn: string, ...args: unknown[]): Promise<T> {
   const res = await fetch('/api/rpc', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -88,20 +88,26 @@ export const getAllAnnouncements = () => rpc<Announcement[]>('getAllAnnouncement
 export const deleteAnnouncement = (id: string) => rpc<boolean>('deleteAnnouncement', id);
 
 // --- Signed-in profile cache (display only; the server trusts the httpOnly cookie) ---
-const CURRENT_USER_KEY = 'bnr-current-user';
+export const PROFILE_KEY = 'bnr-current-user';
+/** Fired on window with the new profile (or null) whenever it changes; src/frontend/data/swr.tsx listens. */
+export const SESSION_EVENT = 'bnr:session';
 export function setCurrentUser(user: User | null): void {
   if (typeof window === 'undefined') return;
-  if (user) localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  const raw = user ? JSON.stringify(user) : null;
+  if (raw === localStorage.getItem(PROFILE_KEY)) return; // unchanged: no events, no re-renders
+  if (raw) localStorage.setItem(PROFILE_KEY, raw);
   else {
-    localStorage.removeItem(CURRENT_USER_KEY);
+    localStorage.removeItem(PROFILE_KEY);
     sessionStorage.removeItem('user');
   }
   window.dispatchEvent(new Event('storage'));
+  // Signing out clears every cached page so the next person on this device sees none of it.
+  window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail: user }));
 }
 export function getCurrentUser(): User | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(CURRENT_USER_KEY);
+    const raw = localStorage.getItem(PROFILE_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
     return null;

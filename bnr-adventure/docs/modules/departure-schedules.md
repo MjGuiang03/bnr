@@ -18,7 +18,7 @@ This module is the nearest thing to an itinerary in the application. It does not
 |---|---|
 | `src/app/admin/adventures/page.tsx` | Create, status change, and delete of batches. Auto-create when an adventure is made. |
 | `src/frontend/components/bookings/BookingForm.tsx` | Shows future batches that are not `cancelled` or `completed` |
-| `src/app/(member)/home/page.tsx` | Reads all batches for the home page |
+| `src/app/(member)/(shell)/home/page.tsx` | Reads all batches for the home page |
 | `src/app/admin/coordinators/page.tsx` | Joiner list for each batch |
 | `src/backend/data/prisma/` | `getAllDepartureBatches`, `getDepartureBatchById`, `getDepartureBatchesByAdventure`, `createDepartureBatch`, `updateDepartureBatch`, `deleteDepartureBatch`, `batchStatus` |
 

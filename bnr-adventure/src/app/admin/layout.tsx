@@ -1,7 +1,5 @@
 'use client';
 
-import { AdminShellSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
-
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -9,6 +7,7 @@ import OfflineBanner from '@/frontend/components/admin/OfflineBanner';
 import { logout } from '@/frontend/data/client';
 import Logo from '@/frontend/components/ui/Logo';
 import { useUnreadCount } from '@/frontend/hooks/useUnreadCount';
+import { useSession } from '@/frontend/hooks/useSession';
 import {
   LayoutDashboard,
   Mountain,
@@ -81,8 +80,9 @@ const adminNavSections: AdminNavSection[] = [
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  // The proxy lets only admin sessions in, so the shell renders at once with the stored profile.
+  // The session check is shared with every page (useSession) and runs at most once a minute.
+  const { user: currentUser, signedOut, unknown } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const unread = useUnreadCount(currentUser?.id);
   useEffect(() => {
@@ -93,24 +93,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   }, [sidebarOpen]);
 
   useEffect(() => {
-    // Middleware already blocks non-admins; this loads the profile for the top bar.
-    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) {
-          router.replace('/login?next=/admin');
-          return;
-        }
-        const { user } = await res.json();
-        if (user.role !== 'ADMIN') {
-          router.replace('/home');
-          return;
-        }
-        localStorage.setItem('bnr-current-user', JSON.stringify(user));
-        setCurrentUser(user);
-      })
-      .catch(() => router.replace('/login?next=/admin'))
-      .finally(() => setLoading(false));
-  }, [router]);
+    if (signedOut || unknown) router.replace(`/login?next=${encodeURIComponent(pathname || '/admin')}`);
+    else if (currentUser && currentUser.role !== 'ADMIN') router.replace('/home');
+  }, [signedOut, unknown, currentUser, router, pathname]);
 
   const handleLogout = async () => {
     await logout();
@@ -122,7 +107,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     return pathname.startsWith(href);
   };
 
-  if (loading || !currentUser) return <AdminShellSkeleton />;
 
   return (
     <div className="admin-surfaces min-h-screen bg-sand flex flex-col font-manrope">

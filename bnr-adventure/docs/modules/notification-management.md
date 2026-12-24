@@ -37,8 +37,8 @@ Users get notifications on three channels:
 | `src/backend/data/prisma/notifications.ts` | `getAllNotifications`, `getNotificationById`, `markNotificationAsRead`, `markAllNotificationsAsRead`, `getUnreadNotificationCount` |
 | `src/backend/data/prisma/users.ts` | `updateNotificationPrefs` |
 | `src/frontend/hooks/useUnreadCount.ts` | Shared unread count for the bells; `notificationsChanged()` refreshes them |
-| `src/app/(member)/notifications/page.tsx` | List, filter by type, mark read, mark all read |
-| `src/app/(member)/settings/page.tsx` | Notification switches, saved on change |
+| `src/app/(member)/(shell)/notifications/page.tsx` | List, filter by type, mark read, mark all read |
+| `src/app/(member)/(shell)/settings/page.tsx` | Notification switches, saved on change |
 | `src/frontend/components/layout/AppHeader.tsx`, `MobileShell.tsx`, `src/app/admin/layout.tsx` | Bell with unread count |
 | `src/app/admin/announcements/page.tsx` | Publish and delete announcements |
 
@@ -103,7 +103,7 @@ Announcement targets: `all` → every role, `users` → `USER`, `coordinators` �
 - **Emails:** One template (`notificationEmail`). All text is HTML-escaped. Sent with Resend's batch endpoint, 100 per request. Without `RESEND_API_KEY` or `EMAIL_FROM`, each email is written to the server console.
 - **Departure move:** Updating `departureDate` also updates `Booking.date` for bookings on that departure, so pages and reminders use the new date.
 - **Clean-up:** The daily cron deletes read notifications older than 90 days.
-- **Unread count:** The bells poll every 60 seconds while the tab is visible, refresh on window focus, and refresh right after marking read. Bells on one page share one request.
+- **Unread count:** The bells poll every 60 seconds while the tab is visible, refresh on window focus, and refresh right after marking read. Bells on one page share one request (SWR), and the count stays cached when the user moves to another page.
 
 ## 8. Error handling
 

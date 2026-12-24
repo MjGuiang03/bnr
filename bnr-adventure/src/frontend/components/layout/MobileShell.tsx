@@ -30,6 +30,7 @@ import {
 import Dialog from '@/frontend/components/ui/Dialog';
 import { logout } from '@/frontend/data/client';
 import { useUnreadCount } from '@/frontend/hooks/useUnreadCount';
+import { useCachedProfile } from '@/frontend/hooks/useSession';
 import { isPhone, prefersReducedMotion, usePhone } from '@/frontend/hooks/usePhone';
 
 interface Tab {
@@ -138,19 +139,7 @@ export default function MobileShell({ children }: { children: ReactNode }) {
   const inAdmin = pathname.startsWith('/admin');
 
   // undefined until the stored profile has been read, so the wrong tabs never flash.
-  const [user, setUser] = useState<{ id: string } | null | undefined>(undefined);
-  useEffect(() => {
-    const read = () => {
-      try {
-        setUser(JSON.parse(localStorage.getItem('bnr-current-user') || 'null'));
-      } catch {
-        setUser(null);
-      }
-    };
-    read();
-    window.addEventListener('storage', read);
-    return () => window.removeEventListener('storage', read);
-  }, [pathname]);
+  const user = useCachedProfile();
 
   const userId = user?.id;
   const onNotifications = pathname === '/notifications' || pathname === '/admin/notifications';

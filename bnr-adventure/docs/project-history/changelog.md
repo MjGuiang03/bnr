@@ -10,23 +10,35 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Browser-storage mode: `src/shared/localStore/` (demo data and a browser copy of every data function), `src/shared/lib/cache.ts`, `initializeSampleData`, `upsertBookingLocal` and the `NEXT_PUBLIC_USE_DATABASE` switch. All data is in PostgreSQL.
 - Login no longer accepts a password stored as plain text.
 - The in-memory rate-limit store. Counters are always in the `RateLimit` table.
+- `AdminShellSkeleton`, `HeaderSkeleton` and `SidebarSkeleton`: the admin and member frames now render at once.
 
 ### Added
 - Migration `20261225000000_perf_indexes`: indexes for the admin lists (bookings, receipts, users, audit log), inboxes, reviews, support tickets and a trip's departures.
 - `GET /api/media/receipt?id=`: opens one receipt image after an access check.
 - Server cache for public reads (`src/backend/data/cached.ts`, [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)).
+- SWR in the browser: `DataProvider` in the root layout (`src/frontend/data/swr.tsx`), and `useRpc`, `refreshRpc` and `updateRpc` in `src/frontend/data/hooks.ts`.
+- `useSession` (`src/frontend/hooks/useSession.ts`): one shared session check for every component.
+- Member shell layout `src/app/(member)/(shell)/layout.tsx`: header, sidebar and sign-in check for the seven member pages.
+- Building blocks for lists: `Pagination` (the one pager design, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput`, `useClientList`, `useDebouncedValue`, and the page sizes in `src/shared/config/pagination.ts`.
+- `useSavedTrips`: the saved trips of the signed-in user, shared by every adventure card.
 
 ### Changed
 - Receipt lists no longer carry the receipt image. Each receipt's `receiptUrl` is `/api/media/receipt?id=<id>`, so an inline receipt (up to 5 MB) loads only when someone opens it.
 - `getSystemConfig` is a plain read. It creates the settings row only the first time, instead of writing on every page load.
 - The Prisma client stops with a clear error when `DATABASE_URL` is not set.
 - README setup is for the database only: Node.js 20.19+, `npx prisma migrate deploy`, `npx prisma db seed`. The demo accounts were removed from the README.
+- `/home`, `/my-bookings`, `/notifications`, `/profile`, `/saved`, `/settings` and `/support` moved into the route group `src/app/(member)/(shell)/`. The URLs are the same. The header, sidebar and sign-in check mount once, so moving between these pages no longer rebuilds them or asks `GET /api/auth/me` again.
+- The admin layout shows the menu and the page at once from the cached profile. Before, it waited for `GET /api/auth/me`. `src/proxy.ts` still blocks non-admins before the page loads.
+- `GET /api/auth/me` runs at most once a minute, shared by every component that needs the session.
+- Adventure cards read the saved trips from one shared request. Before, every card made its own request. Saving or removing a trip shows at once and is undone if the server refuses it. A visitor who is not logged in gets a message, with no request.
+- Logging out, or any 401 response, clears all cached data in the tab. Logging in or out in another tab updates the open tabs.
+- The unread count on the bells uses SWR.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
 
 ### Related Decisions
-- [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)
+- [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md), [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)
 
 ## [Unreleased] - branch `upgrade-deps` on 2026-12-24
 

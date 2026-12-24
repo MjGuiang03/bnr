@@ -15,8 +15,8 @@ This module keeps user profiles and roles. Users edit their own profile. Admins 
 
 | File | Content |
 |---|---|
-| `src/app/(member)/profile/page.tsx` | Profile summary, booking counts |
-| `src/app/(member)/settings/page.tsx` | Edit name, change password |
+| `src/app/(member)/(shell)/profile/page.tsx` | Profile summary, booking counts |
+| `src/app/(member)/(shell)/settings/page.tsx` | Edit name, change password |
 | `src/app/admin/users/page.tsx` | User list, role filter, role change, new account form |
 | `src/app/api/admin/users/route.ts` | `GET`, `POST`, `PUT` |
 | `src/backend/data/prisma/` | `getAllUsers`, `getUserById`, `getUserByEmail`, `createUser`, `updateUser`, `updateUserRole`, `getUserStats` |

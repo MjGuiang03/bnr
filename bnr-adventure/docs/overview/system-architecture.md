@@ -60,16 +60,17 @@ All data is in PostgreSQL ([ADR-032](../decisions/records/ADR-032-database-only.
 | Item | Description | Location |
 |---|---|---|
 | Routing | Next.js App Router. Each folder in `src/app` is a URL path. | `src/app/` |
-| Rendering | Most pages start with `'use client'`. They get data in `useEffect`. | `src/app/**/page.tsx` |
+| Rendering | Most pages start with `'use client'` and get data in `useEffect`. The session, the unread count and the saved trips are read through SWR. | `src/app/**/page.tsx` |
 | Application shell | `MobileShell` wraps all pages. It gives an app-style layout on phones (width 768 px or less). | `src/frontend/components/layout/MobileShell.tsx` |
-| Member layout | Member pages use `AppHeader` and `AppSidebar`. | `src/frontend/components/` |
-| Admin layout | `/admin/*` pages use a separate layout with a side menu. | `src/app/admin/layout.tsx` |
+| Member layout | One layout mounts `AppHeader`, `AppSidebar` and the sign-in check for the seven member pages in the `(shell)` route group. | `src/app/(member)/(shell)/layout.tsx` |
+| Admin layout | `/admin/*` pages use a separate layout with a side menu. It renders at once from the cached profile. | `src/app/admin/layout.tsx` |
 | Session in the browser | The user profile is cached in `localStorage` key `bnr-current-user`. It is for display only. | `src/frontend/data/rpc.ts` |
-| Session check | `useAppAuth` shows the cached profile, then calls `GET /api/auth/me`. | `src/frontend/hooks/useAppAuth.ts` |
+| Session check | `useSession` shows the cached profile, then confirms it with `GET /api/auth/me` (SWR, shared by all components, at most once a minute). | `src/frontend/hooks/useSession.ts` |
 | Styles | Tailwind CSS with a custom color palette and a `phone` screen size. | `tailwind.config.ts`, `src/app/globals.css` |
 | Fonts | Schibsted Grotesk (display) and Figtree (body) through `next/font/google`. | `src/app/layout.tsx` |
 | Icons | `lucide-react` | Many components |
-| State management | React `useState` and `useEffect` only. No global state library. | |
+| State management | React state. SWR keeps server data in memory for the open tab and clears it on logout or a 401 response. No other global state library. | `src/frontend/data/swr.tsx`, `src/frontend/data/hooks.ts` |
+| Pagination | One pager design for every list. 25 rows or 12 cards a page. | `src/frontend/components/ui/Pagination.tsx`, `src/shared/config/pagination.ts` |
 
 ## Backend architecture
 

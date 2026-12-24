@@ -33,7 +33,7 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 
 | File | Content |
 |---|---|
-| `src/app/admin/layout.tsx` | Layout, menu, top bar. Calls `GET /api/auth/me` for the profile. |
+| `src/app/admin/layout.tsx` | Layout, menu, top bar. Renders at once from the cached profile; `useSession` confirms it with `GET /api/auth/me`. |
 | `src/app/admin/page.tsx` | Dashboard |
 | `src/app/admin/reports/page.tsx` | Reports |
 | `src/app/admin/audit-logs/page.tsx` | Audit logs |

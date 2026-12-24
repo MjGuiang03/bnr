@@ -45,7 +45,7 @@ src/
 ├── app/                        Routes only. Folders in (parens) are route groups: they do not change URLs.
 │   ├── (public)/               /, /adventures, /adventures/:id, /book/:id
 │   ├── (auth)/                 /login, /register, /forgot-password, /reset-password
-│   ├── (member)/               /home, /my-bookings, /bookings/:id/*, /notifications, /profile, /saved, /settings, /support
+│   ├── (member)/               /bookings/:id/*, and in (shell)/: /home, /my-bookings, /notifications, /profile, /saved, /settings, /support
 │   ├── admin/                  /admin/* (admin only, checked by middleware)
 │   ├── api/                    Backend HTTP entry points (REST + /api/rpc)
 │   └── layout.tsx, error.tsx, loading.tsx, not-found.tsx, globals.css
@@ -67,7 +67,7 @@ src/
 │   ├── http/                   Rate limiting
 │   └── services/               Email (Resend), file storage (Cloudflare R2)
 ├── shared/                     Code safe in browser and server
-│   ├── config/                 Feature switches, upload limits
+│   ├── config/                 Feature switches, upload limits, page sizes
 │   ├── lib/                    Pure helpers (revenue maths, seats, trip dates, review rules)
 │   └── types/                  All shared TypeScript types
 └── proxy.ts                    Guards /admin/* (was middleware.ts)
@@ -108,24 +108,27 @@ src/
 
 ### Member pages: `src/app/(member)/`
 
+Seven pages are in the route group `(shell)/`. Its `layout.tsx` mounts `AppHeader`, `AppSidebar` and the sign-in check once, so moving between these pages keeps the frame and makes no new session request. The booking pages in `bookings/` are outside the group and have no sidebar.
+
 | Path | URL | Purpose | Data access |
 |---|---|---|---|
-| `home/page.tsx` | `/home` | Start page for logged-in users. Adventure rows by category. | `getAllAdventures`, `getAllDepartureBatches` |
+| `(shell)/layout.tsx` | the seven pages below | Header, sidebar, sign-in check (`useMemberGuard`). Sends signed-out users to `/login?next=` and admins to `/admin`. | `GET /api/auth/me` through `useSession` |
+| `(shell)/home/page.tsx` | `/home` | Start page for logged-in users. Adventure rows by category. | `getAllAdventures`, `getAllDepartureBatches` |
 | `bookings/[id]/page.tsx` | `/bookings/:id` | Booking voucher and status. | `getBookingById`, `GET /api/bookings/:id` |
 | `bookings/[id]/payment/page.tsx` | `/bookings/:id/payment` | Payment instructions and receipt upload. | `getSystemConfig`, `POST /api/media/presign`, `POST /api/bookings/:id/payment` |
 | `bookings/[id]/prep/page.tsx` | `/bookings/:id/prep` | Packing checklist, assembly details, waiver form. | `getWaiverByBookingId`, `POST /api/bookings/:id/waiver` |
-| `my-bookings/page.tsx` | `/my-bookings` | List of the user's bookings. Review ("Summit Logbook") form. | `GET /api/bookings?userId=`, `POST /api/reviews` |
-| `saved/page.tsx` | `/saved` | Saved adventures. | `getSavedAdventureIds`, `toggleSavedAdventure` |
-| `notifications/page.tsx` | `/notifications` | Notification list. | `getAllNotifications`, `markNotificationAsRead`, `markAllNotificationsAsRead` |
-| `profile/page.tsx` | `/profile` | Profile summary and booking counts. | `GET /api/bookings?userId=` |
-| `settings/page.tsx` | `/settings` | Edit profile and change password. | `updateUser`, `POST /api/auth/password` |
-| `support/page.tsx` | `/support` | Contact details and support tickets. | `getSystemConfig`, `getAllSupportTickets`, `createSupportTicket` |
+| `(shell)/my-bookings/page.tsx` | `/my-bookings` | List of the user's bookings. Review ("Summit Logbook") form. | `GET /api/bookings?userId=`, `POST /api/reviews` |
+| `(shell)/saved/page.tsx` | `/saved` | Saved adventures. | `getSavedAdventureIds`, `toggleSavedAdventure` |
+| `(shell)/notifications/page.tsx` | `/notifications` | Notification list. | `getAllNotifications`, `markNotificationAsRead`, `markAllNotificationsAsRead` |
+| `(shell)/profile/page.tsx` | `/profile` | Profile summary and booking counts. | `GET /api/bookings?userId=` |
+| `(shell)/settings/page.tsx` | `/settings` | Edit profile and change password. | `updateUser`, `POST /api/auth/password` |
+| `(shell)/support/page.tsx` | `/support` | Contact details and support tickets. | `getSystemConfig`, `getAllSupportTickets`, `createSupportTicket` |
 
 ### Root files: `src/app/`
 
 | Path | Purpose |
 |---|---|
-| `layout.tsx` | Root layout. Fonts, metadata, `MobileShell`. |
+| `layout.tsx` | Root layout. Fonts, metadata, `DataProvider` (SWR cache), `MobileShell`. |
 | `error.tsx`, `not-found.tsx`, `loading.tsx` | Error, 404, and loading screens. |
 | `globals.css` | Global styles and CSS variables (font sizes for phones). |
 
@@ -135,7 +138,7 @@ The middleware lets only `ADMIN` users open these pages.
 
 | Path | URL | Purpose |
 |---|---|---|
-| `layout.tsx` | `/admin/*` | Admin layout, side menu, top bar. Calls `GET /api/auth/me`. |
+| `layout.tsx` | `/admin/*` | Admin layout, side menu, top bar. Renders at once from the cached profile; `useSession` confirms it with `GET /api/auth/me`. |
 | `page.tsx` | `/admin` | Dashboard: counts, revenue, monthly chart, recent bookings. |
 | `reports/page.tsx` | `/admin/reports` | Revenue and booking reports for a period. |
 | `adventures/page.tsx` | `/admin/adventures` | Adventure list, create form, departure batches. |
@@ -179,13 +182,15 @@ The middleware lets only `ADMIN` users open these pages.
 | File | Import as | Purpose |
 |---|---|---|
 | `client.ts` | `@/frontend/data/client` | **The only data entry point for pages and components.** Re-exports `rpc.ts`. |
-| `rpc.ts` | (via `client.ts`) | Calls `POST /api/rpc`. Also `setCurrentUser`, `getCurrentUser`, `logout`, `RpcError`. |
+| `rpc.ts` | (via `client.ts`) | Calls `POST /api/rpc`. Also `setCurrentUser`, `getCurrentUser`, `logout`, `RpcError`. `setCurrentUser` tells the SWR cache when the user changes. |
+| `swr.tsx` | `@/frontend/data/swr` | `DataProvider` (SWR settings, mounted in the root layout) and `clearDataCache`. Clears all cached data on logout and on a 401 response. |
+| `hooks.ts` | `@/frontend/data/hooks` | `useRpc(name, args)` reads an RPC function through SWR (key `[name, ...args]`). `refreshRpc(...names)` reloads cached reads. `updateRpc(name, fn)` changes cached copies after a write. |
 
 ### `frontend/components/`
 
 | Folder | Files |
 |---|---|
-| `ui/` | `Dialog.tsx` (modal, bottom sheet on phones), `useConfirm.tsx` (replaces `window.confirm`), `DragScroll.tsx` (drag/wheel/swipe strip) |
+| `ui/` | `Dialog.tsx` (modal, bottom sheet on phones), `useConfirm.tsx` (replaces `window.confirm`), `DragScroll.tsx` (drag/wheel/swipe strip), `Pagination.tsx` (the one pager, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput.tsx` (search box with a clear button; Escape clears) |
 | `layout/` | `MobileShell.tsx` (phone shell: top bar, bottom tabs, "More" sheet), `AppHeader.tsx`, `AppSidebar.tsx`, `Footer.tsx` |
 | `auth/` | `AuthModal.tsx` (login/registration panel), `AuthCard.tsx` (frame for password pages), `EmailVerifyNotice.tsx` |
 | `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
@@ -196,7 +201,12 @@ The middleware lets only `ADMIN` users open these pages.
 
 | File | Purpose |
 |---|---|
-| `useAppAuth.ts` | Current user for member pages. Confirms the session with `GET /api/auth/me`. Sends expired sessions to `/login`. |
+| `useSession.ts` | `useSession`: the session from `GET /api/auth/me` through SWR, shared by every component, checked at most once a minute. `useCachedProfile`: the stored profile, read without a hydration mismatch. |
+| `useAppAuth.ts` | `useAppAuth`: current user, `logout`, `updateUser`. `useMemberGuard`: sends signed-out users to `/login?next=` and admins to `/admin`. |
+| `useUnreadCount.ts` | Unread count for the bells (SWR, every 60 seconds). `notificationsChanged()` refreshes it. |
+| `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card. `toggle` shows the change at once and undoes it on error. |
+| `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. |
+| `useDebouncedValue.ts` | The value after typing stops for 300 ms (for server search). |
 | `usePhone.ts` | `usePhone`, `isPhone`, `prefersReducedMotion`. |
 | `useSheetDrag.ts` | Drag to close a bottom sheet. |
 | `useOnline.ts` | Browser online status. |
@@ -216,6 +226,7 @@ The middleware lets only `ADMIN` users open these pages.
 |---|---|---|
 | `index.ts` | `@/backend/data` | **The only data entry point for API routes.** Re-exports `prisma/`. |
 | `prisma/index.ts` | (via `index.ts`) | Barrel for the Postgres implementation. |
+| `cached.ts` | `@/backend/data/cached` | Public reads in the Next.js data cache (tags `adventures`, `videos`, `departures`, `config`) and `invalidate(...tags)` ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)). |
 | `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`. |
 | `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). |
 | `prisma/users.ts` | | Users, login lookup, roles. |
@@ -245,6 +256,7 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 |---|---|
 | `config/features.ts` | Feature switches: `EMAIL_AUTH_ENABLED`, `ADMIN_TODO_ENABLED`, `PUSH_ENABLED` (from `VAPID_PUBLIC_KEY`). |
 | `config/uploadLimits.ts` | `MAX_VIDEO_BYTES` (100 MB), `MAX_IMAGE_BYTES` (10 MB), `uploadSizeError`. |
+| `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
 
