@@ -37,9 +37,12 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `/admin/reports` asks the server for the figures of one period (`getReportsSummary`). Export CSV asks the server for the file (`exportBookingsCsv`) only when clicked. Changing the period keeps the last figures on screen, dimmed, until the new ones arrive.
 - Dashboard and report months and days are Philippine calendar days. Before, they followed the time zone of the admin's device.
 - In the CSV export, a trip title that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps do not run it as a formula.
+- `/admin/bookings` loads 25 rows at a time from the server (`listBookings`), with the tab counts and the verified revenue, in place of every booking, receipt and user. The search runs on the server, 300 ms after typing stops; the last rows stay on screen, dimmed, until the new ones arrive. The booking dialog loads its own data (`getBookingDetail`). Approve, reject and cancel reload only the open booking and the current page.
+- Receipt images on `/admin/bookings` load only when a booking dialog is open.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
+- Receipt images from the private R2 bucket were blocked by the Content Security Policy: they open through a signed link on `*.r2.cloudflarestorage.com`, which `img-src` did not allow. `next.config.js` now allows it.
 
 ### Related Decisions
 - [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md), [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)

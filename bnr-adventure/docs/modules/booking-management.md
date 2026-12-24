@@ -20,7 +20,7 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | `src/app/(public)/book/[id]/page.tsx` | Old URL. Redirects to `/adventures/:id?book=1`. |
 | `src/app/(member)/bookings/[id]/page.tsx` | Voucher and status |
 | `src/app/(member)/(shell)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form |
-| `src/app/admin/bookings/page.tsx` | Admin booking list and payment review |
+| `src/app/admin/bookings/page.tsx` | Admin booking list and payment review. One page at a time from the server (`listBookings`); the dialog loads `getBookingDetail`. |
 | `src/app/admin/page.tsx` | Dashboard with status change |
 | `src/app/api/bookings/route.ts` | `GET`, `POST` |
 | `src/app/api/bookings/[id]/route.ts` | `GET`, `PUT` |
@@ -49,6 +49,7 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | PUT | `/api/bookings/:id` | Owner (cancel only) or staff |
 | RPC | `getBookingById`, `getBookingsByUser` | Owner or staff |
 | RPC | `getAllBookings` | Staff |
+| RPC | `listBookings`, `getBookingDetail` | Admin |
 | RPC | `updateBookingStatus` | Owner (cancel only) or staff. Staff changes are audited. |
 
 Details: [API reference](../api/api-reference.md#bookings).

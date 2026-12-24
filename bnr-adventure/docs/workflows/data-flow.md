@@ -37,6 +37,7 @@ flowchart LR
 | `/notifications` | Own and `all` notifications |
 | `/admin` | `getDashboardSummary`: counts, revenue, attention items, the next 8 departures, 6 recent bookings, 4 trips, 3 announcements |
 | `/admin/reports` | `getReportsSummary(range)`; `exportBookingsCsv(range)` on Export |
+| `/admin/bookings` | `listBookings({ tab, q, page })`: 25 rows, tab counts, verified revenue; `getBookingDetail(id)` when a booking opens |
 
 ## Data copied between records
 

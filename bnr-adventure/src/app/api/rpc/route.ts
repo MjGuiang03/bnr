@@ -61,6 +61,13 @@ const videoFilters = z
 const bookingRef = z.object({ bookingId: v.id('booking') }).passthrough();
 const receiptStatus = z.enum(['verified', 'rejected'], { error: 'Choose verify or reject.' });
 const reportRange = z.enum(['30d', '90d', 'year', 'all'], { error: 'Choose a period.' });
+const pageNumber = z.number().int().min(1).max(100_000).optional();
+const searchText = z.string().max(100, 'Search is too long.').optional();
+const bookingListArgs = z.object({
+  tab: z.enum([...data.BOOKING_TABS, 'auto'], { error: 'Choose a tab.' }),
+  q: searchText,
+  page: pageNumber,
+});
 
 // Driver names and numbers are for staff; travelers get the trip without them.
 const forViewer = <T extends { drivers?: unknown }>(a: T, s: Session | null): T =>
@@ -377,6 +384,15 @@ const handlers: Record<string, Handler> = {
   exportBookingsCsv: async (s, [range]) => {
     needAdmin(s);
     return data.exportBookingsCsv(arg(reportRange, range ?? 'all'));
+  },
+  // /admin/bookings: one page with the tab counts, and the booking dialog (src/backend/data/prisma/bookingList.ts).
+  listBookings: async (s, [opts]) => {
+    needAdmin(s);
+    return data.listBookings(arg(bookingListArgs, opts ?? { tab: 'auto' }));
+  },
+  getBookingDetail: async (s, [id]) => {
+    needAdmin(s);
+    return data.getBookingDetail(arg(v.id('booking'), id));
   },
   getAllAuditLogs: async (s) => {
     needAdmin(s);

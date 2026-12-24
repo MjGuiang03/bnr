@@ -117,6 +117,8 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `getDashboardSummary` | `[]` | Every number on `/admin`, worked out on the server. Returns `DashboardSummary`. |
 | `getReportsSummary` | `[range]` (`30d`, `90d`, `year`, `all`) | The figures of `/admin/reports` for one period. Returns `ReportsSummary`. |
 | `exportBookingsCsv` | `[range]` | CSV text of the bookings made in the period. |
+| `listBookings` | `[{ tab, q?, page? }]`; `tab` is `review`, `unpaid`, `confirmed`, `cancelled`, `all` or `auto` | One page (25 rows) of `/admin/bookings`, with the tab counts and the verified revenue. `auto` opens `review` while receipts wait. Returns `BookingList`. |
+| `getBookingDetail` | `[id]` | The booking dialog: booking, joiner contact, receipts (no images), paid amount, deposit percent. Returns `BookingDetail`. |
 | `createVideo` | `[video]` | |
 | `updateVideo` | `[id, patch]` | |
 | `deleteVideo` | `[id]` | |

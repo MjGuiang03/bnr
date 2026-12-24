@@ -143,7 +143,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `reports/page.tsx` | `/admin/reports` | Revenue and booking reports for a period (`getReportsSummary`, `exportBookingsCsv`). |
 | `adventures/page.tsx` | `/admin/adventures` | Adventure list, create form, departure batches. |
 | `adventures/[id]/page.tsx` | `/admin/adventures/:id` | Edit or delete one adventure. |
-| `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review. Supports `?tab=review` and `?booking=<id>`. |
+| `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review, 25 rows a page from the server (`listBookings`), search, booking dialog (`getBookingDetail`). Supports `?tab=review` and `?booking=<id>`. |
 | `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
 | `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": manifest for each departure, waivers, check-in. |
 | `videos/page.tsx` | `/admin/videos` | Upload and manage videos. |
@@ -235,6 +235,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `prisma/departures.ts` | | Departure batches. |
 | `prisma/notifications.ts`, `announcements.ts`, `waivers.ts`, `reviews.ts`, `savedAdventures.ts`, `auditLogs.ts`, `systemConfig.ts`, `supportTickets.ts`, `videos.ts` | | One domain each. |
 | `prisma/reports.ts` | | `getDashboardSummary`, `getReportsSummary`, `exportBookingsCsv`: admin figures worked out on the server. |
+| `prisma/bookingList.ts` | | `listBookings` (one page of `/admin/bookings`, tab counts in one query, text search in SQL) and `getBookingDetail`. |
 
 To add a data function: write it in the matching `prisma/<domain>.ts` (the barrels re-export it), add a wrapper in `frontend/data/rpc.ts` if pages call it, then allow it in `app/api/rpc/route.ts`.
 

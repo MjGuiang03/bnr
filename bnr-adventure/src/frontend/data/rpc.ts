@@ -23,6 +23,9 @@ import type {
   DashboardSummary,
   ReportRange,
   ReportsSummary,
+  BookingTab,
+  BookingList,
+  BookingDetail,
 } from '@/shared/types';
 
 export class RpcError extends Error {
@@ -79,6 +82,10 @@ export const getAllBookings = () => rpc<Booking[]>('getAllBookings');
 export const getBookingsByUser = (userId: string) => rpc<Booking[]>('getBookingsByUser', userId);
 export const updateBookingStatus = (id: string, status: 'confirmed' | 'pending' | 'completed' | 'cancelled') =>
   rpc<boolean>('updateBookingStatus', id, status);
+/** Admin: one page of /admin/bookings with the tab counts. tab 'auto' opens "To review" while receipts wait. */
+export const listBookings = (opts: { tab: BookingTab | 'auto'; q?: string; page?: number }) => rpc<BookingList>('listBookings', opts);
+/** Admin: the booking dialog (booking, joiner, receipts without images, paid, deposit percent). */
+export const getBookingDetail = (id: string) => rpc<BookingDetail | null>('getBookingDetail', id);
 
 // --- Announcements ---
 export const createAnnouncement = (

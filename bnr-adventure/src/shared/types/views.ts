@@ -1,6 +1,6 @@
 // Shapes of the composite reads that pages get from /api/rpc. Each carries only the fields its page
 // shows, so a page makes one small request instead of loading whole tables.
-import type { Adventure, Announcement, Booking, DepartureBatch } from './index';
+import type { Adventure, Announcement, Booking, DepartureBatch, PaymentReceipt, User } from './index';
 import type { MonthRevenue } from '@/shared/lib/revenue';
 
 /** One page of a server-paged list (ADR-034). `counts` holds the totals for the tabs or filters. */
@@ -77,4 +77,35 @@ export interface ReportsSummary {
   /** [category, revenue], largest first. */
   categories: [string, number][];
   coordinators: { id: string; name: string; led: number; upcoming: number; guided: number }[];
+}
+
+/** Tabs of /admin/bookings. */
+export type BookingTab = 'review' | 'unpaid' | 'confirmed' | 'cancelled' | 'all';
+
+/** One row of /admin/bookings. */
+export interface BookingListRow
+  extends Pick<Booking, 'id' | 'userId' | 'adventureTitle' | 'participantCount' | 'price' | 'date' | 'status' | 'paymentStatus' | 'createdAt'> {
+  /** The first joiner's name, shown when the account has no name. */
+  leadName?: string;
+  joinerName?: string;
+  joinerEmail?: string;
+  /** Sum of the booking's verified receipts. */
+  paid: number;
+}
+
+export interface BookingList extends Paged<BookingListRow, BookingTab> {
+  /** The tab of these rows: the one asked for, or for 'auto' "review" while receipts wait, else "all". */
+  tab: BookingTab;
+  /** Sum of all verified receipts. */
+  revenue: number;
+}
+
+/** The booking dialog of /admin/bookings. */
+export interface BookingDetail {
+  booking: Booking;
+  joiner: Pick<User, 'name' | 'email' | 'phone' | 'emergencyContact' | 'createdAt'> | null;
+  /** Newest first. receiptUrl opens the image through /api/media/receipt. */
+  receipts: PaymentReceipt[];
+  paid: number;
+  depositPercentage: number;
 }

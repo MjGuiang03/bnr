@@ -9,7 +9,8 @@ const csp = [
   // 'wasm-unsafe-eval' lets the receipt OCR engine compile its WebAssembly; it does not allow JS eval.
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://images.unsplash.com https://*.r2.dev",
+  // *.r2.cloudflarestorage.com: payment receipts open through a short-lived signed link to the private bucket.
+  "img-src 'self' data: blob: https://images.unsplash.com https://*.r2.dev https://*.r2.cloudflarestorage.com",
   // Trip and landing videos may be pasted links to any https host.
   "media-src 'self' blob: https:",
   "font-src 'self'",
