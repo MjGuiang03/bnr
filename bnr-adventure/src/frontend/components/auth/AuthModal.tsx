@@ -137,7 +137,8 @@ export default function AuthModal({
         isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
       aria-hidden={!isOpen}
-      {...(!isOpen ? ({ inert: '' } as any) : {})}
+      // React 19 reads inert as a boolean: '' would mean false and leave the closed form focusable.
+      inert={!isOpen}
     >
       {/* Dimmed backdrop */}
       <div
