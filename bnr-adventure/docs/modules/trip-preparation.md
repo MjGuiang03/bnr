@@ -21,6 +21,7 @@ This module helps travelers prepare for a trip and helps admins manage joiners o
 | File | Content |
 |---|---|
 | `src/app/(member)/bookings/[id]/prep/page.tsx` | Tabs: `checklist`, `assembly`, `waiver`. Calls `POST /api/bookings/:id/waiver`. |
+| `src/frontend/components/admin/TripLogisticsFields.tsx` | Admin fields for pickup points and the jump-off |
 | `src/app/admin/coordinators/page.tsx` | "Joiner list" page: manifest by batch, waivers, check-in |
 | `src/app/api/bookings/[id]/waiver/route.ts` | `GET`, `POST` |
 | `src/backend/data/prisma/` | `submitWaiver`, `getWaiverByBookingId`, `getAllWaivers`, `toggleBookingCheckIn` |
@@ -36,6 +37,18 @@ This module helps travelers prepare for a trip and helps admins manage joiners o
 
 `BookingWaiver`, `Booking.waiverSigned`, `Booking.checkedIn`.
 
+The prep page also reads data that admins set:
+
+| Shown as | Source | Set in |
+|---|---|---|
+| Packing checklist ("What to bring") | `Adventure.requirements` | Trip form, "Packing & assembly" section, "Packing checklist" |
+| Pickup points | `Adventure.pickupPoints`, sorted by time with `sortPickups` | Trip form, "Packing & assembly" section, "Pickup points" |
+| Jump-off | `Adventure.jumpOff` | Trip form, "Packing & assembly" section, "Jump-off" |
+
+An open trip must have the first three. Only a draft can leave them empty. See [Adventure management](adventure-management.md#8-validation-rules).
+| Coordinator | `DepartureBatch.coordinatorName` of the booking's departure | Departure dates |
+| Trail emergency hotline | `SystemConfig.emergencyHotline` | Settings |
+
 ## 6. API endpoints
 
 | Method | Path or RPC | Access |
@@ -43,6 +56,7 @@ This module helps travelers prepare for a trip and helps admins manage joiners o
 | GET | `/api/bookings/:id/waiver` | Owner or staff |
 | POST | `/api/bookings/:id/waiver` | Owner or staff |
 | RPC | `getWaiverByBookingId`, `submitWaiver` | Owner or staff |
+| RPC | `getAdventureById`, `getDepartureBatchById`, `getSystemConfig` | Public. `getAdventureById` returns `null` for an inactive trip if the user is not staff. |
 | RPC | `getAllWaivers` | Staff |
 | RPC | `toggleBookingCheckIn` | Staff. Audit log `Checked in joiner` or `Undid check-in`. |
 
@@ -74,8 +88,11 @@ Response `201`: `{ "message": "Waiver saved", "waiver": { ... } }`.
 
 - One booking has a maximum of one waiver (unique `bookingId`). A booking with many joiners still has one waiver.
 - A second submit replaces the first waiver.
-- The checklist state is kept in React state only. The page does not save it to the server or to `localStorage`. A page reload resets the checklist. **Verified** by reading the page.
-- The assembly tab shows fixed text from the page source. It is not data from the database. The text says that a Viber or WhatsApp group opens 48 hours before jump-off.
+- The checklist items are the trip's `requirements`. The ticks are saved in `localStorage` under `bnr-packing-<bookingId>`, on that device only. A tick for an item that the admin removed is not counted.
+- With no `requirements`, the checklist tab says the gear list is not posted yet. Pickup points and the jump-off have the same kind of message.
+- The assembly tab shows the pickup points, the jump-off, the coordinator, and the hotline from the table in section 5. Each place has an "Open in Google Maps" link (a Maps search for the place text).
+- The coordinator block is shown only when the booking has a departure. The hotline is shown only when Settings has one.
+- The text that a Viber or WhatsApp group opens 48 hours before jump-off is fixed text in the page source.
 - The joiner list makes one manifest entry for each joiner name in each booking of a batch.
 - Check-in is for the whole booking, not for each joiner.
 
@@ -93,6 +110,8 @@ Response `201`: `{ "message": "Waiver saved", "waiver": { ... } }`.
 
 - Only one waiver for each booking, not one for each joiner.
 - Check-in is for each booking, not for each joiner.
-- Assembly information is fixed text. Itinerary data is **not yet implemented**.
+- Itinerary data is **not yet implemented**.
+- Checklist ticks are not synced between devices.
+- The pickup points and the jump-off belong to the trip, not to one departure. All departures of a trip show the same ones.
 - The waiver has medical data. Access is limited to the owner and staff. Encryption at rest is **not documented**.
 - The page name in the admin menu is "Joiner list", but the URL is `/admin/coordinators`.

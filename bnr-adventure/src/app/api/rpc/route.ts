@@ -79,7 +79,12 @@ const handlers: Record<string, Handler> = {
     const f = arg(videoFilters, filters ?? undefined);
     return data.getAllVideos(isStaff(s) ? f : { ...f, activeOnly: true });
   },
-  getAllReviews: async (_s, [adventureId]) => data.getAllReviews(arg(v.id('trip').optional(), adventureId ?? undefined)),
+  // Reviews are private feedback: admins read them all, a traveler reads only their own.
+  getAllReviews: async (s, [adventureId]) => {
+    const me = needUser(s);
+    const reviews = await data.getAllReviews(arg(v.id('trip').optional(), adventureId ?? undefined));
+    return isAdmin(me) ? reviews : reviews.filter((r) => r.userId === me.id);
+  },
   getSystemConfig: async () => data.getSystemConfig(),
 
   // --- Signed-in traveler (own data only) ---
@@ -138,13 +143,15 @@ const handlers: Record<string, Handler> = {
     const { bookingId } = arg(bookingRef, waiver);
     const fields = arg(v.waiverSchema, waiver);
     const { booking } = await ownBooking(s, bookingId);
-    return data.submitWaiver({
+    const saved = await data.submitWaiver({
       ...fields,
       bookingId,
       userId: booking.userId,
       medicalConditions: fields.medicalConditions || 'None',
       allergies: fields.allergies || 'None',
     });
+    await notices.waiverSigned(booking);
+    return saved;
   },
   getAllNotifications: async (s, [userId]) => {
     const me = needUser(s);
@@ -169,18 +176,19 @@ const handlers: Record<string, Handler> = {
   createReview: async (s, [review]) => {
     const me = needUser(s);
     const r = arg(v.reviewSchema, review);
-    // A review tied to a booking must be the reviewer's own booking.
-    if (r.bookingId) {
-      const b = await data.getBookingById(r.bookingId);
-      if (!b || b.userId !== me.id) throw new Denied('Not allowed.');
-    }
-    return data.createReview({
+    // The review must be for the reviewer's own booking.
+    const b = await data.getBookingById(r.bookingId);
+    if (!b || b.userId !== me.id) throw new Denied('Not allowed.');
+    // createReview checks the rest (trip over, one review per booking) and throws messages to show.
+    const created = await data.createReview({
       ...r,
       adventureTitle: r.adventureTitle || 'Expedition',
       summitDate: r.summitDate || new Date().toISOString().split('T')[0],
       userId: me.id,
       userName: me.name,
     });
+    await notices.reviewPosted(created);
+    return created;
   },
   updateUser: async (s, [userId, patch]) => {
     const me = needUser(s);
@@ -262,14 +270,22 @@ const handlers: Record<string, Handler> = {
   },
   createAdventure: async (s, [adv]) => {
     const me = needAdmin(s);
-    const a = await data.createAdventure(arg(v.adventureSchema, adv) as any, me.id);
+    const input = arg(v.adventureSchema, adv);
+    arg(v.publishCheckSchema, input); // an open trip needs its packing & assembly details; a draft doesn't
+    const a = await data.createAdventure(input as any, me.id);
     audit(me, 'Created adventure', 'adventure', a.id, a.title);
     return a;
   },
   updateAdventure: async (s, [id, patch]) => {
     const me = needAdmin(s);
     const advId = arg(v.id('trip'), id);
-    const a = await data.updateAdventure(advId, arg(v.adventureUpdateSchema, patch) as any);
+    const changes = arg(v.adventureUpdateSchema, patch);
+    // Publishing, or changing the packing & assembly details, is checked against the whole trip.
+    if (['active', 'requirements', 'pickupPoints', 'jumpOff'].some((k) => k in changes)) {
+      const current = await data.getAdventureById(advId);
+      if (current) arg(v.publishCheckSchema, { ...current, ...changes });
+    }
+    const a = await data.updateAdventure(advId, changes as any);
     if (a) audit(me, 'Updated adventure', 'adventure', advId, a.title);
     return a;
   },
@@ -300,7 +316,7 @@ const handlers: Record<string, Handler> = {
     const r = await data.updatePaymentReceiptStatus(receiptId, next, why);
     if (r) {
       audit(me, next === 'verified' ? 'Verified payment' : 'Rejected payment', 'payment', receiptId,
-        `${r.adventureTitle} ₱${r.amount.toLocaleString()} ref ${r.referenceNumber}${why ? `: ${why}` : ''}`);
+        `${r.adventureTitle} ₱${r.amount.toLocaleString()}${r.referenceNumber ? ` ref ${r.referenceNumber}` : ''}${why ? `: ${why}` : ''}`);
       await notices.paymentReviewed(r);
     }
     return r;

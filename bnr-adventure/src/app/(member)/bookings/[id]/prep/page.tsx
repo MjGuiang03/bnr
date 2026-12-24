@@ -16,15 +16,36 @@ import {
   Luggage,
   CheckSquare,
   Square,
+  Footprints,
 } from 'lucide-react';
-import { Booking, BookingWaiver } from '@/shared/types';
-import { getBookingById, getWaiverByBookingId, submitWaiver } from '@/frontend/data/client';
+import { Adventure, Booking, BookingWaiver } from '@/shared/types';
+import {
+  getBookingById,
+  getWaiverByBookingId,
+  submitWaiver,
+  getAdventureById,
+  getDepartureBatchById,
+  getSystemConfig,
+} from '@/frontend/data/client';
+import { sortPickups } from '@/shared/lib/tripDate';
 
 import { waiverSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
 import { ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import { nameChars, phoneChars } from '@/frontend/lib/inputFilters';
+
+/** A Google Maps search for a place name, as the admin wrote it. */
+const mapsUrl = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+
 export default function BookingPreparationPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -33,11 +54,22 @@ export default function BookingPreparationPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'checklist' | 'assembly' | 'waiver'>('checklist');
 
-  // Checklist state
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({
-    item_water: true,
-    item_headlamp: true,
-  });
+  // Trip details the admin sets: gear list, pickup points and jump-off on the trip,
+  // the coordinator on the departure, the hotline in Settings.
+  const [adventure, setAdventure] = useState<Adventure | null>(null);
+  const [coordinatorName, setCoordinatorName] = useState('');
+  const [hotline, setHotline] = useState('');
+
+  // Checklist ticks, kept on this device for each booking.
+  const packKey = `bnr-packing-${params.id}`;
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      setCheckedItems(JSON.parse(localStorage.getItem(packKey) || '{}'));
+    } catch {
+      setCheckedItems({});
+    }
+  }, [packKey]);
 
   // Waiver form state
   const [participantName, setParticipantName] = useState('');
@@ -79,7 +111,15 @@ export default function BookingPreparationPage() {
           setParticipantName(currentUser.name || '');
         }
 
-        const waiver = await getWaiverByBookingId(b.id);
+        const [waiver, adv, batch, config] = await Promise.all([
+          getWaiverByBookingId(b.id),
+          getAdventureById(b.adventureId).catch(() => null),
+          b.batchId ? getDepartureBatchById(b.batchId).catch(() => null) : null,
+          getSystemConfig().catch(() => null),
+        ]);
+        setAdventure(adv);
+        setCoordinatorName(batch?.coordinatorName || '');
+        setHotline(config?.emergencyHotline || '');
         if (waiver) {
           setExistingWaiver(waiver);
           setEmergencyName(waiver.emergencyContactName);
@@ -93,8 +133,14 @@ export default function BookingPreparationPage() {
       .finally(() => setLoading(false));
   }, [params.id, router]);
 
-  const toggleCheck = (id: string) => {
-    setCheckedItems((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleCheck = (item: string) => {
+    const next = { ...checkedItems, [item]: !checkedItems[item] };
+    setCheckedItems(next);
+    try {
+      localStorage.setItem(packKey, JSON.stringify(next));
+    } catch {
+      // Private mode or full storage: ticks still work until the page is left.
+    }
   };
 
   const handleWaiverSubmit = async (e: React.FormEvent) => {
@@ -142,41 +188,12 @@ export default function BookingPreparationPage() {
     }
   };
 
-  const packingSections = [
-    {
-      title: 'Mandatory trail gear',
-      items: [
-        { id: 'item_headlamp', label: 'Headlamp with extra batteries (Assault starts before dawn)' },
-        { id: 'item_water', label: 'Hydration: 2L to 3L water bladder or insulated bottles' },
-        { id: 'item_shoes', label: 'Sturdy trail hiking shoes with grippy lug soles' },
-        { id: 'item_poncho', label: 'Rain jacket or heavy-duty outdoor poncho' },
-        { id: 'item_whistle', label: 'Emergency rescue whistle (attached to chest strap)' },
-      ],
-    },
-    {
-      title: 'Apparel & Layering',
-      items: [
-        { id: 'item_dryfit', label: 'Moisture-wicking dry-fit base layer shirt (avoid pure cotton)' },
-        { id: 'item_fleece', label: 'Thermal fleece or windbreaker jacket for summit ridge chill' },
-        { id: 'item_pants', label: 'Breathable trekking pants or leggings' },
-        { id: 'item_socks', label: 'Thick wool/hiking socks + 1 dry spare pair' },
-        { id: 'item_hat', label: 'Wide-brim trail hat or neck gaiter (buff)' },
-      ],
-    },
-    {
-      title: 'Trail Fuel & Essentials',
-      items: [
-        { id: 'item_trailmix', label: 'High-calorie trail mix, nuts, dates, and chocolate bars' },
-        { id: 'item_electrolytes', label: 'Oral rehydration salts / electrolyte powder packets' },
-        { id: 'item_trashbag', label: 'Heavy trash bag for Leave-No-Trace (all trash taken back)' },
-        { id: 'item_cash', label: 'Small cash bills (₱20, ₱50, ₱100) for local community shower & tips' },
-      ],
-    },
-  ];
-
-  const totalChecklistItems = packingSections.reduce((sum, s) => sum + s.items.length, 0);
-  const totalChecked = Object.values(checkedItems).filter(Boolean).length;
-  const checklistPct = Math.round((totalChecked / totalChecklistItems) * 100);
+  const gear = adventure?.requirements ?? [];
+  const pickups = sortPickups(adventure?.pickupPoints ?? []);
+  const jumpOff = adventure?.jumpOff?.place ? adventure.jumpOff : null;
+  const totalChecklistItems = gear.length;
+  const totalChecked = gear.filter((item) => checkedItems[item]).length;
+  const checklistPct = totalChecklistItems ? Math.round((totalChecked / totalChecklistItems) * 100) : 0;
 
   if (loading) return <PrepSkeleton />;
 
@@ -210,17 +227,21 @@ export default function BookingPreparationPage() {
 
           {/* Progress Strip */}
           <div className="mt-6 pt-5 phone:mt-4 phone:pt-4 border-t border-forest/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-forest">
-                Gear Preparation Progress: {totalChecked} of {totalChecklistItems} items ({checklistPct}%)
-              </span>
-              <div className="w-64 phone:w-full bg-sand h-2 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-forest rounded-full transition-colors duration-300"
-                  style={{ width: `${checklistPct}%` }}
-                />
+            {totalChecklistItems > 0 ? (
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-forest">
+                  Gear Preparation Progress: {totalChecked} of {totalChecklistItems} items ({checklistPct}%)
+                </span>
+                <div className="w-64 phone:w-full bg-sand h-2 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-forest rounded-full transition-colors duration-300"
+                    style={{ width: `${checklistPct}%` }}
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              <span className="text-xs text-muted">No gear list posted for this trip yet.</span>
+            )}
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted">Safety Waiver:</span>
@@ -261,92 +282,107 @@ export default function BookingPreparationPage() {
 
         {/* ── TAB 1: CHECKLIST ── */}
         {activeTab === 'checklist' && (
-          <div className="space-y-6">
-            {packingSections.map((section, idx) => (
-              <div
-                key={idx}
-                className="bg-white rounded-2xl border border-forest/10 p-6 phone:p-4 shadow-sm space-y-3"
-              >
-                <h3 className="font-display text-base font-semibold text-forest pb-2 border-b border-forest/10">
-                  {section.title}
-                </h3>
-                <div className="space-y-2">
-                  {section.items.map((item) => {
-                    const isChecked = Boolean(checkedItems[item.id]);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => toggleCheck(item.id)}
-                        className={`w-full p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-colors ${
-                          isChecked
-                            ? 'bg-sand/60 border-forest/20 text-forest'
-                            : 'bg-white border-gray-200 text-muted hover:border-forest/30'
-                        }`}
-                      >
-                        {isChecked ? (
-                          <CheckSquare className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-                        ) : (
-                          <Square className="w-5 h-5 text-gray-400 shrink-0 mt-0.5" />
-                        )}
-                        <span className={`text-xs phone:text-sm font-medium leading-relaxed ${isChecked ? 'line-through opacity-75' : ''}`}>
-                          {item.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+          <div className="bg-white rounded-2xl border border-forest/10 p-6 phone:p-4 shadow-sm space-y-3">
+            <h3 className="font-display text-base font-semibold text-forest pb-2 border-b border-forest/10">
+              What to bring
+            </h3>
+            {gear.length > 0 ? (
+              <div className="space-y-2">
+                {gear.map((item, i) => {
+                  const isChecked = Boolean(checkedItems[item]);
+                  return (
+                    <button
+                      key={`${i}:${item}`}
+                      type="button"
+                      aria-pressed={isChecked}
+                      onClick={() => toggleCheck(item)}
+                      className={`w-full p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-colors ${
+                        isChecked
+                          ? 'bg-sand/60 border-forest/20 text-forest'
+                          : 'bg-white border-gray-200 text-muted hover:border-forest/30'
+                      }`}
+                    >
+                      {isChecked ? (
+                        <CheckSquare className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                      ) : (
+                        <Square className="w-5 h-5 text-gray-400 shrink-0 mt-0.5" />
+                      )}
+                      <span className={`text-xs phone:text-sm font-medium leading-relaxed ${isChecked ? 'line-through opacity-75' : ''}`}>
+                        {item}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            ))}
+            ) : (
+              <p className="text-xs text-muted">The gear list for this trip isn’t posted yet. Check back closer to the trip.</p>
+            )}
           </div>
         )}
 
         {/* ── TAB 2: ASSEMBLY & JUMP-OFF LOGISTICS ── */}
         {activeTab === 'assembly' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Assembly Point Card */}
+            {/* Pickup points */}
             <div className="bg-white rounded-2xl border border-forest/10 p-6 sm:p-7 phone:p-4 shadow-sm space-y-4">
-              <span className="text-xs font-semibold text-clay block">
-                Jump-Off Operations
-              </span>
+              <span className="text-xs font-semibold text-clay block">Assembly</span>
               <h3 className="font-display text-xl font-semibold text-forest">
-                Assembly &amp; Meetup Point
+                {pickups.length > 1 ? 'Pickup points' : 'Pickup point'}
               </h3>
-
-              <div className="p-4 rounded-2xl bg-sand border border-forest/10 space-y-2 text-xs">
-                <div className="flex justify-between phone:gap-4 phone:text-right phone:[&>:first-child]:shrink-0">
-                  <span className="text-muted">Meetup Location:</span>
-                  <span className="font-semibold text-forest">Greenfield District, Shaw Blvd</span>
-                </div>
-                <div className="flex justify-between phone:gap-4 phone:text-right phone:[&>:first-child]:shrink-0">
-                  <span className="text-muted">Assembly Call Time:</span>
-                  <span className="font-semibold text-amber-700">02:00 AM (Departure: 02:30 AM)</span>
-                </div>
-                <div className="flex justify-between phone:gap-4 phone:text-right phone:[&>:first-child]:shrink-0">
-                  <span className="text-muted">Van / Transport:</span>
-                  <span className="font-semibold text-forest">Air-Conditioned Van (Included)</span>
-                </div>
-              </div>
-
-              <p className="text-xs text-forest/75 leading-relaxed">
-                Vans leave strictly on schedule to clear DENR registration checkpoints before trail entry opens. Please arrive at least 15 minutes prior to call time.
-              </p>
-
-              <div className="pt-2">
-                <a
-                  href="https://maps.google.com/?q=Greenfield+District+Mandaluyong"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-forest text-white text-xs font-semibold hover:bg-forest-deep transition-colors"
-                >
-                  <MapPin className="w-4 h-4 text-moss" />
-                  Open in Google Maps / Waze
-                </a>
-              </div>
+              {pickups.length > 0 ? (
+                <ul className="space-y-3">
+                  {pickups.map((pt, i) => (
+                    <li key={i} className="p-4 rounded-2xl bg-sand border border-forest/10 space-y-1.5 text-xs">
+                      <div className="flex justify-between gap-4">
+                        <span className="font-semibold text-forest">{pt.place}</span>
+                        {pt.time && <span className="shrink-0 font-semibold text-amber-700">{pt.time}</span>}
+                      </div>
+                      {pt.notes && <p className="text-forest/75 leading-relaxed">{pt.notes}</p>}
+                      <a
+                        href={mapsUrl(pt.place)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tap inline-flex items-center gap-1.5 font-semibold text-forest hover:text-clay"
+                      >
+                        <MapPin className="w-3.5 h-3.5" /> Open in Google Maps
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">Pickup points for this trip aren’t posted yet. Check back closer to the trip.</p>
+              )}
             </div>
 
-            {/* Lead Coordinator Card */}
+            {/* Jump-off */}
             <div className="bg-white rounded-2xl border border-forest/10 p-6 sm:p-7 phone:p-4 shadow-sm space-y-4">
+              <span className="text-xs font-semibold text-clay block">Trailhead</span>
+              <h3 className="font-display text-xl font-semibold text-forest">Jump-off</h3>
+              {jumpOff ? (
+                <div className="p-4 rounded-2xl bg-sand border border-forest/10 space-y-1.5 text-xs">
+                  <div className="flex justify-between gap-4">
+                    <span className="flex items-start gap-1.5 font-semibold text-forest">
+                      <Footprints className="w-3.5 h-3.5 shrink-0 mt-px" /> {jumpOff.place}
+                    </span>
+                    {jumpOff.time && <span className="shrink-0 font-semibold text-amber-700">{jumpOff.time}</span>}
+                  </div>
+                  {jumpOff.notes && <p className="whitespace-pre-line text-forest/75 leading-relaxed">{jumpOff.notes}</p>}
+                  <a
+                    href={mapsUrl(jumpOff.place!)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tap inline-flex items-center gap-1.5 font-semibold text-forest hover:text-clay"
+                  >
+                    <MapPin className="w-3.5 h-3.5" /> Open in Google Maps
+                  </a>
+                </div>
+              ) : (
+                <p className="text-xs text-muted">Jump-off details for this trip aren’t posted yet. Check back closer to the trip.</p>
+              )}
+            </div>
+
+            {/* Coordinator and hotline */}
+            <div className="md:col-span-2 bg-white rounded-2xl border border-forest/10 p-6 sm:p-7 phone:p-4 shadow-sm space-y-4">
               <span className="text-xs font-semibold text-clay block">
                 Your trail guide
               </span>
@@ -354,27 +390,28 @@ export default function BookingPreparationPage() {
                 Expedition coordinator
               </h3>
 
-              <div className="flex items-center gap-4 p-4 rounded-2xl bg-sand border border-forest/10">
-                <div className="w-12 h-12 rounded-full bg-forest text-white flex items-center justify-center font-display font-semibold text-lg">
-                  MS
+              {coordinatorName && (
+                <div className="flex items-center gap-4 p-4 rounded-2xl bg-sand border border-forest/10">
+                  <div className="w-12 h-12 shrink-0 rounded-full bg-forest text-white flex items-center justify-center font-display font-semibold text-lg">
+                    {initials(coordinatorName)}
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-sm text-forest">{coordinatorName}</h4>
+                    <p className="text-xs text-muted">Leads this departure</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-semibold text-sm text-forest">Maria Santos</h4>
-                  <p className="text-xs text-muted">Licensed Mountaineering Guide • BNR</p>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 mt-1">
-                    <ShieldCheck className="w-3.5 h-3.5" /> Wilderness first aid certified
-                  </span>
-                </div>
-              </div>
+              )}
 
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between p-3 rounded-xl border border-gray-200">
-                  <span className="text-muted flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-forest" /> Coordinator Hotline:
-                  </span>
-                  <a href="tel:09178492831" className="tap font-mono font-semibold text-forest">0917 849 2831</a>
+              {hotline && (
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-200">
+                    <span className="text-muted flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-forest" /> Trail emergency hotline:
+                    </span>
+                    <a href={`tel:${hotline.replace(/[^\d+]/g, '')}`} className="tap font-mono font-semibold text-forest">{hotline}</a>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <p className="text-xs text-muted">
                 A Viber / WhatsApp coordination group will be activated 48 hours prior to jump-off.

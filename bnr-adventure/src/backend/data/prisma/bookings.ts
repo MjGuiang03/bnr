@@ -1,11 +1,14 @@
 // Bookings, Stats, Check-in
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/backend/db/prisma';
 import type { Booking } from '@/shared/types';
 import { out, outAll, batchStatus } from './shared';
+import { holdsSeats } from '@/shared/lib/seats';
 
 /**
  * Price and capacity are decided here, never by the browser.
  * A booking starts as pending/unpaid and is confirmed when its payment is verified.
+ * It takes seats on its departure only once it is paid for (holdsSeats in src/shared/lib/seats.ts, ADR-029).
  */
 export const isUniqueViolation = (err: any) => err?.code === 'P2002';
 
@@ -44,30 +47,14 @@ export async function createBooking(
       let unitPrice = adv.price;
       let departure = date;
       if (batchId) {
-        // Check and take the seats in one statement, so two people booking at once cannot overbook.
-        const claimed = await tx.$queryRaw<
-          { bookedSlots: number; maxCapacity: number; status: string; price: number; departureDate: string }[]
-        >`
-          UPDATE "DepartureBatch"
-          SET "bookedSlots" = "bookedSlots" + ${count}, "updatedAt" = now()
-          WHERE "id" = ${batchId}
-            AND "adventureId" = ${adventureId}
-            AND "status" NOT IN ('cancelled', 'completed')
-            AND "bookedSlots" + ${count} <= "maxCapacity"
-          RETURNING "bookedSlots", "maxCapacity", "status", "price", "departureDate"`;
-
-        if (!claimed.length) {
-          const batch = await tx.departureBatch.findUnique({ where: { id: batchId } });
-          if (!batch || batch.adventureId !== adventureId) throw new Error('That departure no longer exists.');
-          if (batch.status === 'cancelled' || batch.status === 'completed') throw new Error('That departure is closed.');
-          const left = Math.max(0, batch.maxCapacity - batch.bookedSlots);
+        // An unpaid booking takes no seats (ADR-029): they are taken when the payment receipt is sent.
+        // Here only check that the departure has room right now.
+        const batch = await tx.departureBatch.findUnique({ where: { id: batchId } });
+        if (!batch || batch.adventureId !== adventureId) throw new Error('That departure no longer exists.');
+        if (batch.status === 'cancelled' || batch.status === 'completed') throw new Error('That departure is closed.');
+        const left = Math.max(0, batch.maxCapacity - batch.bookedSlots);
+        if (count > left) {
           throw new Error(left ? `Only ${left} slot${left === 1 ? '' : 's'} left on this departure.` : 'This departure is sold out.');
-        }
-
-        const batch = claimed[0];
-        const status = batchStatus(batch.bookedSlots, batch.maxCapacity, batch.status);
-        if (status !== batch.status) {
-          await tx.departureBatch.update({ where: { id: batchId }, data: { status } });
         }
         unitPrice = batch.price || adv.price;
         departure = batch.departureDate;
@@ -112,37 +99,121 @@ export async function getBookingsByUser(userId: string): Promise<Booking[]> {
   return outAll<Booking>(await prisma.booking.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }));
 }
 
+type Tx = Prisma.TransactionClient;
+
+/** The booking fields that decide whether, and how many, seats it takes. */
+type SeatState = { batchId: string | null; participantCount: number; status: string; paymentStatus?: string | null };
+
+/** Who is taking the seats, which decides the message when too few are left. */
+export type SeatReason = 'pay' | 'verify' | 'confirm' | 'reactivate';
+
+const seats = (n: number) => `${n} seat${n === 1 ? '' : 's'}`;
+
+function notEnoughSeats(
+  reason: SeatReason,
+  need: number,
+  batch: { status: string; maxCapacity: number; bookedSlots: number } | null
+): Error {
+  const left = batch ? Math.max(0, batch.maxCapacity - batch.bookedSlots) : 0;
+  if (reason === 'pay') {
+    // The traveler may have sent the money already, so always say what to do next.
+    const contact = 'If you already sent the money, contact support.';
+    if (!batch) return new Error(`That departure no longer exists. ${contact}`);
+    if (batch.status === 'cancelled' || batch.status === 'completed') return new Error(`That departure is closed. ${contact}`);
+    if (!left) return new Error(`This departure filled up: other joiners paid for the last seats first. ${contact}`);
+    return new Error(`Only ${seats(left)} left on this departure, but this booking is for ${need}. ${contact}`);
+  }
+  if (reason === 'reactivate') {
+    if (!batch) return new Error('That departure no longer exists, so this cancelled booking can’t be reactivated.');
+    if (batch.status === 'cancelled') return new Error('That departure is cancelled, so this booking can’t be reactivated.');
+    return new Error(
+      `This cancelled booking needs ${seats(need)} to be reactivated, but ` +
+        (left ? `only ${left} ${left === 1 ? 'is' : 'are'} left on the departure.` : 'the departure is sold out.')
+    );
+  }
+  const action = reason === 'verify' ? 'approve this payment' : 'confirm this booking';
+  if (!batch) return new Error(`That departure no longer exists, so you can’t ${action}.`);
+  if (batch.status === 'cancelled') return new Error(`That departure is cancelled, so you can’t ${action}.`);
+  return new Error(
+    `This booking needs ${seats(need)}, but ` +
+      (left ? `only ${left} ${left === 1 ? 'is' : 'are'} left on the departure.` : 'the departure is full.') +
+      ` Add seats to the departure before you ${action.split(' ')[0]} it.`
+  );
+}
+
+/** Keeps the departure's open / almost full / sold out label in step with its seat count. */
+async function relabelBatch(tx: Tx, id: string, batch: { bookedSlots: number; maxCapacity: number; status: string }) {
+  const next = batchStatus(batch.bookedSlots, batch.maxCapacity, batch.status);
+  if (next !== batch.status) await tx.departureBatch.update({ where: { id }, data: { status: next } });
+}
+
+/** Checks and takes the seats in one statement, so two bookings paying at once cannot overbook. */
+async function takeSeats(tx: Tx, b: SeatState, reason: SeatReason): Promise<void> {
+  if (!b.batchId) return;
+  // A traveler can't pay for a finished trip; staff may still fix its records.
+  const open = reason === 'pay' ? Prisma.sql`"status" NOT IN ('cancelled', 'completed')` : Prisma.sql`"status" <> 'cancelled'`;
+  const claimed = await tx.$queryRaw<{ bookedSlots: number; maxCapacity: number; status: string }[]>`
+    UPDATE "DepartureBatch"
+    SET "bookedSlots" = "bookedSlots" + ${b.participantCount}, "updatedAt" = now()
+    WHERE "id" = ${b.batchId}
+      AND ${open}
+      AND "bookedSlots" + ${b.participantCount} <= "maxCapacity"
+    RETURNING "bookedSlots", "maxCapacity", "status"`;
+  if (!claimed.length) {
+    throw notEnoughSeats(reason, b.participantCount, await tx.departureBatch.findUnique({ where: { id: b.batchId } }));
+  }
+  await relabelBatch(tx, b.batchId, claimed[0]);
+}
+
+async function releaseSeats(tx: Tx, b: SeatState): Promise<void> {
+  if (!b.batchId) return;
+  const freed = await tx.$queryRaw<{ bookedSlots: number; maxCapacity: number; status: string }[]>`
+    UPDATE "DepartureBatch"
+    SET "bookedSlots" = GREATEST(0, "bookedSlots" - ${b.participantCount}), "updatedAt" = now()
+    WHERE "id" = ${b.batchId}
+    RETURNING "bookedSlots", "maxCapacity", "status"`;
+  if (freed.length) await relabelBatch(tx, b.batchId, freed[0]);
+}
+
+/**
+ * Locks the booking row until the transaction ends and returns it, so two changes to one booking
+ * (two receipts, a cancel during a review) run one after the other and move its seats once.
+ */
+export async function lockBooking(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${id} FOR UPDATE`;
+  return tx.booking.findUnique({ where: { id } });
+}
+
+/**
+ * Saves a status or payment change and moves the booking's seats with it: they are taken when the
+ * booking starts to hold seats and given back when it stops (holdsSeats). Too few seats left throws,
+ * which rolls back the caller's transaction. Pass the row returned by lockBooking.
+ */
+export async function changeBooking(
+  tx: Tx,
+  before: SeatState & { id: string },
+  data: { status?: string; paymentStatus?: string },
+  reason: SeatReason
+): Promise<void> {
+  const after = { ...before, ...data };
+  const had = holdsSeats(before);
+  const has = holdsSeats(after);
+  if (!had && has) await takeSeats(tx, after, reason);
+  else if (had && !has) await releaseSeats(tx, before);
+  await tx.booking.update({ where: { id: before.id }, data });
+}
+
 export async function updateBookingStatus(
   bookingId: string,
   status: 'confirmed' | 'pending' | 'completed' | 'cancelled'
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
-    const b = await tx.booking.findUnique({ where: { id: bookingId } });
+    const b = await lockBooking(tx, bookingId);
     if (!b) return false;
-
-    if (status !== 'cancelled') {
-      await tx.booking.update({ where: { id: bookingId }, data: { status } });
-      return true;
-    }
-
-    // Claim the cancel first, so two cancel requests at once free the seats only once.
-    const claimed = await tx.booking.updateMany({
-      where: { id: bookingId, status: { not: 'cancelled' } },
-      data: { status: 'cancelled' },
-    });
-    if (claimed.count === 1 && b.batchId) {
-      // Cancelling frees the seats on the departure.
-      const freed = await tx.$queryRaw<{ bookedSlots: number; maxCapacity: number; status: string }[]>`
-        UPDATE "DepartureBatch"
-        SET "bookedSlots" = GREATEST(0, "bookedSlots" - ${b.participantCount}), "updatedAt" = now()
-        WHERE "id" = ${b.batchId}
-        RETURNING "bookedSlots", "maxCapacity", "status"`;
-      if (freed.length) {
-        const batch = freed[0];
-        const next = batchStatus(batch.bookedSlots, batch.maxCapacity, batch.status);
-        if (next !== batch.status) await tx.departureBatch.update({ where: { id: b.batchId }, data: { status: next } });
-      }
-    }
+    if (b.status === status) return true;
+    // Cancelling gives back any seats; reactivating or confirming a booking takes them if it is paid for
+    // or staff confirm it, and fails when the departure has too few left.
+    await changeBooking(tx, b, { status }, b.status === 'cancelled' ? 'reactivate' : 'confirm');
     return true;
   });
 }

@@ -16,6 +16,7 @@ import {
   ClipboardList,
   Users,
   Megaphone,
+  MessageSquareText,
   LogOut,
   Shield,
   Menu,
@@ -63,6 +64,7 @@ const adminNavSections: AdminNavSection[] = [
     items: [
       { href: '/admin/users', label: 'Users and roles', icon: Users },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
+      { href: '/admin/feedback', label: 'Traveler feedback', icon: MessageSquareText },
     ],
   },
   {

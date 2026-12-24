@@ -34,7 +34,7 @@ export function pick<T extends object>(obj: any, keys: (keyof T)[]): Partial<T> 
 
 export const ADVENTURE_FIELDS: (keyof Adventure)[] = [
   'title', 'description', 'imageUrl', 'images', 'videoUrl', 'category', 'price', 'duration', 'durationLabel',
-  'maxParticipants', 'difficulty', 'location', 'includes', 'requirements', 'drivers', 'pickupPoints', 'featured', 'active', 'coordinatorId',
+  'maxParticipants', 'difficulty', 'location', 'includes', 'requirements', 'drivers', 'pickupPoints', 'jumpOff', 'featured', 'active', 'coordinatorId',
 ];
 export const BATCH_FIELDS: (keyof DepartureBatch)[] = [
   'adventureId', 'adventureTitle', 'departureDate', 'returnDate', 'coordinatorId', 'coordinatorName',
@@ -43,7 +43,7 @@ export const BATCH_FIELDS: (keyof DepartureBatch)[] = [
 export const CONFIG_FIELDS: (keyof SystemConfig)[] = [
   'organizationName', 'tagline', 'supportEmail', 'emergencyHotline', 'gcashName', 'gcashNumber',
   'mayaName', 'mayaNumber', 'bdoAccountName', 'bdoAccountNumber', 'bpiAccountName', 'bpiAccountNumber',
-  'gcashQrUrl', 'mayaQrUrl', 'bdoQrUrl', 'bpiQrUrl', 'depositPercentage', 'cancellationPolicy',
+  'gcashQrUrl', 'mayaQrUrl', 'bdoQrUrl', 'bpiQrUrl', 'enabledPaymentMethods', 'depositPercentage', 'cancellationPolicy',
 ];
 export const VIDEO_FIELDS: (keyof VideoItem)[] = ['title', 'videoUrl', 'r2Key', 'placement', 'adventureId', 'active'];
 

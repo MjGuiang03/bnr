@@ -2,22 +2,22 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { newIdempotencyKey } from '@/frontend/lib/idempotencyKey';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Calendar, AlertCircle, Minus, Plus } from 'lucide-react';
 import { getDepartureBatchesByAdventure, upsertBookingLocal, updateDepartureBatch, USE_DATABASE } from '@/frontend/data/client';
-import { Adventure, DepartureBatch } from '@/shared/types';
+import { Adventure, Booking, DepartureBatch } from '@/shared/types';
+import { holdsSeats } from '@/shared/lib/seats';
 import DragScroll from '@/frontend/components/ui/DragScroll';
 
 import { bookingFormSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
+import BookingStepper from './BookingStepper';
+import PaymentForm from './PaymentForm';
 import { nameChars } from '@/frontend/lib/inputFilters';
-const STEPS = ['Trip details', 'Payment', 'Verification'];
 
-/** Step 1 of booking (trip details). Used inside the booking modal on the adventure page. */
+/** Booking modal on the adventure page: step 1 (trip details), then step 2 (payment) in place. */
 export default function BookingForm({ adventure }: { adventure: Adventure }) {
-  const router = useRouter();
   const adventureId = adventure.id;
   const [currentUser, setCurrentUser] = useState<any>(null);
 
@@ -32,6 +32,8 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
   const idempotencyKey = useRef('');
   if (!idempotencyKey.current) idempotencyKey.current = newIdempotencyKey();
   const [formError, setFormError] = useState<string | null>(null);
+  // Set once the booking is saved; the form then shows the payment step.
+  const [reservedBooking, setReservedBooking] = useState<Booking | null>(null);
 
   useEffect(() => {
     const userStr = localStorage.getItem('bnr-current-user');
@@ -116,9 +118,10 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
       if (!res.ok) throw new Error(data.error || 'We couldn’t create your booking.');
 
       if (!USE_DATABASE) {
-        // Browser-storage mode: keep a local copy and update the seat count here.
+        // Browser-storage mode: keep a local copy, and count seats here when the booking holds them
+        // (this mode still saves bookings as confirmed, ADR-002; unpaid ones take seats at payment, ADR-029).
         await upsertBookingLocal(batchId ? { ...data, batchId } : data);
-        if (selectedBatch) {
+        if (selectedBatch && holdsSeats(data)) {
           const booked = (selectedBatch.bookedSlots || 0) + participantCount;
           await updateDepartureBatch(selectedBatch.id, {
             bookedSlots: booked,
@@ -126,7 +129,8 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
           }).catch(() => {});
         }
       }
-      router.push(`/bookings/${data.id}/payment`);
+      // The form is replaced by the payment step, so it can't book twice.
+      setReservedBooking({ ...data, batchId: data.batchId ?? batchId ?? undefined });
     } catch (err: any) {
       setFormError(err?.message || 'We couldn’t create your booking. Check your connection and try again.');
       setSubmitting(false);
@@ -140,29 +144,12 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
   const inputClass =
     'w-full py-2.5 rounded-xl bg-white border border-forest/20 text-base text-forest outline-none focus:border-forest';
 
+  // Booking saved: the same modal moves on to step 2.
+  if (reservedBooking) return <PaymentForm booking={reservedBooking} justReserved />;
+
   return (
     <div className="font-manrope text-ink">
-      {/* Stepper: this form is step 1; payment and verification follow on /bookings/[id]/payment */}
-      <ol className="mb-6 flex items-center">
-        {STEPS.map((label, idx) => (
-          <li key={label} className="flex items-center flex-1 last:flex-none">
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-7 h-7 rounded-full grid place-items-center text-xs font-semibold tabular-nums ${
-                  idx === 0 ? 'bg-forest text-white' : 'bg-forest/10 text-muted'
-                }`}
-                aria-current={idx === 0 ? 'step' : undefined}
-              >
-                {idx + 1}
-              </span>
-              <span className={`text-sm font-semibold ${idx === 0 ? 'text-forest' : 'text-muted hidden sm:inline'}`}>
-                {label}
-              </span>
-            </div>
-            {idx < STEPS.length - 1 && <div className="flex-1 h-0.5 mx-3 rounded-full bg-forest/10" />}
-          </li>
-        ))}
-      </ol>
+      <BookingStepper current={0} />
     {!currentUser && (
       <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
         <div className="flex items-center gap-2">
@@ -347,6 +334,7 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
       </button>
       </div>
     </form>
+
     </div>
   );
 }

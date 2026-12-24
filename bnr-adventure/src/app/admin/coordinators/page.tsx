@@ -153,7 +153,7 @@ export default function CoordinatorManifestsPage() {
             Joiner list
           </h1>
           <p className="text-sm text-muted mt-0.5">
-            Who's going on each departure. Check people in at the meeting point and print the list for the ranger station.
+            Who’s going on each departure. Check people in at the meeting point and print the list for the ranger station.
           </p>
         </div>
 

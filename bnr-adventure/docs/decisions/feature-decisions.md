@@ -25,7 +25,8 @@ These rules exist in the code. No record explains why.
 | Earliest free date = tomorrow | `BookingForm.tsx` |
 | One waiver for each booking (not each joiner) | Unique `BookingWaiver.bookingId` |
 | Cancellation policy is text only, not applied by code | `SystemConfig.cancellationPolicy` |
-| Unpaid bookings hold seats with no time limit | No release code |
+| Unpaid bookings hold no seats. The first to send a receipt gets them. | [ADR-029](records/ADR-029-seats-taken-at-payment.md) |
+| Reviews are private feedback for admins; one review per finished booking | [ADR-030](records/ADR-030-private-review-feedback.md) |
 
 ## Features that are not implemented
 

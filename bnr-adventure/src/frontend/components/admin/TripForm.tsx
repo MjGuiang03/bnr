@@ -4,10 +4,10 @@ import { FormEvent, KeyboardEvent, ReactNode, useState } from 'react';
 import { MapPin, Minus, Plus, X, AlertTriangle } from 'lucide-react';
 import { User } from '@/shared/types';
 
-import { adventureSchema } from '@/shared/validation';
+import { adventureSchema, withPublishRules } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
-import TripLogisticsFields from './TripLogisticsFields';
-import type { PickupPoint, TripDriver } from '@/shared/types';
+import { DriverFields, MeetupFields } from './TripLogisticsFields';
+import type { JumpOff, PickupPoint, TripDriver } from '@/shared/types';
 import FieldError from '@/frontend/components/ui/FieldError';
 type Difficulty = 'Easy' | 'Moderate' | 'Hard';
 
@@ -28,6 +28,7 @@ export interface TripDraft {
   requirements: string[];
   drivers: TripDriver[];
   pickupPoints: PickupPoint[];
+  jumpOff: JumpOff;
   active: boolean;
   featured: boolean;
 }
@@ -46,9 +47,11 @@ export const emptyTripDraft = (coordinatorId = ''): TripDraft => ({
   location: '',
   coordinatorId,
   includes: ['Accredited guide', 'DENR permits', 'Environmental fees'],
-  requirements: ['Trek shoes', '2L water', 'Trail snacks'],
+  // The admin writes the packing checklist for each trip (quick-add suggestions help).
+  requirements: [],
   drivers: [],
   pickupPoints: [],
+  jumpOff: {},
   active: true,
   featured: false,
 });
@@ -99,7 +102,10 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
   const categories = Array.from(new Set([...BASE_CATEGORIES, ...knownCategories.filter(Boolean)]));
   const duration = tripDuration(d);
   const v = useFormValidation(
-    adventureSchema.pick({ title: true, description: true, category: true, difficulty: true, price: true, location: true, includes: true, requirements: true, drivers: true, pickupPoints: true, coordinatorId: true }),
+    // Publishing needs the Packing & assembly details; a draft (Open for booking off) can skip them.
+    withPublishRules(
+      adventureSchema.pick({ title: true, description: true, category: true, difficulty: true, price: true, location: true, includes: true, requirements: true, drivers: true, pickupPoints: true, jumpOff: true, coordinatorId: true, active: true })
+    ),
     d
   );
 
@@ -318,8 +324,8 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
         </Field>
       </Section>
 
-      {/* ── Included / bring ── */}
-      <Section title="Inclusions and requirements">
+      {/* ── Included ── */}
+      <Section title="Inclusions">
         <Field label="Included in the price" as="div">
           <ChipListInput
             label="Inclusion"
@@ -330,27 +336,32 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
           />
           <FieldError {...v.errorProps('includes')} />
         </Field>
-        <Field label="Joiners should bring" as="div">
+      </Section>
+
+      {/* ── What joiners see under "Packing & assembly" in their booking ── */}
+      <Section title="Packing & assembly" hint="Joiners see these in their booking. Needed to publish. A draft can leave them empty.">
+        <Field label="Packing checklist" as="div" hint="Also shown on the trip page">
           <ChipListInput
-            label="Requirement"
+            label="Checklist item"
             values={d.requirements}
             onChange={(list) => set('requirements', list)}
             suggestions={REQUIREMENT_SUGGESTIONS}
-            placeholder="Add a requirement"
+            placeholder="Add an item, e.g. Headlamp"
           />
           <FieldError {...v.errorProps('requirements')} />
         </Field>
-      </Section>
-
-      {/* ── Drivers / pickup ── */}
-      <Section title="Drivers and pickup points">
-        <TripLogisticsFields
-          drivers={d.drivers}
+        <MeetupFields
           pickupPoints={d.pickupPoints}
-          onDrivers={(rows) => set('drivers', rows)}
+          jumpOff={d.jumpOff}
           onPickups={(rows) => set('pickupPoints', rows)}
+          onJumpOff={(j) => set('jumpOff', j)}
           v={v}
         />
+      </Section>
+
+      {/* ── Drivers (staff only) ── */}
+      <Section title="Drivers">
+        <DriverFields drivers={d.drivers} onDrivers={(rows) => set('drivers', rows)} v={v} />
       </Section>
 
       {/* ── Visibility ── */}
@@ -400,10 +411,13 @@ export default function TripForm({ coordinators, knownLocations, knownCategories
 
 /* ── Small building blocks ── */
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <fieldset className="space-y-4">
-      <legend className="mb-1 font-display text-base font-medium text-forest">{title}</legend>
+      <legend className="mb-1 font-display text-base font-medium text-forest">
+        {title}
+        {hint && <span className="mt-0.5 block font-manrope text-xs font-normal text-muted">{hint}</span>}
+      </legend>
       {children}
     </fieldset>
   );

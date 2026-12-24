@@ -2,6 +2,8 @@
 // Each reminder has a dedupe key, so running twice in a day sends nothing new.
 import { prisma } from '@/backend/db/prisma';
 import { notifyMany, onDate, type NotifyInput } from './notify';
+import { sortPickups } from '@/shared/lib/tripDate';
+import type { PickupPoint } from '@/shared/types';
 
 const DAY = 86_400_000;
 /** Unpaid bookings get one reminder once they are this old. */
@@ -33,7 +35,11 @@ export async function sendDailyReminders(now = new Date()) {
       where: { status: 'confirmed', waiverSigned: false, date: { gte: today, lte: inThreeDays } },
       select,
     }),
-    prisma.booking.findMany({ where: { status: 'confirmed', date: tomorrow }, select }),
+    // The cron runs at 8 AM Manila, after early pickups, so the night-before reminder carries the pickup time.
+    prisma.booking.findMany({
+      where: { status: 'confirmed', date: tomorrow },
+      select: { ...select, adventure: { select: { pickupPoints: true } } },
+    }),
   ]);
 
   const list: NotifyInput[] = [
@@ -41,7 +47,7 @@ export async function sendDailyReminders(now = new Date()) {
       to: [b.userId],
       type: 'payment' as const,
       title: 'Payment still needed',
-      message: `Your slot for ${b.adventureTitle}${onDate(b.date)} is on hold until we receive your payment.`,
+      message: `Your booking for ${b.adventureTitle}${onDate(b.date)} doesn’t hold a seat yet. Upload your payment to secure one before the departure fills up.`,
       linkUrl: `/bookings/${b.id}/payment`,
       dedupeKey: `remind-payment:${b.id}`,
       email: 'optional' as const,
@@ -55,15 +61,19 @@ export async function sendDailyReminders(now = new Date()) {
       dedupeKey: `remind-waiver:${b.id}`,
       email: 'optional' as const,
     })),
-    ...tripTomorrow.map((b) => ({
-      to: [b.userId],
-      type: 'booking' as const,
-      title: 'Your trip is tomorrow',
-      message: `${b.adventureTitle} leaves tomorrow. Check the meeting point and packing list.`,
-      linkUrl: `/bookings/${b.id}/prep`,
-      dedupeKey: `remind-trip:${b.id}`,
-      email: 'optional' as const,
-    })),
+    ...tripTomorrow.map((b) => {
+      const [first] = sortPickups((b.adventure?.pickupPoints ?? []) as unknown as PickupPoint[]);
+      const pickup = first ? ` First pickup: ${first.time ? `${first.time} at ` : ''}${first.place}.` : '';
+      return {
+        to: [b.userId],
+        type: 'booking' as const,
+        title: 'Your trip is tomorrow',
+        message: `${b.adventureTitle} leaves tomorrow.${pickup} Open your voucher for the pickup points and hotline.`,
+        linkUrl: `/bookings/${b.id}`,
+        dedupeKey: `remind-trip:${b.id}`,
+        email: 'optional' as const,
+      };
+    }),
   ];
   await notifyMany(list);
 

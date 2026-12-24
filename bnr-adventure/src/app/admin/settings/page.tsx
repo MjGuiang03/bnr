@@ -12,7 +12,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { getSystemConfig, updateSystemConfig, createAuditLog } from '@/frontend/data/client';
-import { SystemConfig } from '@/shared/types';
+import { SystemConfig, PaymentMethod } from '@/shared/types';
 import { systemConfigSchema, MAX_DATA_IMAGE_CHARS } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
@@ -25,6 +25,13 @@ const QR_FIELDS: { field: keyof SystemConfig; label: string }[] = [
   { field: 'mayaQrUrl', label: 'Maya' },
   { field: 'bdoQrUrl', label: 'BDO' },
   { field: 'bpiQrUrl', label: 'BPI' },
+];
+
+const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
+  { id: 'gcash', label: 'GCash' },
+  { id: 'maya', label: 'Maya' },
+  { id: 'bdo', label: 'BDO' },
+  { id: 'bpi', label: 'BPI' },
 ];
 
 export default function AdminPlatformSettingsPage() {
@@ -43,6 +50,16 @@ export default function AdminPlatformSettingsPage() {
 
   const handleChange = (field: keyof SystemConfig, value: string | number) => {
     setConfig((prev) => (prev ? { ...prev, [field]: value } : prev));
+  };
+
+  const toggleMethod = (id: PaymentMethod) => {
+    setConfig((prev) => {
+      if (!prev) return prev;
+      const current = prev.enabledPaymentMethods ?? ['gcash'];
+      const next = current.includes(id) ? current.filter((m) => m !== id) : [...current, id];
+      return { ...prev, enabledPaymentMethods: next };
+    });
+    v.touch('enabledPaymentMethods');
   };
 
   const [uploadingQr, setUploadingQr] = useState<string | null>(null);
@@ -258,6 +275,35 @@ export default function AdminPlatformSettingsPage() {
             </div>
             <FieldError {...v.errorProps('depositPercentage')} />
             </div>
+          </div>
+
+          {/* Which channels joiners see on the payment page */}
+          <div>
+            <h3 className="text-sm font-medium text-forest">Payment methods offered</h3>
+            <p className="text-sm text-muted mt-0.5 mb-3">
+              Joiners see only the methods turned on here, and only if the account number below is filled in.
+            </p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Payment methods offered">
+              {PAYMENT_METHOD_OPTIONS.map(({ id, label }) => {
+                const enabled = (config.enabledPaymentMethods ?? ['gcash']).includes(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    onClick={() => toggleMethod(id)}
+                    className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
+                      enabled ? 'border-forest bg-forest text-white' : 'border-forest/20 bg-sand/40 text-forest/70 hover:text-forest'
+                    }`}
+                  >
+                    {enabled && <CheckCircle2 className="w-4 h-4" />}
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <FieldError {...v.errorProps('enabledPaymentMethods')} />
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">

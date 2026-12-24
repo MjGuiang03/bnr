@@ -150,13 +150,22 @@ export const bookingFormSchema = z.object({
   participantNames: z.array(z.union([z.literal(''), joinerName])).min(1, 'Add at least one joiner.'),
 });
 
+/** Payment reference numbers: digits only. GCash uses 13, Maya 12; banks vary. */
+export const REFERENCE_MIN_DIGITS = 6;
+export const REFERENCE_MAX_DIGITS = 20;
+
 export const paymentSchema = z.object({
   amount: int('the amount', 1, 1_000_000),
   paymentMethod: z.enum(PAYMENT_METHODS, { error: 'Choose how you paid.' }),
-  referenceNumber: text('the reference number', 4, 40).refine(
-    (v) => /^[A-Za-z0-9-]+$/.test(v.replace(/\s/g, '')),
-    'Use only letters, numbers and dashes for the reference number.'
-  ),
+  // Optional: joiners may leave it blank, and the payment page reads it from the receipt when it can.
+  referenceNumber: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === '' || new RegExp(`^\\d{${REFERENCE_MIN_DIGITS},${REFERENCE_MAX_DIGITS}}$`).test(v.replace(/\s/g, '')),
+      `Use ${REFERENCE_MIN_DIGITS} to ${REFERENCE_MAX_DIGITS} digits for the reference number, or leave it blank.`
+    )
+    .default(''),
   notes: optionalText('notes', 500),
   idempotencyKey,
 });
@@ -172,7 +181,8 @@ export const waiverSchema = z.object({
 
 export const reviewSchema = z.object({
   adventureId: id('trip'),
-  bookingId: id('booking').optional(),
+  // Required: a review is always for one of the traveler's own bookings.
+  bookingId: id('booking'),
   adventureTitle: optionalText('the trip name', 160),
   rating: int('the rating', 1, 5),
   comment: text('your review', 10, 1000),
@@ -201,6 +211,18 @@ export const pickupPointSchema = z.object({
   notes: optionalText('the pickup notes', 200),
 });
 
+/** The jump-off in the trip form. Every part is optional, but a time or notes need a place. */
+export const jumpOffSchema = z
+  .object({
+    place: optionalText('the jump-off point', 120),
+    time: optionalText('the jump-off time', 20),
+    notes: optionalText('the jump-off notes', 500),
+  })
+  .refine((j) => !!j.place || (!j.time && !j.notes), {
+    message: 'Enter the jump-off point, or clear the time and notes.',
+    path: ['place'],
+  });
+
 const adventureFields = {
   title: text('a trip name', 3, 120),
   description: text('a description', 20, 5000),
@@ -218,12 +240,45 @@ const adventureFields = {
   requirements: z.array(text('each requirement', 1, 80)).max(30, 'Add up to 30 requirements.').optional(),
   drivers: z.array(driverSchema).max(10, 'Add up to 10 drivers.').optional(),
   pickupPoints: z.array(pickupPointSchema).max(15, 'Add up to 15 pickup points.').optional(),
+  jumpOff: jumpOffSchema.optional(),
   featured: z.boolean().optional(),
   active: z.boolean().optional(),
   coordinatorId: orEmpty(id('coordinator')),
 };
 export const adventureSchema = z.object(adventureFields);
 export const adventureUpdateSchema = z.object(adventureFields).partial();
+
+type Publishable = { active?: boolean; requirements?: unknown[]; pickupPoints?: unknown[]; jumpOff?: { place?: string } };
+/**
+ * A trip that is open for booking needs what joiners see under "Packing & assembly" in their booking:
+ * a packing checklist item, a pickup point and the jump-off point. A draft (active: false) can leave them out.
+ */
+export const withPublishRules = <T extends z.ZodType<Publishable>>(schema: T) =>
+  schema
+    .refine((o) => (o as Publishable).active === false || !!(o as Publishable).requirements?.length, {
+      message: 'Add at least one packing checklist item to publish.',
+      path: ['requirements'],
+      ...once('requirements', 'active'),
+    })
+    .refine((o) => (o as Publishable).active === false || !!(o as Publishable).pickupPoints?.length, {
+      message: 'Add at least one pickup point to publish.',
+      path: ['pickupPoints'],
+      ...once('pickupPoints', 'active'),
+    })
+    .refine((o) => (o as Publishable).active === false || !!(o as Publishable).jumpOff?.place, {
+      message: 'Enter the jump-off point to publish.',
+      path: ['jumpOff', 'place'],
+      ...once('jumpOff', 'active'),
+    });
+/** The publish rules alone, for the server to check a whole trip: a new one, or a stored one with its changes. */
+export const publishCheckSchema = withPublishRules(
+  z.object({
+    active: z.boolean().optional(),
+    requirements: z.array(z.unknown()).optional(),
+    pickupPoints: z.array(z.unknown()).optional(),
+    jumpOff: z.object({ place: z.string().optional() }).optional(),
+  })
+);
 
 const departureFields = {
   adventureId: id('trip'),
@@ -311,6 +366,9 @@ export const systemConfigSchema = z
     mayaQrUrl: orEmpty(imageRef('the Maya QR code')),
     bdoQrUrl: orEmpty(imageRef('the BDO QR code')),
     bpiQrUrl: orEmpty(imageRef('the BPI QR code')),
+    enabledPaymentMethods: z
+      .array(z.enum(['gcash', 'maya', 'bdo', 'bpi'], { error: 'Choose a valid payment method.' }))
+      .min(1, 'Turn on at least one payment method.'),
     depositPercentage: int('the deposit percentage', 1, 100),
     cancellationPolicy: text('the cancellation policy', 20, 3000),
   })

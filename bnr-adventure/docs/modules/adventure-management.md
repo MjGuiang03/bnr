@@ -20,8 +20,10 @@ An adventure is a trip product, for example "Mt. Pulag Sea of Clouds". Admins ma
 | `src/app/(public)/adventures/page.tsx` | List with category, difficulty, text search, and pages. Reads `?category=`. |
 | `src/app/(public)/adventures/[id]/page.tsx` | Detail page, gallery, booking modal (`?book=1`) |
 | `src/app/admin/adventures/page.tsx` | Admin list, create modal, departure batches |
-| `src/app/admin/adventures/[id]/page.tsx` | Admin edit and delete |
+| `src/app/admin/adventures/[id]/page.tsx` | Admin trip page: departures, drivers, pickup points, jump-off, details |
+| `src/app/admin/adventures/[id]/edit/page.tsx` | Admin edit form and delete |
 | `src/frontend/components/admin/TripForm.tsx` | Form fields, `emptyTripDraft`, `tripDuration` |
+| `src/frontend/components/admin/TripLogisticsFields.tsx` | `MeetupFields` (pickup points and jump-off) and `DriverFields` (staff only). Used by the create form and the edit form. `cleanDrivers`, `cleanPickups`, `cleanJumpOff` drop empty values before saving. |
 | `src/frontend/components/admin/AdventureMediaFields.tsx` | Photo and video upload to R2 |
 | `src/frontend/components/adventures/AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` | Display components |
 | `src/shared/types/index.ts` | `Adventure` type, `durationText` |
@@ -63,7 +65,19 @@ Output: the `Adventure` type.
 
 ## 8. Validation rules
 
-The server does not validate adventure fields. It only filters the field names. The admin form (`TripForm`) does the checks in the browser. Detailed form rules are **not documented** here; read `src/frontend/components/admin/TripForm.tsx`.
+The RPC handler checks the fields with `adventureSchema` (create) and `adventureUpdateSchema` (update) in `src/shared/validation/schemas.ts`. The admin forms use the same rules in the browser. Detailed form rules are **not documented** here; read the schema file.
+
+| Rule | Error |
+|---|---|
+| Jump-off: every part is optional, but a time or notes need a place | `Enter the jump-off point, or clear the time and notes.` |
+| An open trip (`active` not `false`) needs at least one packing checklist item (`requirements`) | `Add at least one packing checklist item to publish.` |
+| An open trip needs at least one pickup point | `Add at least one pickup point to publish.` |
+| An open trip needs the jump-off point (`jumpOff.place`) | `Enter the jump-off point to publish.` |
+
+The last three rules are `withPublishRules` in `src/shared/validation/schemas.ts`. A draft (`active: false`) can leave these fields empty. The forms check them in the browser. The RPC handler checks them with `publishCheckSchema`:
+
+- `createAdventure`: on the new trip.
+- `updateAdventure`: on the stored trip with the changes, when the changes include `active`, `requirements`, `pickupPoints`, or `jumpOff`. Other changes, for example `featured`, are not checked.
 
 ## 9. Business logic
 
@@ -74,6 +88,12 @@ The server does not validate adventure fields. It only filters the field names. 
 - `maxParticipants` is the default seat limit for new departures.
 - When an admin makes an adventure with dates, the page makes one departure batch for each date. The batch uses the adventure's `maxParticipants` and `price`.
 - `location` is the destination. It is free text. No separate destination data exists.
+- `requirements` is the "Packing checklist" in the admin forms. Travelers see it on the trip page and as the checklist on the trip prep page (`/bookings/:id/prep`).
+- The admin forms group the packing checklist, the pickup points, and the jump-off in one section, "Packing & assembly". This is the name that travelers see in My bookings.
+- A new trip starts with an empty packing checklist. The form offers quick-add suggestions.
+- `pickupPoints` and `jumpOff` are shown to travelers. `drivers` is for staff only.
+- If the "Open for booking" switch in the admin list fails, for example because of the publish rules, the list shows the error above the table.
+- Clearing every jump-off field saves `{}`. Travelers then see "Jump-off details for this trip aren’t posted yet."
 
 ## 10. Error handling
 
@@ -88,9 +108,10 @@ The server does not validate adventure fields. It only filters the field names. 
 
 ## 12. Known limitations
 
+- Trips that were open before the publish rules stay open. The rules apply when such a trip is next saved in the edit form or turned on again.
+- In browser-storage mode only the forms check the publish rules. The list switch is not checked.
 - The admin pages cannot restore a deleted trip. To restore it, set `deletedAt` to null in the database.
 - In browser-storage mode, delete still removes the trip. [KI-05](../debugging/known-issues.md#ki-05)
-- No server-side validation of price, duration, or capacity. A negative or zero value is possible. **Not verified** in the UI.
 - `coordinatorId` has no foreign key.
 - Reviews are not shown on the detail page. [KI-18](../debugging/known-issues.md#ki-18)
 - No destination entity, no itinerary, no map. See [module index](README.md#modules-that-do-not-exist).

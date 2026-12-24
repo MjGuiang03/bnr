@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from 'sonner';
 import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
 
 import FieldError from '@/frontend/components/ui/FieldError';
@@ -26,7 +27,7 @@ import {
   updatePaymentReceiptStatus,
 } from '@/frontend/data/client';
 import type { Booking, PaymentReceipt, User } from '@/shared/types';
-import { friendlyError } from '@/frontend/lib/friendlyError';
+import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import Dialog from '@/frontend/components/ui/Dialog';
 import { useConfirm } from '@/frontend/components/ui/useConfirm';
 
@@ -180,8 +181,12 @@ export default function AdminBookingsPage() {
     try {
       await updatePaymentReceiptStatus(r.id, 'verified');
       await load();
+      toast.success('Payment verified', {
+        description: `${peso(r.amount)} from ${userById.get(r.userId)?.name || 'the joiner'} · ${r.adventureTitle}. They’ve been notified.`,
+      });
     } catch (e: any) {
-      setActionError(friendlyError(e, 'We couldn’t approve that payment. Try again.'));
+      // Keep the server's reason (e.g. not enough seats to reactivate a cancelled booking).
+      setActionError(ruleOrFriendlyError(e, 'We couldn’t approve that payment. Try again.'));
     } finally {
       setBusy(null);
     }
@@ -198,10 +203,14 @@ export default function AdminBookingsPage() {
     setBusy(rejecting.id);
     setActionError(null);
     try {
-      await updatePaymentReceiptStatus(rejecting.id, 'rejected', rejectionReason.trim());
+      const rejected = rejecting;
+      await updatePaymentReceiptStatus(rejected.id, 'rejected', rejectionReason.trim());
       setRejecting(null);
       setRejectionReason('');
       await load();
+      toast('Payment rejected', {
+        description: `${peso(rejected.amount)} from ${userById.get(rejected.userId)?.name || 'the joiner'}. They’ve been asked to upload a new receipt.`,
+      });
     } catch (e: any) {
       setActionError(friendlyError(e, 'We couldn’t reject that payment. Try again.'));
     } finally {
@@ -531,7 +540,7 @@ export default function AdminBookingsPage() {
                             )}
                             {r.paymentMethod.toUpperCase()}
                             <span>·</span>
-                            <span className="font-mono text-forest">{r.referenceNumber}</span>
+                            <span className="font-mono text-forest">{r.referenceNumber || 'No ref'}</span>
                             <span>·</span>
                             {dateTime(r.submittedAt)}
                           </p>
@@ -576,7 +585,7 @@ export default function AdminBookingsPage() {
         open={!!viewingSlip}
         onClose={() => setViewingSlip(null)}
         title="Receipt"
-        description={viewingSlip ? `${peso(viewingSlip.amount)} · ${viewingSlip.paymentMethod.toUpperCase()} · ref ${viewingSlip.referenceNumber}` : undefined}
+        description={viewingSlip ? `${peso(viewingSlip.amount)} · ${viewingSlip.paymentMethod.toUpperCase()}${viewingSlip.referenceNumber ? ` · ref ${viewingSlip.referenceNumber}` : ''}` : undefined}
         size="lg"
       >
         {viewingSlip && (

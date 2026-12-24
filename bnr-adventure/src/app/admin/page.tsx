@@ -21,7 +21,7 @@ import { initializeSampleData } from '@/shared/localStore/demoSeed';
 import { isPaid, sumRevenue, monthToDate, peso } from '@/shared/lib/revenue';
 import ColumnChart, { Column } from '@/frontend/components/admin/ColumnChart';
 import LoadError from '@/frontend/components/admin/LoadError';
-import { friendlyError } from '@/frontend/lib/friendlyError';
+import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import { Adventure, Booking, User, Announcement, PaymentReceipt, DepartureBatch } from '@/shared/types';
 
 const DAY = 86400000;
@@ -38,6 +38,7 @@ export default function AdminOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -72,11 +73,16 @@ export default function AdminOverviewPage() {
 
   const handleUpdateStatus = async (bookingId: string, newStatus: 'confirmed' | 'pending' | 'cancelled') => {
     setActionLoading(bookingId);
+    setActionError(null);
     try {
       await updateBookingStatus(bookingId, newStatus);
       await loadData();
     } catch (e) {
       console.error(e);
+      // Keep the server's reason when it gave one (e.g. not enough seats left).
+      setActionError(
+        ruleOrFriendlyError(e, newStatus === 'cancelled' ? 'We couldn’t cancel that booking. Try again.' : 'We couldn’t confirm that booking. Try again.')
+      );
     } finally {
       setActionLoading(null);
     }
@@ -375,6 +381,11 @@ export default function AdminOverviewPage() {
             <h2 className="font-display text-lg font-medium text-forest">Recent bookings</h2>
             <Link href="/admin/bookings" className="tap text-xs font-medium text-forest hover:text-clay">View all</Link>
           </div>
+          {actionError && (
+            <p role="alert" className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+              {actionError}
+            </p>
+          )}
 
           {loading ? (
             <TableSkeleton label="Loading bookings" columns={['w-40', 'w-16', 'w-6', 'w-16', 'w-20']} headClassName="" />

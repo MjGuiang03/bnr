@@ -320,6 +320,7 @@ const defaultSystemConfig: SystemConfig = {
   bdoAccountNumber: '0049 8102 3847',
   bpiAccountName: 'Biyahe Ni Ray Tours',
   bpiAccountNumber: '2940 1829 34',
+  enabledPaymentMethods: ['gcash'],
   depositPercentage: 50,
   cancellationPolicy:
     'Downpayments are 100% refundable or rebookable in the event of PAGASA typhoon signals, DENR trail closures, or natural calamities. Voluntary cancellations within 72 hours of jump-off are transferable to another joiner.',

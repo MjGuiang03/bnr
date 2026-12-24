@@ -31,7 +31,7 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | Function | Behavior |
 |---|---|
 | `createBooking(...)` | Transaction. See [database operations](../database/database-operations.md#transaction-createbooking). |
-| `updateBookingStatus(id, status)` | Transaction. If the new status is `cancelled` and the old status is not, it gives back the seats on the batch. |
+| `updateBookingStatus(id, status)` | Transaction with the booking row locked. Gives back the seats when the booking stops holding them (cancel). Takes them when it starts (reactivated or confirmed while paid for, or confirmed by staff); fails if too few are left. [ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md) |
 | `requireOwnBooking(req, id)` | Returns the booking if the user owns it or is staff. |
 
 ## 5. Database dependencies
@@ -100,7 +100,7 @@ See [business logic](../workflows/business-logic.md#booking-status) for the full
 | `pending` | Made. Not paid or payment not verified. |
 | `confirmed` | Payment verified, or staff confirmed it. |
 | `completed` | Trip is done. Set by staff. |
-| `cancelled` | Cancelled. Seats are given back. |
+| `cancelled` | Cancelled. Seats it held are given back. |
 
 ### Display status (voucher page)
 

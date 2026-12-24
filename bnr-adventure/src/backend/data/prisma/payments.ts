@@ -2,7 +2,7 @@
 import { prisma } from '@/backend/db/prisma';
 import type { PaymentReceipt, PaymentReceiptStatus } from '@/shared/types';
 import { out, outAll } from './shared';
-import { isUniqueViolation } from './bookings';
+import { isUniqueViolation, lockBooking, changeBooking } from './bookings';
 
 export async function getAllPaymentReceipts(): Promise<PaymentReceipt[]> {
   return outAll<PaymentReceipt>(await prisma.paymentReceipt.findMany({ orderBy: { submittedAt: 'desc' } }));
@@ -45,30 +45,39 @@ export async function createPaymentReceipt(
 
   let row;
   try {
-    row = await prisma.paymentReceipt.create({
-      data: {
-        bookingId: booking.id,
-        userId: booking.userId,
-        adventureTitle: booking.adventureTitle,
-        amount: Math.round(Number(receiptData.amount) || 0),
-        paymentMethod: receiptData.paymentMethod,
-        referenceNumber: receiptData.referenceNumber,
-        receiptUrl: receiptData.receiptUrl,
-        r2Key: receiptData.r2Key,
-        notes: receiptData.notes,
-        status: 'submitted',
-        idempotencyKey: key || null,
-      },
+    row = await prisma.$transaction(async (tx) => {
+      const current = await lockBooking(tx, booking.id);
+      if (!current) throw new Error('Booking not found.');
+      const created = await tx.paymentReceipt.create({
+        data: {
+          bookingId: booking.id,
+          userId: booking.userId,
+          adventureTitle: booking.adventureTitle,
+          amount: Math.round(Number(receiptData.amount) || 0),
+          paymentMethod: receiptData.paymentMethod,
+          referenceNumber: receiptData.referenceNumber,
+          receiptUrl: receiptData.receiptUrl,
+          r2Key: receiptData.r2Key,
+          notes: receiptData.notes,
+          status: 'submitted',
+          idempotencyKey: key || null,
+        },
+      });
+      // Sending a receipt is what takes the booking's seats (ADR-029); a second receipt keeps the ones it holds.
+      // Too few seats left throws, so the receipt is not saved either.
+      if (current.paymentStatus !== 'verified') {
+        await changeBooking(tx, current, { paymentStatus: 'payment_submitted' }, 'pay');
+      }
+      return created;
     });
   } catch (err) {
-    // Two identical submits raced and the other one was saved first.
+    // Two identical submits raced and the other one was saved first (this one rolled back, seats included).
     if (key && isUniqueViolation(err)) {
       const earlier = await receiptForKey(booking.id, key);
       if (earlier) return earlier;
     }
     throw err;
   }
-  await prisma.booking.update({ where: { id: booking.id }, data: { paymentStatus: 'payment_submitted' } });
 
   // The route or RPC handler tells every admin a receipt is waiting (notify.receiptSubmitted).
   return out<PaymentReceipt>(row);
@@ -85,6 +94,7 @@ export async function updatePaymentReceiptStatus(
   const reason = status === 'rejected' ? rejectionReason?.trim() || 'Payment details could not be verified.' : null;
   // Receipt and booking change together or not at all. The RPC handler notifies the traveler after (notify.paymentReviewed).
   const row = await prisma.$transaction(async (tx) => {
+    const booking = await lockBooking(tx, existing.bookingId);
     const updated = await tx.paymentReceipt.update({
       where: { id },
       data: {
@@ -93,10 +103,21 @@ export async function updatePaymentReceiptStatus(
         rejectionReason: reason,
       },
     });
+    if (!booking) return updated;
     if (status === 'verified') {
-      await tx.booking.update({ where: { id: updated.bookingId }, data: { status: 'confirmed', paymentStatus: 'verified' } });
-    } else if (status === 'rejected') {
-      await tx.booking.update({ where: { id: updated.bookingId }, data: { paymentStatus: 'rejected' } });
+      // Approving takes the seats when the booking doesn't hold them yet: the traveler cancelled after
+      // sending this receipt, or an earlier rejection gave them back. Too few left throws and leaves
+      // the receipt unchanged.
+      await changeBooking(
+        tx,
+        booking,
+        { status: 'confirmed', paymentStatus: 'verified' },
+        booking.status === 'cancelled' ? 'reactivate' : 'verify'
+      );
+    } else if (status === 'rejected' && booking.paymentStatus !== 'verified') {
+      // Rejecting gives the seats back, unless another receipt for this booking is still waiting for review.
+      const waiting = await tx.paymentReceipt.count({ where: { bookingId: booking.id, status: 'submitted' } });
+      await changeBooking(tx, booking, { paymentStatus: waiting ? 'payment_submitted' : 'rejected' }, 'verify');
     }
     return updated;
   });

@@ -38,6 +38,13 @@ export interface PickupPoint {
   notes?: string;
 }
 
+/** Where the hike starts (the trailhead). Shown to joiners in their booking. Empty until the admin sets it. */
+export interface JumpOff {
+  place?: string; // e.g. "DENR Ranger Station, Brgy. Bashoy, Kabayan"
+  time?: string; // e.g. "6:00 AM"
+  notes?: string;
+}
+
 export interface Adventure {
   id: string;
   title: string;
@@ -60,6 +67,7 @@ export interface Adventure {
   requirements?: string[];
   drivers?: TripDriver[];
   pickupPoints?: PickupPoint[];
+  jumpOff?: JumpOff;
   featured?: boolean;
   active: boolean;
   coordinatorId: string;
@@ -215,6 +223,8 @@ export interface SystemConfig {
   mayaQrUrl?: string;
   bdoQrUrl?: string;
   bpiQrUrl?: string;
+  // Channels joiners can pay with. Missing means GCash only.
+  enabledPaymentMethods?: PaymentMethod[];
   depositPercentage: number;
   cancellationPolicy: string;
   updatedAt: string;

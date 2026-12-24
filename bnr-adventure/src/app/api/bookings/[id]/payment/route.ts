@@ -55,8 +55,13 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     });
     await receiptSubmitted(receipt, r.session.name); // A repeated submit returns the same receipt; its notice is sent once.
     return NextResponse.json({ message: 'Payment receipt submitted', receipt }, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
+    // Messages thrown on purpose (departure full or closed) are safe to show; database errors are not.
+    const known = error?.message && !String(error?.name || '').startsWith('Prisma');
     console.error('Submit receipt error:', error);
-    return NextResponse.json({ error: 'We couldn’t submit your receipt. Try again.' }, { status: 500 });
+    return NextResponse.json(
+      { error: known ? error.message : 'We couldn’t submit your receipt. Try again.' },
+      { status: known ? 409 : 500 }
+    );
   }
 }

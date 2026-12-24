@@ -1,11 +1,11 @@
 # ADR-011: Bookings start pending and unpaid, and are confirmed by payment verification
 
 - Date: Unknown. Present in the working tree on 2026-12-18.
-- Status: Accepted
+- Status: Accepted. The seat rule changed in [ADR-029](ADR-029-seats-taken-at-payment.md) on 2026-12-24.
 - Category: Feature
 
 ## Context
-A booking holds seats before payment.
+A booking held seats before payment (until ADR-029).
 
 ## Options Considered
 Not documented. Browser-storage mode still makes bookings as `confirmed` (old behavior in `src/shared/localStore/index.ts`).
@@ -20,7 +20,7 @@ Documented in a code comment in `src/backend/data/prisma/`: "A booking starts as
 - The status shows the real payment state.
 
 ## Disadvantages and Trade-offs
-- An unpaid booking holds seats with no time limit. No automatic release exists.
+- Until ADR-029, an unpaid booking held seats with no time limit. Since ADR-029, it holds no seats.
 
 ## Consequences
 - The voucher and My bookings pages show one status from `status` and `paymentStatus`.

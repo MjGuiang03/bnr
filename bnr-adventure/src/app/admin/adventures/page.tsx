@@ -33,7 +33,7 @@ import { useConfirm } from '@/frontend/components/ui/useConfirm';
 import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import LoadError from '@/frontend/components/admin/LoadError';
 import TripForm, { TripDraft, tripDuration } from '@/frontend/components/admin/TripForm';
-import { cleanDrivers, cleanPickups } from '@/frontend/components/admin/TripLogisticsFields';
+import { cleanDrivers, cleanJumpOff, cleanPickups } from '@/frontend/components/admin/TripLogisticsFields';
 
 import { batchFormSchema, dateRowSchema, check, todayPH } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
@@ -44,7 +44,7 @@ export default function AdminAdventuresPage() {
   const [coordinators, setCoordinators] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState('');
@@ -120,11 +120,14 @@ export default function AdminAdventuresPage() {
   // --- Adventure Handlers ---
   const handleToggleActive = async (adv: Adventure, nextActive: boolean) => {
     setActionLoading(adv.id);
+    setListError(null);
     try {
       await updateAdventure(adv.id, { active: nextActive });
       await loadData();
     } catch (e) {
       console.error(e);
+      // For example: a trip can't open for booking without its packing & assembly details.
+      setListError(`“${adv.title}”: ${ruleOrFriendlyError(e, 'We couldn’t change this trip. Try again.')}`);
     } finally {
       setActionLoading(null);
     }
@@ -132,13 +135,13 @@ export default function AdminAdventuresPage() {
 
   const handleDeleteAdventure = async (id: string, title: string) => {
     if (!(await confirm({ title: `Delete "${title}"?`, message: 'Joiners will no longer see this trip. Its bookings, payments and reviews are kept.', confirmLabel: 'Delete', danger: true }))) return;
-    setDeleteError(null);
+    setListError(null);
     try {
       await deleteAdventure(id);
       await loadData();
     } catch (e) {
       console.error(e);
-      setDeleteError(ruleOrFriendlyError(e, `We couldn’t delete "${title}". Try again.`));
+      setListError(ruleOrFriendlyError(e, `We couldn’t delete "${title}". Try again.`));
     }
   };
 
@@ -180,6 +183,7 @@ export default function AdminAdventuresPage() {
           requirements: draft.requirements,
           drivers: cleanDrivers(draft.drivers),
           pickupPoints: cleanPickups(draft.pickupPoints),
+          jumpOff: cleanJumpOff(draft.jumpOff),
           featured: draft.featured,
           active: draft.active,
           coordinatorId: assignedGuideId,
@@ -345,8 +349,8 @@ export default function AdminAdventuresPage() {
       </div>
 
       {loadError && <LoadError message={loadError} onRetry={loadData} retrying={loading} />}
-      {deleteError && (
-        <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">{deleteError}</p>
+      {listError && (
+        <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">{listError}</p>
       )}
 
       {/* ── KPI METRICS ── */}

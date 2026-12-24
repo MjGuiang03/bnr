@@ -10,6 +10,8 @@ const FALLBACK_COVER = 'https://images.unsplash.com/photo-1551632811-561732d1e30
 import { Clock, Users, MapPin, ArrowRight, Heart } from 'lucide-react';
 import { Adventure, durationText } from '@/shared/types';
 import { getSavedAdventureIds, toggleSavedAdventure } from '@/frontend/data/client';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 
 const difficultyStyles: Record<string, string> = {
   Easy: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -18,6 +20,7 @@ const difficultyStyles: Record<string, string> = {
 };
 
 export default function AdventureCard({ adventure }: { adventure: Adventure }) {
+  const router = useRouter();
   const cover = adventure.imageUrl || FALLBACK_COVER;
   const diffClass = difficultyStyles[adventure.difficulty] || 'bg-gray-50 text-gray-800 border-gray-200';
   const [isSaved, setIsSaved] = useState(false);
@@ -41,8 +44,21 @@ export default function AdventureCard({ adventure }: { adventure: Adventure }) {
     e.stopPropagation();
     const rawUser = localStorage.getItem('bnr-current-user');
     const userId = rawUser ? JSON.parse(rawUser).id : 'guest';
-    const updated = await toggleSavedAdventure(userId, adventure.id);
-    setIsSaved(updated.includes(adventure.id));
+    try {
+      const updated = await toggleSavedAdventure(userId, adventure.id);
+      const nowSaved = updated.includes(adventure.id);
+      setIsSaved(nowSaved);
+      if (nowSaved) {
+        toast.success('Trip saved', {
+          description: adventure.title,
+          action: { label: 'View saved', onClick: () => router.push('/saved') },
+        });
+      } else {
+        toast('Removed from saved trips', { description: adventure.title });
+      }
+    } catch {
+      toast.error(rawUser ? 'We couldn’t save that trip. Try again.' : 'Log in to save trips.');
+    }
   };
 
   return (

@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from 'sonner';
 import { SavedGridSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
 
 import { useState, useEffect } from 'react';
@@ -42,8 +43,21 @@ export default function SavedExpeditionsPage() {
 
   const handleRemove = async (adventureId: string) => {
     if (!currentUser) return;
-    const updated = await toggleSavedAdventure(currentUser.id, adventureId);
-    setSavedIds(updated);
+    const title = adventures.find((a) => a.id === adventureId)?.title;
+    try {
+      const updated = await toggleSavedAdventure(currentUser.id, adventureId);
+      setSavedIds(updated);
+      toast('Removed from saved trips', {
+        description: title,
+        // Undo toggles the trip back into the saved list.
+        action: {
+          label: 'Undo',
+          onClick: () => toggleSavedAdventure(currentUser.id, adventureId).then(setSavedIds).catch(() => {}),
+        },
+      });
+    } catch {
+      toast.error('We couldn’t remove that trip. Try again.');
+    }
   };
 
   const savedAdventures = adventures.filter((a) => savedIds.includes(a.id));

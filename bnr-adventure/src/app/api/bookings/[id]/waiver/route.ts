@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseBody } from '@/backend/http/validate';
 import { waiverSchema } from '@/shared/validation';
 import { getWaiverByBookingId, submitWaiver } from '@/backend/data';
+import { waiverSigned } from '@/backend/services/notify';
 import { requireOwnBooking } from '@/backend/auth/guards';
 
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -29,6 +30,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       medicalConditions: medicalConditions || 'None',
       allergies: allergies || 'None',
     });
+    await waiverSigned(r.booking);
     return NextResponse.json({ message: 'Waiver saved', waiver }, { status: 201 });
   } catch (error) {
     console.error('Waiver error:', error);

@@ -16,14 +16,14 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 | [KI-08](#ki-08) | Receipt images saved as data URLs in the database | Medium | Payments |
 | [KI-09](#ki-09) | Unused packages and code | Low | Maintenance |
 | [KI-10](#ki-10) | README is out of date | Low | Docs |
-| [KI-11](#ki-11) | No ESLint configuration | Low | Tools |
+| [KI-11](#ki-11) | No ESLint configuration (fixed 2026-12-24) | Fixed | Tools |
 | [KI-12](#ki-12) | Password change fails in browser-storage mode | Low | Auth |
 | [KI-13](#ki-13) | Server does not check the paid amount | Medium | Payments |
 | [KI-14](#ki-14) | Role changes do not apply to current sessions | Medium | Security |
 | [KI-15](#ki-15) | Possible overbooking under parallel requests | Medium | Booking |
 | [KI-16](#ki-16) | Batch status not updated when capacity changes | Low | Schedules |
 | [KI-17](#ki-17) | Joiner limit differs between browser and server (fixed 2026-12-18) | Fixed | Booking |
-| [KI-18](#ki-18) | Review rules are weak and reviews are not shown | Low | Reviews |
+| [KI-18](#ki-18) | Review rules are weak and reviews are not shown (fixed 2026-12-24) | Fixed | Reviews |
 | [KI-19](#ki-19) | No rate limit on login and password reset | Medium | Security |
 | [KI-20](#ki-20) | Demo accounts with plain-text passwords | Medium | Security |
 | [KI-21](#ki-21) | Migrations and many source files are not committed | High | Repository |
@@ -31,7 +31,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 | [KI-23](#ki-23) | Multi-step writes without a transaction | Low | Data |
 | [KI-24](#ki-24) | Some admin actions are not audited | Low | Audit |
 | [KI-25](#ki-25) | Reviews are saved two times in database mode | Medium | Reviews |
-| [KI-26](#ki-26) | Reactivated cancelled booking does not take seats | Medium | Booking |
+| [KI-26](#ki-26) | Reactivated cancelled booking does not take seats (fixed 2026-12-24) | Fixed | Booking |
 
 ---
 
@@ -129,6 +129,8 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **No ESLint configuration**
 
+- **Status:** Fixed on 2026-12-24. `.eslintrc.json` extends `next/core-web-vitals`. `npm run lint` runs the ESLint CLI (`next lint` is deprecated). `next build` now lints too and fails on lint errors; warnings do not fail it.
+
 - **Verified:** No `.eslintrc*` or `eslint.config.*` file exists.
 - **Effect:** `npm run lint` (Next.js 14) asks to make a configuration. **Not verified** at runtime.
 - **Solution:** Add `.eslintrc.json` with `{ "extends": "next/core-web-vitals" }`.
@@ -183,6 +185,8 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 ## KI-18
 
 **Review rules are weak and reviews are not shown**
+
+- **Status:** Fixed on 2026-12-24 by [ADR-030](../decisions/records/ADR-030-private-review-feedback.md). Reviews are private feedback on `/admin/feedback`. The server requires the reviewer's own booking, a finished trip, and one review per booking. Needs migration `20261224230000_review_one_per_booking`.
 
 - **Verified:** No check that the trip is complete. No limit of one review for each booking. No page shows reviews to other users.
 - **Solution:** A developer must confirm the intended review feature.
@@ -246,6 +250,9 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Reactivated cancelled booking does not take seats**
 
-- **Verified:** `updateBookingStatus` frees seats when the status changes to `cancelled`. It does not take seats when the status changes from `cancelled` to another status.
-- **Effect:** `bookedSlots` becomes lower than the real number of joiners. More bookings than seats are then possible.
-- **Solution:** Refuse that change, or take the seats again with the capacity check.
+- **Status:** Fixed on 2026-12-24.
+- **Old problem:** `updateBookingStatus` freed seats when a booking changed to `cancelled`, but did not take them back when it changed from `cancelled` to another status. Approving a receipt for a cancelled booking (`updatePaymentReceiptStatus`) set it to `confirmed` the same way. `bookedSlots` then fell below the real number of joiners, so more bookings than seats were possible.
+- **Fix:** `retakeSeats` in `src/backend/data/prisma/bookings.ts` adds the joiners back with the same capacity check as a new booking. Both paths claim the change away from `cancelled` first, so the seats are taken once. If the departure is cancelled, gone, or has too few seats, the change is refused and nothing is saved (for a receipt approval, the receipt stays pending).
+- **Files:** `src/backend/data/prisma/bookings.ts`, `src/backend/data/prisma/payments.ts`, `src/app/api/bookings/[id]/route.ts`, `src/app/admin/bookings/page.tsx`
+- **Not covered:** browser-storage mode does not track seats on cancel either, so it has nothing to take back.
+- **Verification:** Not tested at runtime. Typecheck passes.
