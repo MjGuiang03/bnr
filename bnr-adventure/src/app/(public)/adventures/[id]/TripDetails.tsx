@@ -15,7 +15,6 @@ import {
   ArrowRight,
   Video,
 } from 'lucide-react';
-import { photosOf } from '@/frontend/components/adventures/AdventureCardMedia';
 import PickupPointsList from '@/frontend/components/adventures/PickupPointsList';
 import { canOptimize } from '@/frontend/lib/images';
 import { type Adventure, type DepartureBatch, type VideoItem, durationText } from '@/shared/types';
@@ -31,21 +30,22 @@ export default function TripDetails({
   videos: VideoItem[];
   departures?: DepartureBatch[];
 }) {
-  const cover = photosOf(adventure)[0];
   return (
     <TripBookingProvider adventure={adventure} departures={departures}>
       <div className="relative isolate min-h-screen bg-sand text-ink antialiased font-manrope">
         {/* Blurred trip photo behind the page, so the glass panels have something to frost. Blurred
             this much, a 64 px wide copy looks the same as the full photo. */}
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-          <Image
-            src={cover}
-            alt=""
-            fill
-            sizes="64px"
-            unoptimized={!canOptimize(cover)}
-            className="scale-110 object-cover blur-2xl saturate-125"
-          />
+          {adventure.imageUrl && (
+            <Image
+              src={adventure.imageUrl}
+              alt=""
+              fill
+              sizes="64px"
+              unoptimized={!canOptimize(adventure.imageUrl)}
+              className="scale-110 object-cover blur-2xl saturate-125"
+            />
+          )}
           <div className="absolute inset-0 bg-sand/55" />
         </div>
         {/* ── TOP NAV BAR ── */}
