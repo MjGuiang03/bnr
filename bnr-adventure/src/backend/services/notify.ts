@@ -395,6 +395,7 @@ export const supportTicketCreated = event(
         type: 'support',
         title: 'New support inquiry',
         message: `${t.userName}: ${t.subject}`,
+        linkUrl: '/admin/support',
         dedupeKey: `support-created:${t.id}`,
       },
     ]);

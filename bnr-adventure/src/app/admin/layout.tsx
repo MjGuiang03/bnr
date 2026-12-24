@@ -17,6 +17,7 @@ import {
   Users,
   Megaphone,
   MessageSquareText,
+  LifeBuoy,
   LogOut,
   Shield,
   Menu,
@@ -65,6 +66,7 @@ const adminNavSections: AdminNavSection[] = [
       { href: '/admin/users', label: 'Users and roles', icon: Users },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
       { href: '/admin/feedback', label: 'Traveler feedback', icon: MessageSquareText },
+      { href: '/admin/support', label: 'Support tickets', icon: LifeBuoy },
     ],
   },
   {

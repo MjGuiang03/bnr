@@ -8,7 +8,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 |---|---|---|---|
 | [KI-01](#ki-01) | Browser-storage mode has two data copies that differ | Medium | Data mode |
 | [KI-02](#ki-02) | Read state of broadcast notifications is not saved (fixed 2026-12-19) | Fixed | Notifications |
-| [KI-03](#ki-03) | No admin page for support tickets | Medium | Support |
+| [KI-03](#ki-03) | No admin page for support tickets (fixed 2026-12-24) | Fixed | Support |
 | [KI-04](#ki-04) | Coordinator role has no UI | Medium | Roles |
 | [KI-05](#ki-05) | Adventure delete removes bookings and payments (fixed 2026-12-18) | Fixed | Data |
 | [KI-06](#ki-06) | `next.config.js` has old routes and a wildcard image host | Low | Config |
@@ -60,6 +60,8 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 ## KI-03
 
 **No admin page for support tickets**
+
+- **Status:** Fixed on 2026-12-24. `/admin/support` lists tickets (open first, oldest at the top, with how long each has waited), links to the related booking, opens an email reply, and marks tickets resolved, which notifies the traveler. The admins' "New support inquiry" notification links to it.
 
 - **Problem:** Admins cannot see or resolve tickets in the UI.
 - **Cause (verified):** No admin page calls `getAllSupportTickets` or `resolveSupportTicket`. Admins get only a notification with the subject.

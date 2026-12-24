@@ -17,6 +17,7 @@ import {
   LogOut,
   Megaphone,
   MessageSquareText,
+  LifeBuoy,
   MoreHorizontal,
   Mountain,
   Settings,
@@ -66,6 +67,7 @@ const ADMIN_MORE: Tab[] = [
   { href: '/admin/users', label: 'Users and roles', icon: Users },
   { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
   { href: '/admin/feedback', label: 'Traveler feedback', icon: MessageSquareText },
+  { href: '/admin/support', label: 'Support tickets', icon: LifeBuoy },
   { href: '/admin/audit-logs', label: 'Audit logs', icon: ShieldAlert },
   { href: '/admin/settings', label: 'Platform settings', icon: Settings },
 ];
