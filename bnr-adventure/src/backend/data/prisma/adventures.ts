@@ -1,6 +1,6 @@
 // Adventures
 import { prisma } from '@/backend/db/prisma';
-import type { Adventure } from '@/shared/types';
+import type { Adventure, AdventureAdminView, DepartureBatch, TripBookingRow } from '@/shared/types';
 import { out, outAll, pick, ADVENTURE_FIELDS } from './shared';
 
 export async function getAllAdventures(activeOnly: boolean = true): Promise<Adventure[]> {
@@ -15,6 +15,34 @@ export async function getAllAdventures(activeOnly: boolean = true): Promise<Adve
 /** Also returns soft-deleted trips, so old bookings can still show their trip details. */
 export async function getAdventureById(id: string): Promise<Adventure | null> {
   return out<Adventure>(await prisma.adventure.findUnique({ where: { id } }));
+}
+
+/** /admin/adventures/[id] in one read: the trip, its departures and its bookings that are not cancelled, with each booker's contact. */
+export async function getAdventureAdminView(id: string): Promise<AdventureAdminView> {
+  const [adventure, departures, bookings] = await Promise.all([
+    prisma.adventure.findUnique({ where: { id } }),
+    prisma.departureBatch.findMany({ where: { adventureId: id }, orderBy: { departureDate: 'asc' } }),
+    prisma.booking.findMany({
+      where: { adventureId: id, status: { not: 'cancelled' } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        batchId: true,
+        status: true,
+        paymentStatus: true,
+        participantCount: true,
+        participantNames: true,
+        waiverSigned: true,
+        checkedIn: true,
+        user: { select: { name: true, email: true, phone: true, emergencyContact: true } },
+      },
+    }),
+  ]);
+  return {
+    adventure: out<Adventure>(adventure),
+    departures: outAll<DepartureBatch>(departures),
+    bookings: bookings.map(({ user, ...b }) => ({ ...out<Omit<TripBookingRow, 'joiner'>>(b), joiner: user ? out<TripBookingRow['joiner'] & object>(user) : null })),
+  };
 }
 
 export async function createAdventure(

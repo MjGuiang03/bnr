@@ -141,8 +141,9 @@ The middleware lets only `ADMIN` users open these pages.
 | `layout.tsx` | `/admin/*` | Admin layout, side menu, top bar. Renders at once from the cached profile; `useSession` confirms it with `GET /api/auth/me`. |
 | `page.tsx` | `/admin` | Dashboard: counts, revenue, seats on the next departures, recent bookings. One request (`getDashboardSummary`). |
 | `reports/page.tsx` | `/admin/reports` | Revenue and booking reports for a period (`getReportsSummary`, `exportBookingsCsv`). |
-| `adventures/page.tsx` | `/admin/adventures` | Adventure list, create form, departure batches. |
-| `adventures/[id]/page.tsx` | `/admin/adventures/:id` | Edit or delete one adventure. |
+| `adventures/page.tsx` | `/admin/adventures` | Adventure cards, 12 a page, search and category filter; create form (`TripForm`, loaded when opened) and departure dialog. Supports `?addDates=<id>`. |
+| `adventures/[id]/page.tsx` | `/admin/adventures/:id` | One trip: details, departures, joiner lists (`getAdventureAdminView`). Date status and removal. |
+| `adventures/[id]/edit/page.tsx` | `/admin/adventures/:id/edit` | Edit or delete one adventure. Opens from the cached trip. |
 | `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review, 25 rows a page from the server (`listBookings`), search, booking dialog (`getBookingDetail`). Supports `?tab=review` and `?booking=<id>`. |
 | `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
 | `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": manifest for each departure, waivers, check-in. |
@@ -185,7 +186,8 @@ The middleware lets only `ADMIN` users open these pages.
 | `client.ts` | `@/frontend/data/client` | **The only data entry point for pages and components.** Re-exports `rpc.ts`. |
 | `rpc.ts` | (via `client.ts`) | Calls `POST /api/rpc`. Also `setCurrentUser`, `getCurrentUser`, `logout`, `RpcError`. `setCurrentUser` tells the SWR cache when the user changes. |
 | `swr.tsx` | `@/frontend/data/swr` | `DataProvider` (SWR settings, mounted in the root layout) and `clearDataCache`. Clears all cached data on logout and on a 401 response. |
-| `hooks.ts` | `@/frontend/data/hooks` | `useRpc(name, args)` reads an RPC function through SWR (key `[name, ...args]`). `refreshRpc(...names)` reloads cached reads. `updateRpc(name, fn)` changes cached copies after a write. |
+| `hooks.ts` | `@/frontend/data/hooks` | `useRpc(name, args)` reads an RPC function through SWR (key `[name, ...args]`). `refreshRpc(...names)` reloads cached reads. `updateRpc(name, fn)` changes cached copies after a write. `setRpc(name, args, data)` writes one cached read. |
+| `tripCache.ts` | `@/frontend/data/tripCache` | `tripSaved`, `tripDeleted`, `departuresAdded`, `departureSaved`, `departureRemoved`: keep the cached admin trip reads in step after a write. |
 
 ### `frontend/components/`
 
@@ -197,7 +199,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
 | `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names) |
 | `notifications/` | `NotificationCenter.tsx` (the notification list of `/notifications` and `/admin/notifications`) |
-| `admin/` | `TripForm.tsx` (adventure form, `tripDuration`), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
+| `admin/` | `TripForm.tsx` (adventure form), `tripDraft.ts` (`TripDraft`, `tripDuration`, cleanup before saving), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
 
 ### `frontend/hooks/`
 
@@ -209,6 +211,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card. `toggle` shows the change at once and undoes it on error. |
 | `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. |
 | `useDebouncedValue.ts` | The value after typing stops for 300 ms (for server search). |
+| `useUrlSearch.ts` | The query string, read without `useSearchParams`, for links that open something once (`?booking=`, `?addDates=`). |
 | `usePhone.ts` | `usePhone`, `isPhone`, `prefersReducedMotion`. |
 | `useSheetDrag.ts` | Drag to close a bottom sheet. |
 | `useOnline.ts` | Browser online status. |
@@ -218,6 +221,7 @@ The middleware lets only `ADMIN` users open these pages.
 | File | Purpose |
 |---|---|
 | `friendlyError.ts` | Changes errors into safe messages. |
+| `images.ts` | `canOptimize(src)`: true when `next/image` may resize the link (hosts in `images.remotePatterns`). |
 | `idempotencyKey.ts` | Random key per form submit so retries do not duplicate bookings or receipts. |
 
 ## `src/backend/` (server only)
@@ -230,8 +234,8 @@ The middleware lets only `ADMIN` users open these pages.
 | `prisma/index.ts` | (via `index.ts`) | Barrel for the Postgres implementation. |
 | `cached.ts` | `@/backend/data/cached` | Public reads in the Next.js data cache (tags `adventures`, `videos`, `departures`, `config`) and `invalidate(...tags)` ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)). |
 | `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`, `csvField` (one CSV cell; a leading `=`, `+`, `-` or `@` gets a `'`). |
-| `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). |
-| `prisma/users.ts` | | Users, login lookup, roles. |
+| `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). `getAdventureAdminView` for the admin trip page. |
+| `prisma/users.ts` | | Users, login lookup, roles. `listUsers` (one page of `/admin/users`), `getStaffOptions` (leader pickers). |
 | `prisma/bookings.ts` | | Booking creation (price and capacity rules), status, stats, check-in. |
 | `prisma/payments.ts` | | Payment receipts and verification. |
 | `prisma/departures.ts` | | Departure batches. |
@@ -263,7 +267,7 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 | `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
-| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`). Re-exported by `types/index.ts`. |
+| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`, `StaffOption`, `AdventureAdminView`). Re-exported by `types/index.ts`. |
 | `lib/tripDate.ts` | Philippine calendar days: `todayPH`, `tripDay`, `addDays`, `daysBetween`, `phParts`, `phDayStart`. |
 
 ## Files that are not used

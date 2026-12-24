@@ -42,6 +42,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 | `createAdventure(adventure, userId)` | `create` | `coordinatorId` falls back to `userId` |
 | `updateAdventure(id, updates)` | `update` | Returns `null` on any error |
 | `deleteAdventure(id)` | `updateMany` | Soft delete: sets `deletedAt`, `active = false`, `featured = false`. [ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md) |
+| `getAdventureAdminView(id)` | `findUnique` trip, `findMany` departures (by date), `findMany` bookings not cancelled (newest first, with the user's name, email, phone, emergency contact) | Three queries at once |
 
 ### User
 
@@ -49,6 +50,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 |---|---|---|
 | `getAllUsers()` | `findMany`, order `createdAt` ascending | No password |
 | `listUsers({ role, q, page })` | `findMany` (25 rows, `skip`), `count`, `groupBy` role | No password. `q`: name or email `contains`, case insensitive |
+| `getStaffOptions()` | `findMany` where role is `ADMIN` or `COORDINATOR`, order `createdAt` ascending | `id`, `name`, `role` only |
 | `getUserById(id)` | `findUnique` | No password |
 | `getUserByEmail(email)` | `findFirst`, email equals, case insensitive | |
 | `getUserForLogin(email)` | `findFirst`, case insensitive | **Returns the password hash.** Only for login. |

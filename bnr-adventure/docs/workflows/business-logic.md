@@ -41,7 +41,7 @@ This document collects the business rules that the code applies. Each rule gives
 | `bookedSlots` cannot be set through the API. | `createDepartureBatch`, `updateDepartureBatch` |
 | Status `almost_full` at 80% or more. `sold_out` at 100%. | `batchStatus` |
 | Joiner limit for each booking: the trip's "Seats per departure" (`Adventure.maxParticipants`). The browser also limits to the seats left. [ADR-028](../decisions/records/ADR-028-joiner-limit-from-trip-seats.md) | `src/app/api/bookings/route.ts`, `src/frontend/components/bookings/BookingForm.tsx` |
-| New adventure dates make batches with seats = `maxParticipants`. | `src/app/admin/adventures/page.tsx` |
+| New adventure dates make batches with seats = `maxParticipants`. If a date fails to save, the trip is kept and the page names the dates to add again. | `src/app/admin/adventures/page.tsx` |
 
 ## Scheduling
 

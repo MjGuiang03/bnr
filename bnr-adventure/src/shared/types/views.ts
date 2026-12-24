@@ -126,3 +126,19 @@ export type NotificationFilter = 'all' | NotificationType;
 export interface NotificationList extends Paged<Notification, NotificationFilter> {
   unread: number;
 }
+
+/** Someone who can lead a trip or a departure: an admin or a coordinator. */
+export type StaffOption = Pick<User, 'id' | 'name' | 'role'>;
+
+/** One booking on the joiner lists of /admin/adventures/[id]. */
+export interface TripBookingRow
+  extends Pick<Booking, 'id' | 'batchId' | 'status' | 'paymentStatus' | 'participantCount' | 'participantNames' | 'waiverSigned' | 'checkedIn'> {
+  joiner: Pick<User, 'name' | 'email' | 'phone' | 'emergencyContact'> | null;
+}
+
+/** /admin/adventures/[id]: the trip, its departures (earliest first) and its bookings that are not cancelled. */
+export interface AdventureAdminView {
+  adventure: Adventure | null;
+  departures: DepartureBatch[];
+  bookings: TripBookingRow[];
+}

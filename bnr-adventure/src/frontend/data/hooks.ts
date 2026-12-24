@@ -45,6 +45,19 @@ export function refreshRpc(...names: ReadName[]) {
 }
 
 /**
+ * Writes one cached read (these exact arguments) without a request, for example the trip a save
+ * returned, so the next page that shows it is up to date at once. A function gets the cached value
+ * (undefined when nothing is cached) and returns the new one.
+ */
+export function setRpc<N extends ReadName>(
+  name: N,
+  args: Args<N>,
+  data: Result<N> | ((current: Result<N> | undefined) => Result<N> | undefined)
+) {
+  return mutate<Result<N>>([name, ...args], data, { revalidate: false });
+}
+
+/**
  * Changes every cached copy of a read in place, without a request. For writes that return the
  * changed row: the page updates at once and the next refresh confirms it.
  */

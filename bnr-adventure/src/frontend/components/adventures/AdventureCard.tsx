@@ -2,9 +2,8 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimize } from '@/frontend/lib/images';
 
-// Must match images.remotePatterns in next.config.js.
-const OPTIMIZABLE = /^https:\/\/(images\.unsplash\.com|[^/]+\.r2\.dev)\//;
 const FALLBACK_COVER = 'https://images.unsplash.com/photo-1551632811-561732d1e306?w=800&h=600&fit=crop';
 import { Clock, Users, MapPin, ArrowRight, Heart } from 'lucide-react';
 import { Adventure, durationText } from '@/shared/types';
@@ -61,7 +60,7 @@ export default function AdventureCard({ adventure }: { adventure: Adventure }) {
           alt={adventure.title}
           fill
           // Links from other sites skip the optimizer; only hosts in next.config.js remotePatterns can use it.
-          unoptimized={!OPTIMIZABLE.test(cover)}
+          unoptimized={!canOptimize(cover)}
           className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
         />

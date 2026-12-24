@@ -32,6 +32,8 @@ import type {
   AuditLogList,
   NotificationFilter,
   NotificationList,
+  StaffOption,
+  AdventureAdminView,
 } from '@/shared/types';
 
 export class RpcError extends Error {
@@ -70,9 +72,13 @@ export const createAdventure = (adventure: Omit<Adventure, 'id' | 'createdAt' | 
   rpc<Adventure>('createAdventure', adventure);
 export const updateAdventure = (id: string, updates: Partial<Adventure>) => rpc<Adventure | null>('updateAdventure', id, updates);
 export const deleteAdventure = (id: string) => rpc<boolean>('deleteAdventure', id);
+/** Admin: /admin/adventures/[id] in one read (trip, departures, bookings with contacts). */
+export const getAdventureAdminView = (id: string) => rpc<AdventureAdminView>('getAdventureAdminView', id);
 
 // --- Users ---
 export const getAllUsers = () => rpc<User[]>('getAllUsers');
+/** Staff: admins and coordinators (id, name, role) for the trip leader pickers. */
+export const getStaffOptions = () => rpc<StaffOption[]>('getStaffOptions');
 /** Admin: one page of /admin/users with the count of each role. */
 export const listUsers = (opts: { role?: UserFilter; q?: string; page?: number }) => rpc<UserList>('listUsers', opts);
 export const getUserById = (id: string) => rpc<User | null>('getUserById', id);

@@ -95,6 +95,7 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `toggleBookingCheckIn` | `[id, checkedIn]` | `Checked in joiner` / `Undid check-in` |
 | `createAnnouncement` | `[title, content, targetRole, priority]` | `Published advisory` |
 | `getAllUsers` | `[]` | |
+| `getStaffOptions` | `[]` | Admins and coordinators (`id`, `name`, `role`), oldest account first, for the trip leader pickers. Returns `StaffOption[]`. |
 | `getUserById` | `[id]` | (self or staff) |
 | `resolveSupportTicket` | `[id]` | |
 
@@ -120,6 +121,7 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `exportBookingsCsv` | `[range]` | CSV text of the bookings made in the period. |
 | `listBookings` | `[{ tab, q?, page? }]`; `tab` is `review`, `unpaid`, `confirmed`, `cancelled`, `all` or `auto` | One page (25 rows) of `/admin/bookings`, with the tab counts and the verified revenue. `auto` opens `review` while receipts wait. Returns `BookingList`. |
 | `getBookingDetail` | `[id]` | The booking dialog: booking, joiner contact, receipts (no images), paid amount, deposit percent. Returns `BookingDetail`. |
+| `getAdventureAdminView` | `[id]` | `/admin/adventures/:id` in one read: the trip, its departures (earliest first) and its bookings that are not cancelled, each with the booker's name, email, phone and emergency contact. Returns `AdventureAdminView`. |
 | `listUsers` | `[{ role?, q?, page? }]`; `role` is `All`, `ADMIN`, `COORDINATOR` or `USER` | One page (25) of `/admin/users`, oldest account first, with the count of each role. `q` matches the name or email. No passwords. Returns `UserList`. |
 | `listAuditLogs` | `[{ category?, q?, page? }]`; `category` is `all` or an audit category | One page (25) of the audit log, newest first. `q` matches the actor, action, details or target ID. Every entry can be reached. Returns `AuditLogList`. |
 | `exportAuditLogsCsv` | `[{ category?, q? }]` | CSV text of the matching entries, newest first, at most 10,000 rows. |

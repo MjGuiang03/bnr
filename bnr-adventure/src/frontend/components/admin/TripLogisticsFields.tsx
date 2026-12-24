@@ -16,18 +16,6 @@ interface Validation {
   errorProps: (name: string) => { id: string; message?: string };
 }
 
-/** Drops rows the admin left completely empty, so a stray "Add" click doesn't block saving. */
-export const cleanDrivers = (rows: TripDriver[]) =>
-  rows.filter((r) => r.name.trim() || r.phone.trim() || r.vehicle?.trim()).map((r) => ({ ...r, name: r.name.trim(), vehicle: r.vehicle?.trim() || undefined }));
-export const cleanPickups = (rows: PickupPoint[]) =>
-  rows.filter((r) => r.place.trim() || r.time?.trim() || r.notes?.trim()).map((r) => ({ place: r.place.trim(), time: r.time?.trim() || undefined, notes: r.notes?.trim() || undefined }));
-/** Empty parts are dropped, so clearing every field saves an empty jump-off ({}). */
-export const cleanJumpOff = (j: JumpOff): JumpOff => ({
-  place: j.place?.trim() || undefined,
-  time: j.time?.trim() || undefined,
-  notes: j.notes?.trim() || undefined,
-});
-
 /** Drivers for one trip. Staff only: joiners never see them. */
 export function DriverFields({ drivers, onDrivers, v }: { drivers: TripDriver[]; onDrivers: (rows: TripDriver[]) => void; v: Validation }) {
   const setDriver = (i: number, patch: Partial<TripDriver>) => onDrivers(drivers.map((r, j) => (j === i ? { ...r, ...patch } : r)));

@@ -126,7 +126,7 @@ export default function AdventureMediaFields({
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
           {photos.map((url, i) => (
             <div key={url + i} className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-forest/10">
-              <img src={url} alt="" className="h-full w-full object-cover" />
+              <img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               {i === 0 ? (
                 <span className="absolute left-1.5 top-1.5 rounded-full bg-forest px-2 py-0.5 text-2xs font-semibold text-white">
                   Cover
@@ -210,7 +210,7 @@ export default function AdventureMediaFields({
 
         {videoUrl ? (
           <div className="relative rounded-xl overflow-hidden bg-ink">
-            <video src={videoUrl} controls muted playsInline className="w-full aspect-video object-cover" />
+            <video src={videoUrl} controls muted playsInline preload="metadata" className="w-full aspect-video object-cover" />
             <button
               type="button"
               onClick={() => onVideoChange('')}

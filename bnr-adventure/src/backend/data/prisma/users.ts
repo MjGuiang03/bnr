@@ -1,13 +1,23 @@
 // Users
 import { prisma } from '@/backend/db/prisma';
 import { hashPassword } from '@/backend/auth/password';
-import type { NotificationPrefs, User, UserFilter, UserList, UserListRow, UserRole } from '@/shared/types';
+import type { NotificationPrefs, StaffOption, User, UserFilter, UserList, UserListRow, UserRole } from '@/shared/types';
 import { ROWS_PER_PAGE } from '@/shared/config/pagination';
 import { out, publicUser, pick } from './shared';
 
 export async function getAllUsers(): Promise<User[]> {
   const rows = await prisma.user.findMany({ orderBy: { createdAt: 'asc' } });
   return rows.map((u) => publicUser(u)!) ;
+}
+
+/** Admins and coordinators, oldest account first, for the "who leads this trip" pickers. */
+export async function getStaffOptions(): Promise<StaffOption[]> {
+  const rows = await prisma.user.findMany({
+    where: { role: { in: ['ADMIN', 'COORDINATOR'] } },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, name: true, role: true },
+  });
+  return rows.map((u) => out<StaffOption>(u));
 }
 
 /** One page of /admin/users, oldest account first, with the count of each role. */

@@ -5,7 +5,8 @@ import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
 import { Skeleton } from '@/frontend/components/ui/Skeleton';
 
 import FieldError from '@/frontend/components/ui/FieldError';
-import { memo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useRef, useState } from 'react';
+import { useUrlSearch } from '@/frontend/hooks/useUrlSearch';
 import Link from 'next/link';
 import {
   RefreshCw,
@@ -69,11 +70,6 @@ const Badge = ({ cls, children }: { cls: string; children: React.ReactNode }) =>
     {children}
   </span>
 );
-
-// ?tab=review and ?booking=<id> let other admin pages link straight in. Read once, without an effect:
-// the server render has no URL (null), so rows are asked for only once it is known.
-const noSubscribe = () => () => {};
-const useUrlSearch = () => useSyncExternalStore(noSubscribe, () => window.location.search, () => null);
 
 /** One table row. Memoized, so typing in the search box or opening a dialog does not re-render the table. */
 const BookingRow = memo(function BookingRow({ b, onOpen }: { b: BookingListRow; onOpen: (id: string) => void }) {
@@ -223,6 +219,8 @@ function RejectDialog({
 }
 
 export default function AdminBookingsPage() {
+  // ?tab=review and ?booking=<id> let other admin pages link straight in. Read once, without an effect:
+  // the server render has no URL (null), so rows are asked for only once it is known.
   const search = useUrlSearch();
   const params = search === null ? null : new URLSearchParams(search);
   const urlTab = params?.get('tab') as Tab | null | undefined;

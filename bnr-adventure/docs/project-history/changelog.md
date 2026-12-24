@@ -43,9 +43,17 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `/admin/audit-logs` loads 25 entries at a time from the server (`listAuditLogs`). Every entry can be reached; before, the list stopped at the newest 500. Export CSV asks the server for the matching entries (`exportAuditLogsCsv`, at most 10,000 rows).
 - `/notifications` and `/admin/notifications` load 25 notifications at a time (`listNotifications`), with the count of each type and the unread count from the server. Before, the list held the newest 200. Mark as read and mark all as read show at once.
 - `markAllNotificationsAsRead()` in `src/frontend/data/rpc.ts` sends no argument. The server always used the session user.
+- `/admin/adventures` reads the trip leaders with `getStaffOptions` (id, name and role of admins and coordinators) in place of every user. Search and the category filter run in the browser on a deferred query, and the cards show 12 a page with the shared pager. Opening or closing a trip, deleting it and adding dates change only that trip in the cache, in place of reloading every table. Open or closed shows at once and goes back if the server refuses it.
+- The new-trip form (`TripForm`) and the photo fields load only when "Add adventure" is opened. Pointing at or focusing the button starts the download.
+- `/admin/adventures/:id` makes one request (`getAdventureAdminView`) in place of the trip, its departures, every booking and every user. A new date status or a removed date also shows on the admin trip list.
+- `/admin/adventures/:id/edit` opens at once from the trip page (shared cache). A save shows on the trip page and the admin list without reloading them.
+- Trip photos on the admin trip pages use `next/image` (resized, lazy below the fold). The video preview of the media fields loads only its metadata.
+- The upcoming dates on the admin trip pages count from today's date in the Philippines. Before, they used the UTC date.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
+- Adding a trip with dates: when a date failed to save, the form stayed open, and saving again made a second copy of the trip. Now the trip is kept, the dialog closes, and the page names the dates to add again.
+- Scheduling departures: the save button is disabled while saving, so a double click no longer makes the same dates twice. When some dates fail, the saved ones leave the form, so trying again adds only the rest.
 - Receipt images from the private R2 bucket were blocked by the Content Security Policy: they open through a signed link on `*.r2.cloudflarestorage.com`, which `img-src` did not allow. `next.config.js` now allows it.
 
 ### Related Decisions

@@ -276,6 +276,10 @@ const handlers: Record<string, Handler> = {
     needStaff(s);
     return data.getAllUsers();
   },
+  getStaffOptions: async (s) => {
+    needStaff(s);
+    return data.getStaffOptions();
+  },
 
   // --- Admin ---
   getUserById: async (s, [id]) => {
@@ -402,6 +406,10 @@ const handlers: Record<string, Handler> = {
   getBookingDetail: async (s, [id]) => {
     needAdmin(s);
     return data.getBookingDetail(arg(v.id('booking'), id));
+  },
+  getAdventureAdminView: async (s, [id]) => {
+    needAdmin(s);
+    return data.getAdventureAdminView(arg(v.id('trip'), id));
   },
   listUsers: async (s, [opts]) => {
     needAdmin(s);

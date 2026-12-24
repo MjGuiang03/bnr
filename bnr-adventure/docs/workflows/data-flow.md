@@ -39,6 +39,9 @@ flowchart LR
 | `/admin/reports` | `getReportsSummary(range)`; `exportBookingsCsv(range)` on Export |
 | `/admin/bookings` | `listBookings({ tab, q, page })`: 25 rows, tab counts, verified revenue; `getBookingDetail(id)` when a booking opens |
 | `/admin/users` | `listUsers({ role, q, page })`: 25 users, the count of each role |
+| `/admin/adventures` | `getAllAdventures(false)`, `getAllDepartureBatches`, `getStaffOptions` (id, name and role of admins and coordinators) |
+| `/admin/adventures/:id` | `getAdventureAdminView(id)`: the trip, its departures, its bookings with contacts |
+| `/admin/adventures/:id/edit` | `getAdventureById(id)`, shared with the trip page |
 | `/admin/audit-logs` | `listAuditLogs({ category, q, page })`: 25 entries; `exportAuditLogsCsv({ category, q })` on Export |
 
 ## Data copied between records
