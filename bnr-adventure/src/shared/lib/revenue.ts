@@ -1,20 +1,27 @@
 // Revenue maths shared by the admin dashboard and reports, so both pages always agree.
+// Both are worked out on the server (src/backend/data/prisma/reports.ts). Months and days are
+// calendar days in the Philippines, whatever the time zone of the server or the viewer.
 import { Booking } from '@/shared/types';
+import { phParts } from '@/shared/lib/tripDate';
 
-export const isPaid = (b: Booking) => b.status === 'confirmed' || b.status === 'completed';
+export const isPaid = (b: Pick<Booking, 'status'>) => b.status === 'confirmed' || b.status === 'completed';
 
 // `booking.price` is already the booking's full total (price per joiner × joiners),
 // set on the server when the booking is made. Never multiply it by the joiner count again.
 // A booking without a price returns null so it can be reported as unpriced, not guessed.
-export const bookingTotal = (b: Booking): number | null =>
+export const bookingTotal = (b: Pick<Booking, 'price'>): number | null =>
   typeof b.price === 'number' && b.price > 0 ? b.price : null;
 
-export const joinersOf = (b: Booking) => b.participantCount || b.participantNames?.length || 1;
+export const joinersOf = (b: Pick<Booking, 'participantCount'> & { participantNames?: string[] }) =>
+  b.participantCount || b.participantNames?.length || 1;
 
-export const madeAt = (b: Booking) => new Date(b.createdAt || b.date);
+export const madeAt = (b: Pick<Booking, 'createdAt' | 'date'>) => new Date(b.createdAt || b.date);
+
+/** The booking fields the revenue helpers read. */
+export type RevenueRow = Pick<Booking, 'status' | 'price' | 'createdAt' | 'date'>;
 
 /** Sum of priced bookings, plus how many had no price and were left out. */
-export function sumRevenue(list: Booking[]) {
+export function sumRevenue(list: Pick<Booking, 'price'>[]) {
   let total = 0;
   let unpriced = 0;
   for (const b of list) {
@@ -55,17 +62,19 @@ export interface MonthRevenue {
 }
 
 /** Paid revenue per calendar month, by when the booking was made, ending with this month. */
-export function monthlyRevenue(bookings: Booking[], monthCount: number, today = new Date()): MonthRevenue[] {
+export function monthlyRevenue(bookings: RevenueRow[], monthCount: number, today = new Date()): MonthRevenue[] {
+  const now = phParts(today);
+  const paid = bookings.filter(isPaid).map((b) => ({ b, made: phParts(madeAt(b)) }));
   return Array.from({ length: monthCount }, (_, i) => {
-    const d = new Date(today.getFullYear(), today.getMonth() - (monthCount - 1) + i, 1);
-    const list = bookings.filter((b) => {
-      const c = madeAt(b);
-      return isPaid(b) && c.getFullYear() === d.getFullYear() && c.getMonth() === d.getMonth();
-    });
+    // The 1st of the month at midnight UTC: only its year, month and name are read.
+    const d = new Date(Date.UTC(now.year, now.month - (monthCount - 1) + i, 1));
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth();
+    const list = paid.filter(({ made }) => made.year === year && made.month === month).map(({ b }) => b);
     return {
-      key: `${d.getFullYear()}-${d.getMonth()}`,
-      label: d.toLocaleDateString('en-US', { month: 'short' }),
-      full: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+      key: `${year}-${month}`,
+      label: d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
+      full: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
       revenue: sumRevenue(list).total,
       count: list.length,
       current: i === monthCount - 1,
@@ -77,19 +86,17 @@ export function monthlyRevenue(bookings: Booking[], monthCount: number, today = 
  * This month so far against the same days of last month (1st to today's date),
  * so an early-month figure isn't compared with a whole month.
  */
-export function monthToDate(bookings: Booking[], today = new Date()) {
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const day = today.getDate();
+export function monthToDate(bookings: RevenueRow[], today = new Date()) {
+  const { year: y, month: m, day } = phParts(today);
   const paid = bookings.filter(isPaid);
-  const inWindow = (b: Booking, year: number, month: number) => {
-    const c = madeAt(b);
-    const last = new Date(year, month + 1, 0).getDate();
-    return c.getFullYear() === year && c.getMonth() === month && c.getDate() <= Math.min(day, last);
+  const inWindow = (b: RevenueRow, year: number, month: number) => {
+    const c = phParts(madeAt(b));
+    const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return c.year === year && c.month === month && c.day <= Math.min(day, last);
   };
-  const prevMonth = new Date(y, m - 1, 1);
+  const prevMonth = new Date(Date.UTC(y, m - 1, 1));
   const current = sumRevenue(paid.filter((b) => inWindow(b, y, m))).total;
-  const previous = sumRevenue(paid.filter((b) => inWindow(b, prevMonth.getFullYear(), prevMonth.getMonth()))).total;
+  const previous = sumRevenue(paid.filter((b) => inWindow(b, prevMonth.getUTCFullYear(), prevMonth.getUTCMonth()))).total;
   return {
     current,
     previous,

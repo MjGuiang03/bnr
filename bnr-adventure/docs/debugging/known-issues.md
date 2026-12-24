@@ -233,7 +233,8 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Some admin actions are not audited**
 
-- **Verified:** No audit log for `updateDepartureBatch`, `deleteAnnouncement`, video create, update, and delete, `resolveSupportTicket`, `PUT /api/admin/users`, `PUT /api/bookings/:id`. The settings audit is written by the browser after the save.
+- **Verified:** No audit log for `deleteAnnouncement`, video create, update, and delete, `resolveSupportTicket`, `PUT /api/admin/users`, `PUT /api/bookings/:id`.
+- **Partly fixed:** `updateDepartureBatch` writes `Updated departure`, and `updateSystemConfig` writes the settings entry on the server.
 
 ## KI-25
 

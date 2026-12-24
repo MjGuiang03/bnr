@@ -35,8 +35,8 @@ flowchart LR
 | `/bookings/:id/payment` | Booking, adventure, system config |
 | `/my-bookings` | Own bookings, all reviews |
 | `/notifications` | Own and `all` notifications |
-| `/admin` | Adventures, bookings, users, announcements, receipts, batches |
-| `/admin/reports` | Adventures, bookings, users, batches |
+| `/admin` | `getDashboardSummary`: counts, revenue, attention items, the next 8 departures, 6 recent bookings, 4 trips, 3 announcements |
+| `/admin/reports` | `getReportsSummary(range)`; `exportBookingsCsv(range)` on Export |
 
 ## Data copied between records
 

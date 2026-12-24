@@ -20,6 +20,9 @@ import type {
   SystemConfig,
   SupportTicket,
   VideoItem,
+  DashboardSummary,
+  ReportRange,
+  ReportsSummary,
 } from '@/shared/types';
 
 export class RpcError extends Error {
@@ -187,6 +190,12 @@ export const toggleSavedAdventure = (userId: string, adventureId: string) =>
 // --- Reviews ---
 export const getAllReviews = (adventureId?: string) => rpc<Review[]>('getAllReviews', adventureId);
 export const createReview = (review: Omit<Review, 'id' | 'createdAt'>) => rpc<Review>('createReview', review);
+
+// --- Admin dashboard and reports ---
+export const getDashboardSummary = () => rpc<DashboardSummary>('getDashboardSummary');
+export const getReportsSummary = (range: ReportRange) => rpc<ReportsSummary>('getReportsSummary', range);
+/** CSV text of the bookings made in the period. */
+export const exportBookingsCsv = (range: ReportRange) => rpc<string>('exportBookingsCsv', range);
 
 // --- Audit logs ---
 export const getAllAuditLogs = () => rpc<AuditLog[]>('getAllAuditLogs');

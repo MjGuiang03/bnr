@@ -60,6 +60,7 @@ const videoFilters = z
   .optional();
 const bookingRef = z.object({ bookingId: v.id('booking') }).passthrough();
 const receiptStatus = z.enum(['verified', 'rejected'], { error: 'Choose verify or reject.' });
+const reportRange = z.enum(['30d', '90d', 'year', 'all'], { error: 'Choose a period.' });
 
 // Driver names and numbers are for staff; travelers get the trip without them.
 const forViewer = <T extends { drivers?: unknown }>(a: T, s: Session | null): T =>
@@ -363,6 +364,19 @@ const handlers: Record<string, Handler> = {
     if (ok) cached.invalidate('departures');
     if (ok) audit(me, 'Deleted departure', 'schedule', batchId, '');
     return ok;
+  },
+  // One small answer per page instead of whole tables (src/backend/data/prisma/reports.ts).
+  getDashboardSummary: async (s) => {
+    needAdmin(s);
+    return data.getDashboardSummary();
+  },
+  getReportsSummary: async (s, [range]) => {
+    needAdmin(s);
+    return data.getReportsSummary(arg(reportRange, range ?? 'all'));
+  },
+  exportBookingsCsv: async (s, [range]) => {
+    needAdmin(s);
+    return data.exportBookingsCsv(arg(reportRange, range ?? 'all'));
   },
   getAllAuditLogs: async (s) => {
     needAdmin(s);

@@ -33,6 +33,10 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Adventure cards read the saved trips from one shared request. Before, every card made its own request. Saving or removing a trip shows at once and is undone if the server refuses it. A visitor who is not logged in gets a message, with no request.
 - Logging out, or any 401 response, clears all cached data in the tab. Logging in or out in another tab updates the open tabs.
 - The unread count on the bells uses SWR.
+- `/admin` makes one request, `getDashboardSummary`, in place of six whole tables (bookings, users, receipts, departures, trips, announcements). Changing a booking status asks for the summary again, not for every table.
+- `/admin/reports` asks the server for the figures of one period (`getReportsSummary`). Export CSV asks the server for the file (`exportBookingsCsv`) only when clicked. Changing the period keeps the last figures on screen, dimmed, until the new ones arrive.
+- Dashboard and report months and days are Philippine calendar days. Before, they followed the time zone of the admin's device.
+- In the CSV export, a trip title that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps do not run it as a formula.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).

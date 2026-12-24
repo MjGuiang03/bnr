@@ -46,17 +46,18 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 
 ## 5. Dashboard (`/admin`)
 
-- Reads adventures, bookings, users, announcements, receipts, and departures.
+- One request: `getDashboardSummary` works out every number on the server (`src/backend/data/prisma/reports.ts`) and returns only what the page shows (a few kilobytes). Before, the page loaded six whole tables.
 - Shows paid revenue, month-to-date revenue against the same days of last month (`monthToDate`), and a booking status split.
 - "Needs attention" items: payment slips to verify, bookings awaiting payment, departures in the next 7 days, joiners without a signed waiver.
 - Seat bars for the next departures. Amber marks a departure in the next 7 days that is less than half full (code comment).
-- Lets the admin change a booking status (`pending`, `confirmed`, `cancelled`).
+- Lets the admin change a booking status (`pending`, `confirmed`, `cancelled`). After a change, the page asks for the summary again.
 
 `AdminTodo` is a second, optional list. It shows only when `NEXT_PUBLIC_ENABLE_ADMIN_TODO=true`.
 
 ## 6. Reports (`/admin/reports`)
 
-- Period filter by the date when the booking was made.
+- Period filter by the date when the booking was made. `getReportsSummary(range)` works out the figures on the server. While another period loads, the last figures stay on screen, dimmed.
+- Export CSV calls `exportBookingsCsv(range)`, so the file is made only when the admin asks for it. A text field that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps do not run it as a formula.
 - Monthly revenue for 6 or 12 months, up to this month. The current month has a hatched bar, because it is not complete (code comment).
 - Figures by route (adventure), by category, and by coordinator (from assigned departures).
 
@@ -70,6 +71,8 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 | `madeAt(b)` | `createdAt`, or `date` if `createdAt` is missing |
 | `monthlyRevenue(bookings, n)` | Paid revenue for each of the last `n` months |
 | `monthToDate(bookings)` | This month from day 1 to today, against the same days of last month |
+
+Months and days are calendar days in the Philippines (`phParts` in `src/shared/lib/tripDate.ts`), whatever the time zone of the server or the admin's device.
 
 > **CAUTION:** `booking.price` is already the total for all joiners. Do not multiply it by the joiner count. Code comment in `src/shared/lib/revenue.ts`.
 
@@ -91,9 +94,10 @@ Events that write an audit log:
 | `Checked in joiner`, `Undid check-in` | `booking` | RPC `toggleBookingCheckIn` |
 | `Verified payment`, `Rejected payment` | `payment` | RPC `updatePaymentReceiptStatus` |
 | `Scheduled departure`, `Deleted departure` | `schedule` | RPC |
-| `Updated Platform Configuration` | `settings` | Settings page calls RPC `createAuditLog` after save |
+| `Updated departure` | `schedule` | RPC `updateDepartureBatch` |
+| `Updated Platform Configuration` | `settings` | RPC `updateSystemConfig` |
 
-Not audited: `updateDepartureBatch`, `deleteAnnouncement`, `updateSystemConfig` (server side), video changes, `resolveSupportTicket`, `PUT /api/admin/users`. [KI-24](../debugging/known-issues.md#ki-24)
+Not audited: `deleteAnnouncement`, video changes, `resolveSupportTicket`, `PUT /api/admin/users`, `PUT /api/bookings/:id`. [KI-24](../debugging/known-issues.md#ki-24)
 
 RPC audit writes use `.catch(() => {})`. A failed audit write does not stop the action.
 

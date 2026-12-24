@@ -113,8 +113,10 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `updateDepartureBatch` | `[id, patch]` | |
 | `deleteDepartureBatch` | `[id]` | `Deleted departure` |
 | `getAllAuditLogs` | `[]` | |
-| `createAuditLog` | `[log]` | Actor fields from session |
-| `updateSystemConfig` | `[patch]` | |
+| `updateSystemConfig` | `[patch]` | `Updated Platform Configuration` |
+| `getDashboardSummary` | `[]` | Every number on `/admin`, worked out on the server. Returns `DashboardSummary`. |
+| `getReportsSummary` | `[range]` (`30d`, `90d`, `year`, `all`) | The figures of `/admin/reports` for one period. Returns `ReportsSummary`. |
+| `exportBookingsCsv` | `[range]` | CSV text of the bookings made in the period. |
 | `createVideo` | `[video]` | |
 | `updateVideo` | `[id, patch]` | |
 | `deleteVideo` | `[id]` | |

@@ -1,0 +1,80 @@
+// Shapes of the composite reads that pages get from /api/rpc. Each carries only the fields its page
+// shows, so a page makes one small request instead of loading whole tables.
+import type { Adventure, Announcement, Booking, DepartureBatch } from './index';
+import type { MonthRevenue } from '@/shared/lib/revenue';
+
+/** One page of a server-paged list (ADR-034). `counts` holds the totals for the tabs or filters. */
+export interface Paged<T, C extends string = string> {
+  rows: T[];
+  /** Rows that match the current filter and search, on all pages. */
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<C, number>;
+}
+
+/** /admin: everything the dashboard shows, worked out on the server. */
+export interface DashboardSummary {
+  /** Today in the Philippines (YYYY-MM-DD). Date labels count days from it. */
+  today: string;
+  revenue: {
+    /** Paid revenue from the 1st of this month to today. */
+    monthToDate: number;
+    /** Percent against the same days of last month; null when last month had none. */
+    change: number | null;
+    dayOfMonth: number;
+    allTime: number;
+    /** Paid bookings without a price, left out of the sums. */
+    unpriced: number;
+  };
+  bookings: { total: number; paid: number; completed: number; confirmed: number; pending: number; cancelled: number };
+  trips: { total: number; active: number; preview: Pick<Adventure, 'id' | 'title' | 'location' | 'imageUrl' | 'active'>[] };
+  users: { total: number; explorers: number; coordinators: number };
+  attention: {
+    slipsToReview: number;
+    oldestSlipAt: string | null;
+    departuresThisWeek: number;
+    nextDepartureTitle: string | null;
+    /** Confirmed bookings leaving within 14 days without a signed waiver. */
+    missingWaivers: number;
+    /** The same, leaving within 3 days. */
+    missingWaiversSoon: number;
+  };
+  /** The next 8 departures that are not cancelled or finished. */
+  upcomingDepartures: Pick<DepartureBatch, 'id' | 'adventureTitle' | 'departureDate' | 'bookedSlots' | 'maxCapacity'>[];
+  recentBookings: Pick<Booking, 'id' | 'adventureTitle' | 'participantNames' | 'participantCount' | 'date' | 'status'>[];
+  announcements: Pick<Announcement, 'id' | 'title' | 'content'>[];
+}
+
+export type ReportRange = '30d' | '90d' | 'year' | 'all';
+
+/** /admin/reports for one period, by when the bookings were made. */
+export interface ReportsSummary {
+  range: ReportRange;
+  revenue: number;
+  unpriced: number;
+  /** Percent against the period before; null for all time or when that period had none. */
+  change: number | null;
+  paidCount: number;
+  /** All bookings made in the period, paid or not. */
+  madeCount: number;
+  joiners: number;
+  avgValue: number;
+  paidRate: number | null;
+  /** 6 months (30 and 90 days) or 12 (1 year, all time), ending with this month. */
+  months: MonthRevenue[];
+  routes: {
+    id: string;
+    title: string;
+    category: string;
+    price: number;
+    bookings: number;
+    pax: number;
+    revenue: number;
+    /** Booked seats over capacity of the trip's departures that are not cancelled; null without departures. */
+    occupancy: number | null;
+  }[];
+  /** [category, revenue], largest first. */
+  categories: [string, number][];
+  coordinators: { id: string; name: string; led: number; upcoming: number; guided: number }[];
+}

@@ -16,3 +16,4 @@ export * from './auditLogs';
 export * from './systemConfig';
 export * from './supportTickets';
 export * from './videos';
+export * from './reports';

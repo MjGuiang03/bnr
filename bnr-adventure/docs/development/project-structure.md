@@ -139,8 +139,8 @@ The middleware lets only `ADMIN` users open these pages.
 | Path | URL | Purpose |
 |---|---|---|
 | `layout.tsx` | `/admin/*` | Admin layout, side menu, top bar. Renders at once from the cached profile; `useSession` confirms it with `GET /api/auth/me`. |
-| `page.tsx` | `/admin` | Dashboard: counts, revenue, monthly chart, recent bookings. |
-| `reports/page.tsx` | `/admin/reports` | Revenue and booking reports for a period. |
+| `page.tsx` | `/admin` | Dashboard: counts, revenue, seats on the next departures, recent bookings. One request (`getDashboardSummary`). |
+| `reports/page.tsx` | `/admin/reports` | Revenue and booking reports for a period (`getReportsSummary`, `exportBookingsCsv`). |
 | `adventures/page.tsx` | `/admin/adventures` | Adventure list, create form, departure batches. |
 | `adventures/[id]/page.tsx` | `/admin/adventures/:id` | Edit or delete one adventure. |
 | `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review. Supports `?tab=review` and `?booking=<id>`. |
@@ -234,6 +234,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `prisma/payments.ts` | | Payment receipts and verification. |
 | `prisma/departures.ts` | | Departure batches. |
 | `prisma/notifications.ts`, `announcements.ts`, `waivers.ts`, `reviews.ts`, `savedAdventures.ts`, `auditLogs.ts`, `systemConfig.ts`, `supportTickets.ts`, `videos.ts` | | One domain each. |
+| `prisma/reports.ts` | | `getDashboardSummary`, `getReportsSummary`, `exportBookingsCsv`: admin figures worked out on the server. |
 
 To add a data function: write it in the matching `prisma/<domain>.ts` (the barrels re-export it), add a wrapper in `frontend/data/rpc.ts` if pages call it, then allow it in `app/api/rpc/route.ts`.
 
@@ -259,6 +260,8 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 | `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
+| `types/views.ts` | Shapes of the composite reads (`DashboardSummary`, `ReportsSummary`, `Paged`). Re-exported by `types/index.ts`. |
+| `lib/tripDate.ts` | Philippine calendar days: `todayPH`, `tripDay`, `addDays`, `daysBetween`, `phParts`, `phDayStart`. |
 
 ## Files that are not used
 
