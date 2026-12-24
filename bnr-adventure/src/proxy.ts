@@ -4,7 +4,7 @@ import { readSession } from '@/backend/auth/session';
 
 // Admin pages need a valid, signed admin session. Member pages are for travelers: an admin who opens
 // one goes to the admin side instead. API routes check the session themselves.
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const session = await readSession(request);
 

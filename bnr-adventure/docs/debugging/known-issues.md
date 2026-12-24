@@ -71,7 +71,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 **Coordinator role has no UI**
 
 - **Problem:** A `COORDINATOR` cannot open `/admin/*`. No other staff page exists.
-- **Cause (verified):** `src/middleware.ts` sends any role that is not `ADMIN` to `/home`. The RPC layer gives coordinators staff access (all bookings, waivers, users, check-in, announcements).
+- **Cause (verified):** `src/proxy.ts` sends any role that is not `ADMIN` to `/home`. The RPC layer gives coordinators staff access (all bookings, waivers, users, check-in, announcements).
 - **Effect:** The coordinator role has API permissions but no screen. The old `README.md` lists coordinator features that do not exist.
 - **Solution:** Decide what coordinators must do. Then add pages, or change the middleware. A developer must confirm the intent.
 

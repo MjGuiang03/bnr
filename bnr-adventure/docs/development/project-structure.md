@@ -72,7 +72,7 @@ src/
 │   ├── lib/                    Pure helpers (revenue maths, memory cache)
 │   ├── localStore/             Browser-storage data mode (demo data)
 │   └── types/                  All shared TypeScript types
-└── middleware.ts               Guards /admin/*
+└── proxy.ts                    Guards /admin/* (was middleware.ts)
 ```
 
 ## `prisma/`

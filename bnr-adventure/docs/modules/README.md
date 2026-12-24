@@ -6,7 +6,7 @@ The application has no module folders. A "module" in these documents is a group 
 
 | Module | Main tables | Main files | Document |
 |---|---|---|---|
-| Authentication | `User`, `AuthToken` | `src/backend/auth/session.ts`, `src/app/api/auth/*`, `src/middleware.ts` | [authentication.md](authentication.md) |
+| Authentication | `User`, `AuthToken` | `src/backend/auth/session.ts`, `src/app/api/auth/*`, `src/proxy.ts` | [authentication.md](authentication.md) |
 | User management | `User` | `src/app/admin/users/page.tsx`, `src/app/api/admin/users/route.ts`, `src/app/(member)/settings/page.tsx` | [user-management.md](user-management.md) |
 | Adventure management | `Adventure` | `src/app/admin/adventures/*`, `src/app/(public)/adventures/*`, `src/frontend/components/admin/TripForm.tsx` | [adventure-management.md](adventure-management.md) |
 | Departure schedules | `DepartureBatch` | `src/app/admin/adventures/page.tsx`, `src/frontend/components/bookings/BookingForm.tsx` | [departure-schedules.md](departure-schedules.md) |

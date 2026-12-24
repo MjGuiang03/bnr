@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The administration module is the set of `/admin/*` pages. Only `ADMIN` users can open them (`src/middleware.ts`). The pages use the same data functions as the rest of the application, mostly through RPC.
+The administration module is the set of `/admin/*` pages. Only `ADMIN` users can open them (`src/proxy.ts`). The pages use the same data functions as the rest of the application, mostly through RPC.
 
 ## 2. Responsibilities
 

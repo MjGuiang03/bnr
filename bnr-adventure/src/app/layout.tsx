@@ -38,7 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${display.variable} ${sans.variable}`}>
+    <html lang="en" className={`${display.variable} ${sans.variable}`} data-scroll-behavior="smooth">
       <body className="font-sans antialiased bg-sand text-ink">
         <MobileShell>{children}</MobileShell>
         {/* Short confirmations (saved trip, payment verified). On phones it sits above the tab bar. */}

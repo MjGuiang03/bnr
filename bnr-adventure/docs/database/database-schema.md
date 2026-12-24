@@ -9,7 +9,7 @@ Source of truth: `prisma/schema.prisma` and `prisma/migrations/`. Verified on 20
 | Database system | PostgreSQL |
 | Database name | Not fixed. `.env.example` uses `bnr_adventure` as an example. |
 | Schema | `public` (from the example `DATABASE_URL`) |
-| ORM | Prisma 6.19.3 |
+| ORM | Prisma 7.10.1 (client generated to `src/generated/prisma`, `pg` driver adapter) |
 | Tables | 14 |
 | Enums | 1 (`UserRole`) |
 | Primary keys | All tables use `id TEXT`. Prisma makes a CUID by default. `SystemConfig.id` default is `'default'`. |

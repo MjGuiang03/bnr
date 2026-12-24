@@ -252,4 +252,4 @@ Opens a payment receipt from the private bucket.
 
 ## Middleware
 
-`src/middleware.ts` runs only for `/admin/:path*` pages. It does not run for `/api/*`. Each API route checks access itself.
+`src/proxy.ts` runs only for `/admin/:path*` pages. It does not run for `/api/*`. Each API route checks access itself.

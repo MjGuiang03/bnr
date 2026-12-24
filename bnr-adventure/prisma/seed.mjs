@@ -1,11 +1,12 @@
 // Seeds a fresh database: the first admin, sample trips with upcoming departures, and settings.
 // Safe to run again: existing rows are left as they are.
-// Run: npx prisma db seed
-import { PrismaClient } from '@prisma/client';
+// Run: npx prisma db seed (uses tsx, see prisma.config.ts)
+import { PrismaClient } from '../src/generated/prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@bnr.ph').toLowerCase();
 let adminPassword = process.env.SEED_ADMIN_PASSWORD;

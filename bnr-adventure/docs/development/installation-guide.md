@@ -8,7 +8,7 @@ All commands run in the `bnr-adventure/` folder, unless the step says a differen
 | Software | Requirement | Purpose |
 |---|---|---|
 | Git | Any recent version | Get the source code |
-| Node.js | 18.17 or later (minimum for Next.js 14) | Run the application |
+| Node.js | 20.19 or later (minimum for Prisma 7; Next.js 16 needs 20.9) | Run the application |
 | npm | Comes with Node.js | Install packages |
 | PostgreSQL database | Only for database mode | Store data |
 
@@ -142,7 +142,7 @@ If `RESEND_API_KEY` or `EMAIL_FROM` is empty, the server writes each email to th
 | `npm run dev` | Start the development server on port 3000 with hot reload |
 | `npm run build` | Make a production build in `.next/` |
 | `npm start` | Start the production build |
-| `npm run lint` | Run `next lint`. See [KI-11](../debugging/known-issues.md#ki-11). |
+| `npm run lint` | Run ESLint 9 with `eslint.config.mjs`. `next build` no longer lints. |
 | `npx prisma generate` | Make the Prisma Client again after a schema change |
 | `npx prisma migrate deploy` | Apply migrations that are not applied |
 | `npx prisma migrate dev --name <name>` | Make a new migration from schema changes (development only) |

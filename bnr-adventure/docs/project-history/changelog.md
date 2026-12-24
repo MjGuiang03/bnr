@@ -4,6 +4,17 @@ The project has no version tags and no release process. `package.json` shows `1.
 
 Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Changes, and Related Decisions. An empty section is left out.
 
+## [Unreleased] - branch `upgrade-deps` on 2026-12-24
+
+### Technical Changes
+- Next.js 16.5.3 and React 19.3.1; `src/middleware.ts` renamed to `src/proxy.ts`.
+- Prisma 7.10.1 with the `pg` driver adapter and `prisma.config.ts`; client generated to `src/generated/prisma`.
+- ESLint 9 flat config (`eslint.config.mjs`); `next lint` removed.
+- `npm audit` reports 0 vulnerabilities.
+
+### Related Decisions
+- [ADR-031](../decisions/records/ADR-031-next-16-and-prisma-7.md)
+
 ## [Unreleased] - working tree on 2026-12-24 (not committed)
 
 ### Changed

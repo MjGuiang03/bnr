@@ -9,7 +9,7 @@ This document collects the business rules that the code applies. Each rule gives
 | Registration always makes a `USER`. | `src/app/api/auth/register/route.ts` |
 | Only an `ADMIN` can make staff accounts or change roles. | `src/app/api/admin/users/route.ts`, RPC `updateUserRole` |
 | An admin cannot change their own role. | Same |
-| Only `ADMIN` can open `/admin/*` pages. `COORDINATOR` goes to `/home`. | `src/middleware.ts` |
+| Only `ADMIN` can open `/admin/*` pages. `COORDINATOR` goes to `/home`. | `src/proxy.ts` |
 | Staff (`ADMIN`, `COORDINATOR`) can read all bookings, waivers, and users through the API. | RPC handlers |
 | Travelers see only their own bookings, receipts, waivers, notifications, and tickets. | `requireOwnBooking`, `ownBooking`, `selfOrStaff` |
 | Inactive adventures are hidden from users who are not staff. | RPC `getAllAdventures`, `getAdventureById` |

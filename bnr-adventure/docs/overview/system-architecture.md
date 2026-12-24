@@ -2,7 +2,7 @@
 
 ## Summary
 
-BNR Adventure is one Next.js 14 application. It uses the App Router.
+BNR Adventure is one Next.js 16 application. It uses the App Router.
 The same application gives the web pages and the API endpoints.
 Pages are React client components. They get data from the API through `fetch`.
 API route handlers run on the server. They read the session cookie and call the data layer.
@@ -21,7 +21,7 @@ flowchart LR
   end
 
   subgraph "Next.js server"
-    MW[middleware.ts<br/>/admin guard]
+    MW[proxy.ts<br/>/admin guard]
     RPC[POST /api/rpc]
     REST[REST routes<br/>/api/auth, /api/bookings,<br/>/api/reviews, /api/media,<br/>/api/admin/users]
     DATA[src/backend/data/index.ts<br/>server facade]
@@ -89,7 +89,7 @@ The backend is the set of Next.js route handlers in `src/app/api/`.
 
 | Layer | Responsibility | Files |
 |---|---|---|
-| Middleware | Blocks `/admin/*` pages for users who are not `ADMIN`. | `src/middleware.ts` |
+| Middleware | Blocks `/admin/*` pages for users who are not `ADMIN`. | `src/proxy.ts` |
 | Route handlers | Read the request, check the session, validate input, call the data layer. | `src/app/api/**/route.ts` |
 | Access helpers | `requireUser`, `requireAdmin`, `requireOwnBooking`, `deny`. | `src/backend/auth/guards.ts` |
 | Session | Sign and read the JWT session cookie. | `src/backend/auth/session.ts` |
@@ -139,7 +139,7 @@ sequenceDiagram
   participant L as /login page
   participant API as POST /api/auth/login
   participant D as src/backend/data/index.ts
-  participant MW as middleware.ts
+  participant MW as proxy.ts
 
   U->>L: Email and password
   L->>API: POST {email, password}

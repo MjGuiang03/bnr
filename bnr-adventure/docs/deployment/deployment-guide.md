@@ -12,7 +12,7 @@ This guide gives the general procedure for a Next.js application with Prisma. Th
 
 | Step | Command | Result |
 |---|---|---|
-| 1 | `npm ci` (or `npm install`) | Installs packages. `postinstall` runs `prisma generate`. |
+| 1 | `npm ci` (or `npm install`) | Installs packages. `postinstall` runs `prisma generate`, which writes the client to `src/generated/prisma`. It needs no database URL. |
 | 2 | `npm run build` | Runs `next build`. Output in `.next/`. |
 | 3 | `npm start` | Runs `next start` on port 3000 (default). |
 
@@ -70,7 +70,7 @@ This guide gives the general procedure for a Next.js application with Prisma. Th
 3. Framework preset: Next.js. Build command: `npm run build`.
 4. Add the environment variables for Production (and Preview if used).
 5. Vercel runs `npm install`, which runs `prisma generate`.
-6. Run `npx prisma migrate deploy` from your computer with the production `DIRECT_URL`. A build step for migrations is **not documented**.
+6. Run `npx prisma migrate deploy` from your computer with the production `DIRECT_URL` (the Prisma CLI reads it through `prisma.config.ts`, which loads `.env`). A build step for migrations is **not documented**.
 
 ## Smoke test after deployment
 
