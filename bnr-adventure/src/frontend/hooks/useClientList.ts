@@ -13,10 +13,10 @@ export const normalizeText = (s: string) =>
     .toLowerCase();
 
 interface ClientListOptions<T> {
-  /** The search box value. Every word must appear in the row's text. */
-  query: string;
+  /** The search box value. Every word must appear in the row's text. Leave out on a list without search. */
+  query?: string;
   /** The text a row is found by. Define it outside the component (or with useCallback). */
-  text: (item: T) => string;
+  text?: (item: T) => string;
   /** Extra filter (tab, category). Memoize it, or pass undefined. */
   filter?: (item: T) => boolean;
   /** Sort order. Memoize it, or pass undefined. */
@@ -27,11 +27,11 @@ interface ClientListOptions<T> {
 }
 
 export function useClientList<T>(items: readonly T[] | undefined, opts: ClientListOptions<T>) {
-  const { query, text, filter, sort, pageSize, resetKey } = opts;
+  const { query = '', text, filter, sort, pageSize, resetKey } = opts;
   const deferredQuery = useDeferredValue(query);
 
   const indexed = useMemo(
-    () => (items ?? []).map((item) => ({ item, haystack: normalizeText(text(item)) })),
+    () => (items ?? []).map((item) => ({ item, haystack: text ? normalizeText(text(item)) : '' })),
     // `text` must be stable; rebuilding the index only when the rows change is the point.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items]

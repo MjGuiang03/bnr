@@ -147,7 +147,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review, 25 rows a page from the server (`listBookings`), search, booking dialog (`getBookingDetail`). Supports `?tab=review` and `?booking=<id>`. |
 | `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
 | `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": one departure at a time (`getDepartureManifest`), 25 joiners a page (printing lists them all), search, check-in that shows at once. |
-| `videos/page.tsx` | `/admin/videos` | Upload and manage videos. |
+| `videos/page.tsx` | `/admin/videos` | Upload and manage videos: 12 a page by placement, show or hide at once, trip picker from `getAdventureOptions`. A video downloads only when played. |
 | `users/page.tsx` | `/admin/users` | User list, 25 a page from the server (`listUsers`), search, roles, make accounts. |
 | `announcements/page.tsx` | `/admin/announcements` | Publish and delete announcements. |
 | `audit-logs/page.tsx` | `/admin/audit-logs` | Audit log, 25 entries a page from the server (`listAuditLogs`), search, category filter, CSV export (`exportAuditLogsCsv`). |
@@ -209,7 +209,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `useAppAuth.ts` | `useAppAuth`: current user, `logout`, `updateUser`. `useMemberGuard`: sends signed-out users to `/login?next=` and admins to `/admin`. |
 | `useUnreadCount.ts` | Unread count for the bells (SWR, every 60 seconds). `notificationsChanged()` refreshes it. |
 | `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card. `toggle` shows the change at once and undoes it on error. |
-| `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. |
+| `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. Search is optional. |
 | `useDebouncedValue.ts` | The value after typing stops for 300 ms (for server search). |
 | `useUrlSearch.ts` | The query string, read without `useSearchParams`, for links that open something once (`?booking=`, `?addDates=`). |
 | `usePhone.ts` | `usePhone`, `isPhone`, `prefersReducedMotion`. |
@@ -267,7 +267,7 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 | `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
-| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`, `StaffOption`, `AdventureAdminView`, `DepartureManifest`). Re-exported by `types/index.ts`. |
+| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`, `StaffOption`, `AdventureOption`, `AdventureAdminView`, `DepartureManifest`). Re-exported by `types/index.ts`. |
 | `lib/tripDate.ts` | Philippine calendar days: `todayPH`, `tripDay`, `addDays`, `daysBetween`, `phParts`, `phDayStart`. |
 
 ## Files that are not used

@@ -2,7 +2,7 @@
 
 import { VideoGridSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
 
-import { useState, useEffect } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   Video,
   Plus,
@@ -17,35 +17,377 @@ import {
   Link2,
 } from 'lucide-react';
 import Dialog from '@/frontend/components/ui/Dialog';
+import Pagination from '@/frontend/components/ui/Pagination';
 import { useConfirm } from '@/frontend/components/ui/useConfirm';
-import {
-  getAllVideos,
-  createVideo,
-  updateVideo,
-  deleteVideo,
-  getAllAdventures,
-} from '@/frontend/data/client';
-import { VideoItem, Adventure } from '@/shared/types';
+import { createVideo, updateVideo, deleteVideo } from '@/frontend/data/client';
+import { optimistic, useRpc } from '@/frontend/data/hooks';
+import type { VideoItem } from '@/shared/types';
 import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import LoadError from '@/frontend/components/admin/LoadError';
 import { uploadSizeError, formatMB, MAX_VIDEO_BYTES } from '@/shared/config/uploadLimits';
 import { videoSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
+import { useClientList } from '@/frontend/hooks/useClientList';
+import { CARDS_PER_PAGE } from '@/shared/config/pagination';
+
+type Placement = VideoItem['placement'];
+type PlacementFilter = 'all' | Placement;
+
+// One video. Memoized: a change to one card, or a new page of cards, leaves the others alone.
+const VideoCard = memo(function VideoCard({
+  video,
+  busy,
+  onToggle,
+  onDelete,
+}: {
+  video: VideoItem;
+  busy: boolean;
+  onToggle: (video: VideoItem) => void;
+  onDelete: (video: VideoItem) => void;
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-forest/10 overflow-hidden transition-colors flex flex-col justify-between">
+      <div>
+        <div className="relative bg-black aspect-video">
+          {/* preload="none": nothing downloads until the admin presses play. */}
+          <video
+            src={video.videoUrl}
+            controls
+            muted
+            playsInline
+            preload="none"
+            className="w-full h-full object-cover"
+          />
+        </div>
+
+        <div className="p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${
+                video.placement === 'landing'
+                  ? 'bg-moss text-forest'
+                  : 'bg-sand text-clay'
+              }`}
+            >
+              {video.placement === 'landing' ? (
+                <>
+                  <Globe className="w-3 h-3" /> Landing page
+                </>
+              ) : (
+                <>
+                  <Mountain className="w-3 h-3" /> Adventure
+                </>
+              )}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => onToggle(video)}
+              disabled={busy}
+              aria-pressed={video.active}
+              title={video.active ? 'Hide this video' : 'Show this video'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border disabled:opacity-60 ${
+                video.active
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                  : 'bg-gray-100 text-gray-600 border-gray-300'
+              }`}
+            >
+              {video.active ? (
+                <>
+                  <CheckCircle2 className="w-3 h-3" /> Visible
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-3 h-3" /> Hidden
+                </>
+              )}
+            </button>
+          </div>
+
+          <h3 className="font-display text-base font-medium text-forest leading-snug">
+            {video.title}
+          </h3>
+
+          {video.adventureTitle && (
+            <p className="text-xs text-muted truncate">
+              Linked Trail: <strong className="text-forest">{video.adventureTitle}</strong>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="px-5 py-3.5 bg-sand-light border-t border-forest/10 flex items-center justify-between text-xs">
+        <span className="text-xs text-muted font-mono truncate max-w-[180px]">
+          {video.r2Key ? 'R2 Storage' : 'External URL'}
+        </span>
+
+        <button
+          type="button"
+          onClick={() => onDelete(video)}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium text-xs transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          Remove
+        </button>
+      </div>
+    </div>
+  );
+});
 
 export default function AdminVideosPage() {
-  const [videos, setVideos] = useState<VideoItem[]>([]);
-  const [adventures, setAdventures] = useState<Adventure[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const { confirm, confirmDialog } = useConfirm();
-  const [placementFilter, setPlacementFilter] = useState<'all' | 'landing' | 'adventure'>('all');
+  // Staff see every video, hidden ones too, newest first.
+  const { data: videos, error, mutate: mutateVideos } = useRpc('getAllVideos', []);
+  const loadError = error ? friendlyError(error, 'We couldn’t load videos.') : null;
 
-  // Add Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  // The cards whose visibility is being saved: a second tap waits for the first.
+  const [busyIds, setBusyIds] = useState<Record<string, true>>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [placementFilter, setPlacementFilter] = useState<PlacementFilter>('all');
+  const { confirm, confirmDialog } = useConfirm();
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await mutateVideos();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // --- Filter and pages (in the browser: every video is already here) ---
+  const counts = useMemo(() => {
+    const all = videos ?? [];
+    const landing = all.filter((item) => item.placement === 'landing').length;
+    return { all: all.length, landing, adventure: all.length - landing };
+  }, [videos]);
+  const inPlacement = useCallback(
+    (item: VideoItem) => placementFilter === 'all' || item.placement === placementFilter,
+    [placementFilter]
+  );
+  const list = useClientList(videos, { filter: inPlacement, pageSize: CARDS_PER_PAGE, resetKey: placementFilter });
+
+  // --- Card actions: each changes only the video it is about ---
+  const markBusy = useCallback((id: string, on: boolean) => {
+    setBusyIds((current) => {
+      const next = { ...current };
+      if (on) next[id] = true;
+      else delete next[id];
+      return next;
+    });
+  }, []);
+
+  // Visible/hidden shows at once and goes back if the server refuses it.
+  const toggleActive = useCallback(
+    async (video: VideoItem) => {
+      const nextActive = !video.active;
+      setListError(null);
+      markBusy(video.id, true);
+      try {
+        const result: { saved?: VideoItem | null } = {};
+        await mutateVideos(
+          async (current) => {
+            result.saved = await updateVideo(video.id, { active: nextActive });
+            return current;
+          },
+          optimistic((current) => current.map((item) => (item.id === video.id ? { ...item, active: nextActive } : item)))
+        );
+        // null: the video is gone (removed elsewhere).
+        if (!result.saved) void mutateVideos();
+      } catch (e) {
+        console.error(e);
+        setListError(`“${video.title}”: ${ruleOrFriendlyError(e, 'We couldn’t change this video. Try again.')}`);
+        // The rollback can also undo another change made meanwhile; ask the server.
+        void mutateVideos();
+      } finally {
+        markBusy(video.id, false);
+      }
+    },
+    [markBusy, mutateVideos]
+  );
+
+  const removeVideo = useCallback(
+    async (video: VideoItem) => {
+      if (!(await confirm({ title: `Remove "${video.title}"?`, confirmLabel: 'Remove', danger: true }))) return;
+      setListError(null);
+      try {
+        await mutateVideos(
+          async (current) => {
+            await deleteVideo(video.id);
+            return current;
+          },
+          optimistic((current) => current.filter((item) => item.id !== video.id))
+        );
+      } catch (e) {
+        console.error(e);
+        setListError(ruleOrFriendlyError(e, `We couldn’t remove "${video.title}". Try again.`));
+        void mutateVideos();
+        return;
+      }
+      // The file goes after the row, so a failed removal never leaves a video without its file.
+      // Errors are ignored: R2 may not be set up locally, and a file left behind breaks nothing.
+      if (video.r2Key) {
+        void fetch(`/api/media?key=${encodeURIComponent(video.r2Key)}`, { method: 'DELETE' }).catch(() => {});
+      }
+    },
+    [confirm, mutateVideos]
+  );
+
+  // --- Add a video ---
+  const [addOpen, setAddOpen] = useState(false);
+  // Counts the openings, so the form starts empty each time.
+  const [addOpens, setAddOpens] = useState(0);
+  const openAdd = () => {
+    setAddOpens((n) => n + 1);
+    setAddOpen(true);
+  };
+  const videoCreated = (created: VideoItem) => {
+    // The list is newest first.
+    void mutateVideos((current) => current && [created, ...current], { revalidate: false });
+    setAddOpen(false);
+  };
+
+  return (
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="phone:hidden">
+          <h1 className="font-display text-2xl font-medium text-forest tracking-tight">
+            Videos
+          </h1>
+          <p className="text-sm text-muted mt-0.5">
+            Videos shown on the landing page and on each adventure page
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <button
+            onClick={() => void refresh()}
+            className="p-2.5 rounded-xl border border-forest/20 bg-white hover:bg-forest/5 text-forest transition-colors"
+            title="Refresh videos"
+            aria-label="Refresh videos"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing || (!videos && !error) ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            onClick={openAdd}
+            className="inline-flex items-center fab gap-2 rounded-xl bg-forest px-5 py-2.5 text-xs font-medium text-white hover:bg-forest-light transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add video</span>
+          </button>
+        </div>
+      </div>
+
+      {loadError && <LoadError message={loadError} onRetry={() => void refresh()} retrying={refreshing} />}
+      {listError && (
+        <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">{listError}</p>
+      )}
+
+      {/* Filter Pills */}
+      <div className="chip-row flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-forest/10 w-fit">
+        {(
+          [
+            { id: 'all', label: `All Videos (${counts.all})` },
+            { id: 'landing', label: `Landing Page (${counts.landing})` },
+            { id: 'adventure', label: `Adventure Trails (${counts.adventure})` },
+          ] as const
+        ).map(({ id, label }) => (
+          <button
+            key={id}
+            onClick={() => setPlacementFilter(id)}
+            aria-pressed={placementFilter === id}
+            className={`px-4 py-2 rounded-xl text-xs font-medium transition-colors ${
+              placementFilter === id
+                ? 'bg-forest text-white shadow-sm'
+                : 'text-muted hover:text-forest'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Videos Grid: 12 a page */}
+      {!videos ? (
+        !error && <VideoGridSkeleton />
+      ) : videos.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-forest/10 p-16 phone:px-6 phone:py-10 text-center max-w-xl mx-auto">
+          <div className="w-14 h-14 rounded-full bg-forest/8 flex items-center justify-center mx-auto mb-4">
+            <Video className="w-7 h-7 text-forest/40" />
+          </div>
+          <h3 className="font-display text-xl font-medium text-forest mb-2">
+            No videos added yet
+          </h3>
+          <p className="text-xs text-muted leading-relaxed mb-6">
+            Upload a video to Cloudflare R2 or paste a direct MP4/WebM link to showcase trail footage on your Landing Page or Adventure pages.
+          </p>
+          <button
+            onClick={openAdd}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-forest text-white text-xs font-medium hover:bg-forest-deep transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add first video
+          </button>
+        </div>
+      ) : list.total === 0 ? (
+        <div className="bg-white rounded-2xl border border-forest/10 py-10 text-center text-xs text-muted">
+          No videos in this group yet.
+        </div>
+      ) : (
+        <div
+          ref={listRef}
+          tabIndex={-1}
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 phone:grid-cols-1 phone:gap-4 focus:outline-none"
+        >
+          {list.rows.map((video) => (
+            <VideoCard
+              key={video.id}
+              video={video}
+              busy={!!busyIds[video.id]}
+              onToggle={toggleActive}
+              onDelete={removeVideo}
+            />
+          ))}
+        </div>
+      )}
+      {videos && (
+        <Pagination
+          page={list.page}
+          pageSize={list.pageSize}
+          total={list.total}
+          onPageChange={list.setPage}
+          listRef={listRef}
+          noun="videos"
+        />
+      )}
+
+      {/* ── ADD VIDEO MODAL ── */}
+      <Dialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Add video"
+        dismissible={false}
+      >
+        {addOpen && <AddVideoForm key={addOpens} onCancel={() => setAddOpen(false)} onCreated={videoCreated} />}
+      </Dialog>
+      {confirmDialog}
+    </main>
+  );
+}
+
+// The add form keeps its own state, so typing re-renders only the form.
+function AddVideoForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (video: VideoItem) => void }) {
+  // Only the id and title of each trip; cached, so the next opening has them at once.
+  const { data: trips, error: tripsError } = useRpc('getAdventureOptions', []);
+
   const [title, setTitle] = useState('');
-  const [placement, setPlacement] = useState<'landing' | 'adventure'>('landing');
-  const [adventureId, setAdventureId] = useState('');
+  const [placement, setPlacement] = useState<Placement>('landing');
+  // undefined: no trip chosen yet, so the first trip is selected.
+  const [pickedTrip, setPickedTrip] = useState<string | undefined>(undefined);
+  const adventureId = pickedTrip ?? trips?.[0]?.id ?? '';
   const [videoUrl, setVideoUrl] = useState('');
   const [r2Key, setR2Key] = useState('');
   const [active, setActive] = useState(true);
@@ -62,37 +404,6 @@ export default function AdminVideosPage() {
     adventureId: placement === 'adventure' ? adventureId : undefined,
     active,
   });
-
-  const openAddModal = () => {
-    v.reset();
-    setSaveError(null);
-    setIsModalOpen(true);
-  };
-
-  const loadData = async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [vidList, advList] = await Promise.all([
-        getAllVideos(),
-        getAllAdventures(false),
-      ]);
-      setVideos(vidList);
-      setAdventures(advList);
-      if (advList.length > 0 && !adventureId) {
-        setAdventureId(advList[0].id);
-      }
-    } catch (e) {
-      console.error(e);
-      setLoadError(friendlyError(e, 'We couldn’t load videos.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -163,232 +474,23 @@ export default function AdminVideosPage() {
 
     setSubmitting(true);
     try {
-      const selectedAdv = adventures.find((a) => a.id === adventureId);
-      await createVideo({
+      // The saved video comes back with its trip's title, ready for the list.
+      const created = await createVideo({
         title: title.trim(),
         videoUrl: videoUrl.trim(),
         r2Key: r2Key || undefined,
         placement,
         adventureId: placement === 'adventure' ? adventureId : undefined,
-        adventureTitle: placement === 'adventure' ? selectedAdv?.title : undefined,
         active,
       });
-
-      setIsModalOpen(false);
-      setTitle('');
-      setVideoUrl('');
-      setR2Key('');
-      setUploadNotice(null);
-      setActive(true);
-      await loadData();
+      onCreated(created);
     } catch (err) {
       setSaveError(ruleOrFriendlyError(err, 'Could not save the video. Please try again.'));
-    } finally {
       setSubmitting(false);
     }
   };
 
-  const handleToggleActive = async (video: VideoItem) => {
-    await updateVideo(video.id, { active: !video.active });
-    await loadData();
-  };
-
-  const handleDelete = async (video: VideoItem) => {
-    if (!(await confirm({ title: `Remove "${video.title}"?`, confirmLabel: 'Remove', danger: true }))) return;
-    if (video.r2Key) {
-      try {
-        await fetch(`/api/media?key=${encodeURIComponent(video.r2Key)}`, {
-          method: 'DELETE',
-        });
-      } catch {
-        // Ignore if R2 is not configured locally
-      }
-    }
-    await deleteVideo(video.id);
-    await loadData();
-  };
-
-  const filtered = videos.filter((item) => {
-    if (placementFilter === 'all') return true;
-    return item.placement === placementFilter;
-  });
-
-  const landingCount = videos.filter((item) => item.placement === 'landing').length;
-  const adventureCount = videos.filter((item) => item.placement === 'adventure').length;
-
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="phone:hidden">
-          <h1 className="font-display text-2xl font-medium text-forest tracking-tight">
-            Videos
-          </h1>
-          <p className="text-sm text-muted mt-0.5">
-            Videos shown on the landing page and on each adventure page
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button
-            onClick={loadData}
-            className="p-2.5 rounded-xl border border-forest/20 bg-white hover:bg-forest/5 text-forest transition-colors"
-            title="Refresh videos"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            onClick={openAddModal}
-            className="inline-flex items-center fab gap-2 rounded-xl bg-forest px-5 py-2.5 text-xs font-medium text-white hover:bg-forest-light transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add video</span>
-          </button>
-        </div>
-      </div>
-
-      {loadError && <LoadError message={loadError} onRetry={loadData} retrying={loading} />}
-
-      {/* Filter Pills */}
-      <div className="chip-row flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-forest/10 w-fit">
-        {[
-          { id: 'all', label: `All Videos (${videos.length})` },
-          { id: 'landing', label: `Landing Page (${landingCount})` },
-          { id: 'adventure', label: `Adventure Trails (${adventureCount})` },
-        ].map(({ id, label }) => (
-          <button
-            key={id}
-            onClick={() => setPlacementFilter(id as any)}
-            className={`px-4 py-2 rounded-xl text-xs font-medium transition-colors ${
-              placementFilter === id
-                ? 'bg-forest text-white shadow-sm'
-                : 'text-muted hover:text-forest'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Videos Grid */}
-      {loading ? (
-        <VideoGridSkeleton />
-      ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-forest/10 p-16 phone:px-6 phone:py-10 text-center max-w-xl mx-auto">
-          <div className="w-14 h-14 rounded-full bg-forest/8 flex items-center justify-center mx-auto mb-4">
-            <Video className="w-7 h-7 text-forest/40" />
-          </div>
-          <h3 className="font-display text-xl font-medium text-forest mb-2">
-            No videos added yet
-          </h3>
-          <p className="text-xs text-muted leading-relaxed mb-6">
-            Upload a video to Cloudflare R2 or paste a direct MP4/WebM link to showcase trail footage on your Landing Page or Adventure pages.
-          </p>
-          <button
-            onClick={openAddModal}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-forest text-white text-xs font-medium hover:bg-forest-deep transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add first video
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 phone:grid-cols-1 phone:gap-4">
-          {filtered.map((video) => (
-            <div
-              key={video.id}
-              className="bg-white rounded-2xl border border-forest/10 overflow-hidden transition-colors flex flex-col justify-between"
-            >
-              <div>
-                <div className="relative bg-black aspect-video">
-                  <video
-                    src={video.videoUrl}
-                    controls
-                    muted
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                <div className="p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${
-                        video.placement === 'landing'
-                          ? 'bg-moss text-forest'
-                          : 'bg-sand text-clay'
-                      }`}
-                    >
-                      {video.placement === 'landing' ? (
-                        <>
-                          <Globe className="w-3 h-3" /> Landing page
-                        </>
-                      ) : (
-                        <>
-                          <Mountain className="w-3 h-3" /> Adventure
-                        </>
-                      )}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(video)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${
-                        video.active
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-gray-100 text-gray-600 border-gray-300'
-                      }`}
-                    >
-                      {video.active ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" /> Visible
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="w-3 h-3" /> Hidden
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <h3 className="font-display text-base font-medium text-forest leading-snug">
-                    {video.title}
-                  </h3>
-
-                  {video.adventureTitle && (
-                    <p className="text-xs text-muted truncate">
-                      Linked Trail: <strong className="text-forest">{video.adventureTitle}</strong>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="px-5 py-3.5 bg-sand-light border-t border-forest/10 flex items-center justify-between text-xs">
-                <span className="text-xs text-muted font-mono truncate max-w-[180px]">
-                  {video.r2Key ? 'R2 Storage' : 'External URL'}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => handleDelete(video)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium text-xs transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Remove
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* ── ADD VIDEO MODAL ── */}
-      <Dialog
-        open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Add video"
-        dismissible={false}
-      >
             <form onSubmit={handleCreateVideo} noValidate className="space-y-4 text-xs">
               {saveError && (
                 <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
@@ -453,17 +555,21 @@ export default function AdminVideosPage() {
                   <select
                     required
                     value={adventureId}
-                    onChange={(e) => setAdventureId(e.target.value)}
+                    onChange={(e) => setPickedTrip(e.target.value)}
+                    disabled={!trips}
                     {...v.field('adventureId')}
-                    className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white font-medium text-forest"
+                    className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white font-medium text-forest disabled:opacity-60"
                   >
-                    <option value="">Choose a trip</option>
-                    {adventures.map((a) => (
+                    <option value="">{trips || tripsError ? 'Choose a trip' : 'Loading trips…'}</option>
+                    {trips?.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.title}
                       </option>
                     ))}
                   </select>
+                  {tripsError && !trips && (
+                    <p role="alert" className="mt-1.5 text-rose-700">{friendlyError(tripsError, 'We couldn’t load the trips. Close this form and open it again.')}</p>
+                  )}
                   <FieldError {...v.errorProps('adventureId')} />
                 </div>
               )}
@@ -532,7 +638,7 @@ export default function AdminVideosPage() {
               <div className="sheet-actions flex justify-end gap-2 pt-3 border-t border-forest/10">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={onCancel}
                   className="px-4 py-2 rounded-full border border-forest/20 font-medium text-forest"
                 >
                   Cancel
@@ -546,8 +652,5 @@ export default function AdminVideosPage() {
                 </button>
               </div>
             </form>
-      </Dialog>
-      {confirmDialog}
-    </main>
   );
 }

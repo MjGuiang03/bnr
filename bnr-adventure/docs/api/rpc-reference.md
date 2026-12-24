@@ -123,11 +123,12 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `listBookings` | `[{ tab, q?, page? }]`; `tab` is `review`, `unpaid`, `confirmed`, `cancelled`, `all` or `auto` | One page (25 rows) of `/admin/bookings`, with the tab counts and the verified revenue. `auto` opens `review` while receipts wait. Returns `BookingList`. |
 | `getBookingDetail` | `[id]` | The booking dialog: booking, joiner contact, receipts (no images), paid amount, deposit percent. Returns `BookingDetail`. |
 | `getAdventureAdminView` | `[id]` | `/admin/adventures/:id` in one read: the trip, its departures (earliest first) and its bookings that are not cancelled, each with the booker's name, email, phone and emergency contact. Returns `AdventureAdminView`. |
+| `getAdventureOptions` | `[]` | Admin. The trip picker of `/admin/videos`: `{ id, title }` of every trip that is not deleted, closed ones too, oldest first. |
 | `listUsers` | `[{ role?, q?, page? }]`; `role` is `All`, `ADMIN`, `COORDINATOR` or `USER` | One page (25) of `/admin/users`, oldest account first, with the count of each role. `q` matches the name or email. No passwords. Returns `UserList`. |
 | `listAuditLogs` | `[{ category?, q?, page? }]`; `category` is `all` or an audit category | One page (25) of the audit log, newest first. `q` matches the actor, action, details or target ID. Every entry can be reached. Returns `AuditLogList`. |
 | `exportAuditLogsCsv` | `[{ category?, q? }]` | CSV text of the matching entries, newest first, at most 10,000 rows. |
-| `createVideo` | `[video]` | |
-| `updateVideo` | `[id, patch]` | |
+| `createVideo` | `[video]` | Returns the saved video with `adventureTitle`, like `getAllVideos` |
+| `updateVideo` | `[id, patch]` | Returns the saved video with `adventureTitle`, like `getAllVideos` |
 | `deleteVideo` | `[id]` | |
 
 ## Functions that are not in RPC

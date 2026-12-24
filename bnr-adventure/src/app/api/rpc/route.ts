@@ -415,6 +415,11 @@ const handlers: Record<string, Handler> = {
     needAdmin(s);
     return data.getAdventureAdminView(arg(v.id('trip'), id));
   },
+  // The trip picker of /admin/videos: id and title only.
+  getAdventureOptions: async (s) => {
+    needAdmin(s);
+    return data.getAdventureOptions();
+  },
   listUsers: async (s, [opts]) => {
     needAdmin(s);
     return data.listUsers(arg(userListArgs, opts ?? {}));

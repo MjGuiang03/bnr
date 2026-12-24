@@ -43,6 +43,7 @@ flowchart LR
 | `/admin/adventures/:id` | `getAdventureAdminView(id)`: the trip, its departures, its bookings with contacts |
 | `/admin/adventures/:id/edit` | `getAdventureById(id)`, shared with the trip page |
 | `/admin/coordinators` | `getAllDepartureBatches` (shared with `/admin/adventures`), then `getDepartureManifest(batchId)` for the chosen departure |
+| `/admin/videos` | `getAllVideos()`; `getAdventureOptions()` when the add form opens |
 | `/admin/audit-logs` | `listAuditLogs({ category, q, page })`: 25 entries; `exportAuditLogsCsv({ category, q })` on Export |
 
 ## Data copied between records

@@ -43,6 +43,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 | `updateAdventure(id, updates)` | `update` | Returns `null` on any error |
 | `deleteAdventure(id)` | `updateMany` | Soft delete: sets `deletedAt`, `active = false`, `featured = false`. [ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md) |
 | `getAdventureAdminView(id)` | `findUnique` trip, `findMany` departures (by date), `findMany` bookings not cancelled (newest first, with the user's name, email, phone, emergency contact) | Three queries at once |
+| `getAdventureOptions()` | `findMany` with `select` (`id`, `title`) | The same trips and order as `getAllAdventures(false)` |
 
 ### User
 
@@ -115,7 +116,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 | `getSystemConfig()` | `findUnique` on `id = 'default'` | Makes the row (`createMany`, `skipDuplicates`) only if it is missing |
 | `updateSystemConfig(updates)` | `upsert` | Rounds `depositPercentage` |
 | `getAllSupportTickets(userId?)`, `createSupportTicket(data)`, `resolveSupportTicket(id)` | `findMany`, `create` + admin notifications, `updateMany` | |
-| `getAllVideos(filters?)`, `createVideo`, `updateVideo`, `deleteVideo` | Video CRUD | `getAllVideos` adds `adventureTitle` from a join |
+| `getAllVideos(filters?)`, `createVideo`, `updateVideo`, `deleteVideo` | Video CRUD | `getAllVideos`, `createVideo` and `updateVideo` add `adventureTitle` from a join |
 
 ## Transaction: `createBooking`
 

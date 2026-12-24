@@ -61,6 +61,7 @@ All adventure access uses RPC. See [RPC reference](../api/rpc-reference.md).
 | `deleteAdventure` | Admin. Audit log `Deleted adventure`. |
 | `getAdventureAdminView` | Admin |
 | `getStaffOptions` | Staff. Leader picker of the create form. |
+| `getAdventureOptions` | Admin. `{ id, title }` of every trip that is not deleted, for the trip picker of `/admin/videos`. |
 
 ## 7. Inputs and outputs
 

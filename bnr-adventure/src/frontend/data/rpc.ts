@@ -33,6 +33,7 @@ import type {
   NotificationFilter,
   NotificationList,
   StaffOption,
+  AdventureOption,
   AdventureAdminView,
   DepartureManifest,
 } from '@/shared/types';
@@ -75,6 +76,8 @@ export const updateAdventure = (id: string, updates: Partial<Adventure>) => rpc<
 export const deleteAdventure = (id: string) => rpc<boolean>('deleteAdventure', id);
 /** Admin: /admin/adventures/[id] in one read (trip, departures, bookings with contacts). */
 export const getAdventureAdminView = (id: string) => rpc<AdventureAdminView>('getAdventureAdminView', id);
+/** Admin: every trip that is not deleted (id, title) for the trip pickers. */
+export const getAdventureOptions = () => rpc<AdventureOption[]>('getAdventureOptions');
 
 // --- Users ---
 export const getAllUsers = () => rpc<User[]>('getAllUsers');

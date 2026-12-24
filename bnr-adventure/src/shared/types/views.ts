@@ -130,6 +130,9 @@ export interface NotificationList extends Paged<Notification, NotificationFilter
 /** Someone who can lead a trip or a departure: an admin or a coordinator. */
 export type StaffOption = Pick<User, 'id' | 'name' | 'role'>;
 
+/** A trip in a picker (/admin/videos): every trip that is not deleted, closed ones too. */
+export type AdventureOption = Pick<Adventure, 'id' | 'title'>;
+
 /** One booking on the joiner lists of /admin/adventures/[id]. */
 export interface TripBookingRow
   extends Pick<Booking, 'id' | 'batchId' | 'status' | 'paymentStatus' | 'participantCount' | 'participantNames' | 'waiverSigned' | 'checkedIn'> {

@@ -1,6 +1,6 @@
 // Adventures
 import { prisma } from '@/backend/db/prisma';
-import type { Adventure, AdventureAdminView, DepartureBatch, TripBookingRow } from '@/shared/types';
+import type { Adventure, AdventureAdminView, AdventureOption, DepartureBatch, TripBookingRow } from '@/shared/types';
 import { out, outAll, pick, ADVENTURE_FIELDS } from './shared';
 
 export async function getAllAdventures(activeOnly: boolean = true): Promise<Adventure[]> {
@@ -10,6 +10,15 @@ export async function getAllAdventures(activeOnly: boolean = true): Promise<Adve
     orderBy: { createdAt: 'asc' },
   });
   return outAll<Adventure>(rows);
+}
+
+/** Trip pickers: id and title of the same trips as getAllAdventures(false), in the same order. */
+export async function getAdventureOptions(): Promise<AdventureOption[]> {
+  return prisma.adventure.findMany({
+    where: { deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, title: true },
+  });
 }
 
 /** Also returns soft-deleted trips, so old bookings can still show their trip details. */
