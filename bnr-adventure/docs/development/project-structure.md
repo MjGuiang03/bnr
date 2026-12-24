@@ -43,8 +43,8 @@ BNR/                      Git root
 ```text
 src/
 ├── app/                        Routes only. Folders in (parens) are route groups: they do not change URLs.
-│   ├── (public)/               /, /adventures, /adventures/:id, /book/:id
-│   ├── (auth)/                 /login, /register, /forgot-password, /reset-password
+│   ├── (public)/               /, /adventures, /adventures/:id (rendered on the server)
+│   ├── (auth)/                 /forgot-password, /reset-password
 │   ├── (member)/               /bookings/:id/*, and in (shell)/: /home, /my-bookings, /notifications, /profile, /saved, /settings, /support
 │   ├── admin/                  /admin/* (admin only, checked by middleware)
 │   ├── api/                    Backend HTTP entry points (REST + /api/rpc)
@@ -70,7 +70,7 @@ src/
 │   ├── config/                 Feature switches, upload limits, page sizes
 │   ├── lib/                    Pure helpers (revenue maths, seats, trip dates, review rules)
 │   └── types/                  All shared TypeScript types
-└── proxy.ts                    Guards /admin/* (was middleware.ts)
+└── proxy.ts                    Guards /admin/*, sends signed-in users from / (was middleware.ts)
 ```
 
 ## `prisma/`
@@ -90,19 +90,27 @@ src/
 
 ### Public pages: `src/app/(public)/`
 
+The pages are server components. Their HTML is kept and made again at most every 5 minutes, or at once when a write drops a cache tag they used. They read through `src/backend/data/publicPages.ts` ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)). The files without a URL are their client parts.
+
 | Path | URL | Purpose | Data access |
 |---|---|---|---|
-| `page.tsx` | `/` | Landing page for visitors. Sends logged-in users to `/home` or `/admin`. | `getAllAdventures`, `getAllVideos` |
-| `adventures/page.tsx` | `/adventures` | Adventure list with filter, search, and pages. | `getAllAdventures` |
-| `adventures/[id]/page.tsx` | `/adventures/:id` | Adventure detail. Opens the booking modal when the URL has `?book=1`. | `getAdventureById`, `getAllVideos` |
-| `book/[id]/page.tsx` | `/book/:id` | Redirect to `/adventures/:id?book=1`. | none |
+| `page.tsx` | `/` | Landing page for visitors. `src/proxy.ts` sends signed-in users to `/home` or `/admin` before it loads. | `getPublicTrips`, `getLandingVideos` (server) |
+| `LandingAuth.tsx` | | The login panel (`AuthModal`, loaded on first use) and the buttons that open it. Opens on `?auth=login` or `?auth=signup`, with `?next=`. | `POST /api/auth/login`, `POST /api/auth/register` |
+| `adventures/page.tsx` | `/adventures` | Explore: every open trip. | `getPublicTrips` (server) |
+| `adventures/ExploreTrips.tsx` | | Search, category, grade, sort and 12 cards a page, in the browser. Reads `?category=`. | none |
+| `adventures/[id]/page.tsx` | `/adventures/:id` | Trip page and its metadata. Open trips are made at build time. An unknown id answers 404. | `getTripPage`, `getTripVideos`, `getBookableDepartures` (server) |
+| `adventures/[id]/TripDetails.tsx` | | The trip page's content. | none |
+| `adventures/[id]/TripBooking.tsx` | | "Book now" buttons and the booking dialog (`BookingForm`, loaded on first use). `?book=1` opens it. | through `BookingForm` |
+| `adventures/[id]/TripGallery.tsx` | | The cover photo in the HTML, then `AdventureGallery` once the page runs in the browser. | none |
+| `adventures/[id]/TripFallback.tsx` | | A closed or deleted trip: staff preview it, other users see "Expedition not found". | `getAdventureById`, `getAllVideos` |
+| (no file) | `/book/:id` | Old URL. `redirects()` in `next.config.js` sends it to `/adventures/:id?book=1` (307). | none |
 
 ### Auth pages: `src/app/(auth)/`
 
 | Path | URL | Purpose | Data access |
 |---|---|---|---|
-| `login/page.tsx` | `/login` | Login form. Supports `?next=`. | `POST /api/auth/login` |
-| `register/page.tsx` | `/register` | Registration form. | `POST /api/auth/register` |
+| (no file) | `/login` | Old URL. `redirects()` in `next.config.js` sends it to `/?auth=login`, which opens the login panel. `?next=` passes through. | none |
+| (no file) | `/register` | Old URL. Sent to `/?auth=signup` (the sign-up panel) the same way. | none |
 | `forgot-password/page.tsx` | `/forgot-password` | Ask for a reset link. | `POST /api/auth/forgot-password` |
 | `reset-password/page.tsx` | `/reset-password` | Set a new password with a token. | `POST /api/auth/reset-password` |
 
@@ -199,7 +207,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `layout/` | `MobileShell.tsx` (phone shell: top bar, bottom tabs, "More" sheet), `AppHeader.tsx`, `AppSidebar.tsx`, `Footer.tsx` |
 | `auth/` | `AuthModal.tsx` (login/registration panel), `AuthCard.tsx` (frame for password pages), `EmailVerifyNotice.tsx` |
 | `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
-| `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names) |
+| `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names; loaded when the booking dialog first opens) |
 | `notifications/` | `NotificationCenter.tsx` (the notification list of `/notifications` and `/admin/notifications`) |
 | `admin/` | `TripForm.tsx` (adventure form), `tripDraft.ts` (`TripDraft`, `tripDuration`, cleanup before saving), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
 
@@ -213,7 +221,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card. `toggle` shows the change at once and undoes it on error. |
 | `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. Search is optional. |
 | `useDebouncedValue.ts` | The value after typing stops for 300 ms (for server search). |
-| `useUrlSearch.ts` | The query string, read without `useSearchParams`, for links that open something once (`?booking=`, `?addDates=`). |
+| `useUrlSearch.ts` | The query string, read without `useSearchParams`, for links that open something once (`?booking=`, `?addDates=`, `?book=`, `?category=`). |
 | `usePhone.ts` | `usePhone`, `isPhone`, `prefersReducedMotion`. |
 | `useSheetDrag.ts` | Drag to close a bottom sheet. |
 | `useOnline.ts` | Browser online status. |
@@ -235,6 +243,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `index.ts` | `@/backend/data` | **The only data entry point for API routes.** Re-exports `prisma/`. |
 | `prisma/index.ts` | (via `index.ts`) | Barrel for the Postgres implementation. |
 | `cached.ts` | `@/backend/data/cached` | Public reads in the Next.js data cache (tags `adventures`, `videos`, `departures`, `config`) and `invalidate(...tags)` ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)). |
+| `publicPages.ts` | `@/backend/data/publicPages` | Reads of the server-rendered public pages, through `cached.ts`: open trips without drivers (`publicTrip`), landing and trip videos, bookable departures, and `getTripPage` (open, hidden or missing). A failed read during `next build` gives an empty page ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)). |
 | `prisma/shared.ts` | | Row mapping (`out`, `outAll`, `publicUser`), allowed-field lists, `batchStatus`, `csvField` (one CSV cell; a leading `=`, `+`, `-` or `@` gets a `'`). |
 | `prisma/adventures.ts` | | Adventures CRUD. Delete is a soft delete (ADR-024). `getAdventureAdminView` for the admin trip page. |
 | `prisma/users.ts` | | Users, login lookup, roles. `listUsers` (one page of `/admin/users`), `getStaffOptions` (leader pickers). |

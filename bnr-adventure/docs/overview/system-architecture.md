@@ -20,7 +20,7 @@ flowchart LR
   end
 
   subgraph "Next.js server"
-    MW[proxy.ts<br/>/admin guard]
+    MW[proxy.ts<br/>/admin guard,<br/>signed-in users off /]
     RPC[POST /api/rpc]
     REST[REST routes<br/>/api/auth, /api/bookings,<br/>/api/reviews, /api/media,<br/>/api/admin/users]
     DATA[src/backend/data/index.ts<br/>server facade]
@@ -60,7 +60,7 @@ All data is in PostgreSQL ([ADR-032](../decisions/records/ADR-032-database-only.
 | Item | Description | Location |
 |---|---|---|
 | Routing | Next.js App Router. Each folder in `src/app` is a URL path. | `src/app/` |
-| Rendering | Most pages start with `'use client'` and get data in `useEffect`. The session, the unread count and the saved trips are read through SWR. | `src/app/**/page.tsx` |
+| Rendering | The public pages (`/`, `/adventures`, `/adventures/:id`) are server components. Their HTML is kept and made again at most every 5 minutes, or after a change ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)). The other pages start with `'use client'` and load their data in the browser. The session, the unread count and the saved trips are read through SWR. | `src/app/**/page.tsx` |
 | Application shell | `MobileShell` wraps all pages. It gives an app-style layout on phones (width 768 px or less). | `src/frontend/components/layout/MobileShell.tsx` |
 | Member layout | One layout mounts `AppHeader`, `AppSidebar` and the sign-in check for the seven member pages in the `(shell)` route group. | `src/app/(member)/(shell)/layout.tsx` |
 | Admin layout | `/admin/*` pages use a separate layout with a side menu. It renders at once from the cached profile. | `src/app/admin/layout.tsx` |
@@ -78,7 +78,7 @@ The backend is the set of Next.js route handlers in `src/app/api/`.
 
 | Layer | Responsibility | Files |
 |---|---|---|
-| Middleware | Blocks `/admin/*` pages for users who are not `ADMIN`. | `src/proxy.ts` |
+| Middleware | Blocks `/admin/*` pages for users who are not `ADMIN`. Sends signed-in users from `/` to their start page. | `src/proxy.ts` |
 | Route handlers | Read the request, check the session, validate input, call the data layer. | `src/app/api/**/route.ts` |
 | Access helpers | `requireUser`, `requireAdmin`, `requireOwnBooking`, `deny`. | `src/backend/auth/guards.ts` |
 | Session | Sign and read the JWT session cookie. | `src/backend/auth/session.ts` |
@@ -118,14 +118,14 @@ sequenceDiagram
 
 - The server signs a JWT (HS256) with `JWT_SECRET`. It puts the JWT in the httpOnly cookie `bnr-token` for 7 days.
 - The JWT holds `id`, `email`, `name`, and `role`.
-- The middleware reads the cookie for `/admin/*` pages. It sends other users to `/login` or `/home`.
+- The middleware reads the cookie for `/admin/*` pages. It sends visitors to the login panel (`/?auth=login&next=<path>`) and other users to `/home`. On `/`, it sends signed-in users to `/home` or `/admin`.
 - Each API handler reads the cookie again. The server never takes the user ID or the role from the request body.
 - The role in the JWT does not change until the user logs in again. See [security decisions](../decisions/security-decisions.md).
 
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant L as /login page
+  participant L as Login panel (/?auth=login)
   participant API as POST /api/auth/login
   participant D as src/backend/data/index.ts
   participant MW as proxy.ts
@@ -142,7 +142,7 @@ sequenceDiagram
   alt role is ADMIN
     MW-->>U: Admin page
   else no session
-    MW-->>U: Redirect /login?next=/admin
+    MW-->>U: Redirect /?auth=login&next=/admin
   else other role
     MW-->>U: Redirect /home
   end

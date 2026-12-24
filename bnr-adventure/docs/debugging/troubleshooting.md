@@ -23,12 +23,23 @@ Each entry gives the problem, symptoms, possible cause, related files, steps to 
 | Solution | Log out and log in again. Make sure that the database role is `ADMIN`. |
 | Verification | `/admin` opens. |
 
-## Admin page sends me to `/login`
+## Admin page opens the login panel
 
 | Item | Value |
 |---|---|
+| Symptoms | `/admin` goes to `/?auth=login&next=/admin`. |
 | Possible cause | No `bnr-token` cookie, expired JWT, or a different `JWT_SECRET` than the one that signed the cookie. |
 | Solution | Log in again. |
+
+## Public page shows old trip data
+
+| Item | Value |
+|---|---|
+| Symptoms | `/`, `/adventures` or a trip page shows a trip as it was before a change. |
+| Possible cause | The data was changed outside the application (Prisma Studio, SQL), so no cache tag was dropped. The pages are made again every 5 minutes, but from the same cached data. |
+| Files | `src/backend/data/cached.ts`, `src/backend/data/publicPages.ts` |
+| Solution | Save the trip once in the admin pages (this drops the `adventures` tag), or deploy again. |
+| Verification | The page shows the change on the next load. |
 
 ## Change to `NEXT_PUBLIC_*` has no effect
 

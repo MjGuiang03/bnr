@@ -35,7 +35,7 @@ The "Installed" column shows the version in `node_modules` on the analysis compu
 | Technology | Declared | Installed | Purpose | Where used |
 |---|---|---|---|---|
 | Next.js route handlers | (Next.js) | | REST and RPC endpoints | `src/app/api/**/route.ts` |
-| Next.js proxy (was middleware) | (Next.js) | | Guard for `/admin/*`, runs on Node.js | `src/proxy.ts` |
+| Next.js proxy (was middleware) | (Next.js) | | Guard for `/admin/*`, and redirect of signed-in users from `/`. Runs on Node.js | `src/proxy.ts` |
 | Prisma Client | `^7.10.1` | 7.10.1 | Database access, generated to `src/generated/prisma` (not committed), through `@prisma/adapter-pg` and `pg` | `src/backend/db/prisma.ts`, `src/backend/data/prisma/`, `src/backend/auth/tokens.ts`, auth routes |
 | Prisma CLI | `^7.10.1` (dev) | 7.10.1 | Schema, migrations, client generation, seed | `prisma/`, `prisma.config.ts` |
 | jose | `^6.3.1` | 6.3.1 | Sign and verify the JWT session. Works in the Edge runtime. | `src/backend/auth/session.ts` |

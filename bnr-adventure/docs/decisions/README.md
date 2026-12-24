@@ -53,6 +53,7 @@ Dates are given only when git or a migration name shows them. "Present in the wo
 | [ADR-032](records/ADR-032-database-only.md) | Database only; browser-storage mode removed | Architecture | Accepted | Yes |
 | [ADR-033](records/ADR-033-caching-swr-and-next-data-cache.md) | Caching with SWR and the Next.js data cache, no Redis | Architecture | Accepted | Yes |
 | [ADR-034](records/ADR-034-hybrid-pagination-one-pager.md) | Hybrid pagination with one shared pager | Feature | Accepted | Yes |
+| [ADR-035](records/ADR-035-server-rendered-public-pages.md) | Server-rendered public pages | Architecture | Accepted | Yes |
 
 ## By category
 
