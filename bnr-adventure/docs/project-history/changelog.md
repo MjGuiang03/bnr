@@ -11,7 +11,14 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Login no longer accepts a password stored as plain text.
 - The in-memory rate-limit store. Counters are always in the `RateLimit` table.
 
+### Added
+- Migration `20261225000000_perf_indexes`: indexes for the admin lists (bookings, receipts, users, audit log), inboxes, reviews, support tickets and a trip's departures.
+- `GET /api/media/receipt?id=`: opens one receipt image after an access check.
+- Server cache for public reads (`src/backend/data/cached.ts`, [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)).
+
 ### Changed
+- Receipt lists no longer carry the receipt image. Each receipt's `receiptUrl` is `/api/media/receipt?id=<id>`, so an inline receipt (up to 5 MB) loads only when someone opens it.
+- `getSystemConfig` is a plain read. It creates the settings row only the first time, instead of writing on every page load.
 - The Prisma client stops with a clear error when `DATABASE_URL` is not set.
 - README setup is for the database only: Node.js 20.19+, `npx prisma migrate deploy`, `npx prisma db seed`. The demo accounts were removed from the README.
 
@@ -19,7 +26,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
 
 ### Related Decisions
-- [ADR-032](../decisions/records/ADR-032-database-only.md)
+- [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)
 
 ## [Unreleased] - branch `upgrade-deps` on 2026-12-24
 

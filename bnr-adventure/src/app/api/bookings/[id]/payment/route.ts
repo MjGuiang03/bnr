@@ -6,6 +6,7 @@ import { getPaymentReceiptsByBookingId, createPaymentReceipt } from '@/backend/d
 import { requireOwnBooking } from '@/backend/auth/guards';
 import { resolveReceiptUpload } from '@/backend/services/receipts';
 import { receiptSubmitted } from '@/backend/services/notify';
+import { invalidate } from '@/backend/data/cached';
 
 
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -53,6 +54,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       notes: notes || undefined,
       idempotencyKey,
     });
+    invalidate('departures'); // sending a receipt takes the booking's seats (ADR-029)
     await receiptSubmitted(receipt, r.session.name); // A repeated submit returns the same receipt; its notice is sent once.
     return NextResponse.json({ message: 'Payment receipt submitted', receipt }, { status: 201 });
   } catch (error: any) {

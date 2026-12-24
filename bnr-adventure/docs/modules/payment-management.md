@@ -47,6 +47,7 @@ Source of the manual process: `PRODUCT.md` ("Payment is via GCash or bank transf
 | POST | `/api/bookings/:id/payment` | Owner or staff |
 | POST | `/api/media/presign` with `folder: 'receipts'` | User |
 | GET | `/api/media/private?key=<key>` | Staff, or the traveler who uploaded the receipt |
+| GET | `/api/media/receipt?id=<receiptId>` | Staff, or the traveler whose booking it is. Every receipt's `receiptUrl` points here. |
 | RPC | `createPaymentReceipt`, `getPaymentReceiptsByBookingId` | Owner or staff |
 | RPC | `getAllPaymentReceipts`, `getPaymentReceiptById` | Admin |
 | RPC | `updatePaymentReceiptStatus` | Admin. Audit log `Verified payment` or `Rejected payment`. |

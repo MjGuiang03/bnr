@@ -41,6 +41,8 @@ model User {
   supportTickets SupportTicket[]
   authTokens     AuthToken[]
   pushSubscriptions PushSubscription[]
+
+  @@index([createdAt]) // admin user list, newest first
 }
 
 // One row per browser or device that turned on push notifications (Settings > Notifications).
@@ -121,6 +123,8 @@ model DepartureBatch {
 
   adventure Adventure @relation(fields: [adventureId], references: [id], onDelete: Cascade)
   bookings  Booking[]
+
+  @@index([adventureId, departureDate]) // a trip's departures, in date order
 }
 
 model Booking {
@@ -151,6 +155,9 @@ model Booking {
 
   @@index([userId])
   @@index([batchId])
+  @@index([createdAt]) // admin bookings list and reports, newest first
+  @@index([adventureId])
+  @@index([status, paymentStatus]) // admin bookings tabs
 }
 
 model PaymentReceipt {
@@ -173,6 +180,9 @@ model PaymentReceipt {
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status, submittedAt]) // receipts waiting for review, oldest first
 }
 
 model Announcement {
@@ -208,7 +218,8 @@ model Notification {
   announcement Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dedupeKey])
-  @@index([userId])
+  @@index([userId, createdAt]) // a user's inbox, newest first
+  @@index([userId, read]) // unread count
   @@index([announcementId])
 }
 
@@ -243,6 +254,9 @@ model Review {
 
   adventure Adventure @relation(fields: [adventureId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([adventureId])
+  @@index([userId])
 }
 
 model AuditLog {
@@ -255,6 +269,9 @@ model AuditLog {
   targetId  String
   details   String
   timestamp DateTime @default(now())
+
+  @@index([timestamp])
+  @@index([category, timestamp]) // audit log filtered by category
 }
 
 model SystemConfig {
@@ -293,6 +310,8 @@ model SupportTicket {
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 // One-time links sent by email (verify address, reset password). Only the SHA-256 hash is stored.

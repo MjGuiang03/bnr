@@ -184,7 +184,6 @@ export const createReview = (review: Omit<Review, 'id' | 'createdAt'>) => rpc<Re
 
 // --- Audit logs ---
 export const getAllAuditLogs = () => rpc<AuditLog[]>('getAllAuditLogs');
-export const createAuditLog = (log: Omit<AuditLog, 'id' | 'timestamp'>) => rpc<AuditLog>('createAuditLog', log);
 
 // --- System config ---
 export const getSystemConfig = () => rpc<SystemConfig>('getSystemConfig');

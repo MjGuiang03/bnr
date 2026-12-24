@@ -17,11 +17,12 @@ This module uploads files to Cloudflare R2 and manages videos. The browser uploa
 | File | Content |
 |---|---|
 | `src/backend/services/r2.ts` | `isR2Configured`, `isR2PrivateConfigured`, `createR2PresignedUploadUrl`, `createR2PresignedReadUrl`, `deleteR2Object`, `buildR2PublicUrl` |
-| `src/backend/services/receipts.ts` | `receiptKeyPrefix`, `privateReceiptViewUrl`, `isReceiptKey`, `resolveReceiptUpload` |
+| `src/backend/services/receipts.ts` | `receiptKeyPrefix`, `privateReceiptViewUrl`, `receiptViewUrl`, `isReceiptKey`, `resolveReceiptUpload` |
 | `src/shared/config/uploadLimits.ts` | `MAX_VIDEO_BYTES` = 100 MB, `MAX_IMAGE_BYTES` = 10 MB, `uploadSizeError`, `formatMB` |
 | `src/app/api/media/presign/route.ts` | `POST`: sign an upload URL |
 | `src/app/api/media/route.ts` | `DELETE`: delete an R2 object |
 | `src/app/api/media/private/route.ts` | `GET`: open a receipt through a 60-second signed link |
+| `src/app/api/media/receipt/route.ts` | `GET`: open a receipt by ID (private bucket, inline image, or older link) |
 | `src/app/admin/videos/page.tsx` | Video list, upload, edit, delete |
 | `src/frontend/components/admin/AdventureMediaFields.tsx` | Adventure photo and video upload |
 | `src/app/admin/settings/page.tsx` | QR image upload |
@@ -50,6 +51,7 @@ This module uploads files to Cloudflare R2 and manages videos. The browser uploa
 |---|---|---|
 | POST | `/api/media/presign` | User. Non-admins: folder `receipts` only. |
 | GET | `/api/media/private?key=<key>` | Staff, or the traveler who uploaded the receipt |
+| GET | `/api/media/receipt?id=<receiptId>` | Staff, or the traveler whose booking it is |
 | DELETE | `/api/media?key=<key>` | Admin |
 | RPC | `getAllVideos` | Public (non-staff: active only) |
 | RPC | `createVideo`, `updateVideo`, `deleteVideo` | Admin. Not audited. |

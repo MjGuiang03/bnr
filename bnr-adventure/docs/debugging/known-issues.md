@@ -109,6 +109,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 - **Verified:** If the presign or the R2 upload fails, the payment page saves the image as a base64 `data:` URL in `receiptUrl`. The settings page does the same for QR images.
 - **Effect:** Large text values in `PaymentReceipt` and `SystemConfig`. `getSystemConfig` is public and is called by many pages. Large rows make these calls slow. **Not verified.**
 - **Solution:** Set R2 in production. For receipts, set `R2_PRIVATE_BUCKET_NAME` ([ADR-026](../decisions/records/ADR-026-private-bucket-for-payment-receipts.md)). Optionally refuse the fallback in production.
+- **Partly fixed (2026-12-24):** Receipt queries no longer load the image, and pages open it through `GET /api/media/receipt?id=`. QR images in `SystemConfig` can still be data URLs; settings reads are cached ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)), but each cached copy still carries them.
 
 ## KI-09
 

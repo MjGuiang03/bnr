@@ -34,6 +34,7 @@ This document lists all REST endpoints in `src/app/api/`. Verified against the r
 | POST | `/api/reviews` | User | `src/app/api/reviews/route.ts` |
 | POST | `/api/media/presign` | User (non-admin: `receipts` only) | `src/app/api/media/presign/route.ts` |
 | GET | `/api/media/private?key=` | Staff, or the traveler who uploaded the receipt | `src/app/api/media/private/route.ts` |
+| GET | `/api/media/receipt?id=` | Staff, or the traveler whose booking it is | `src/app/api/media/receipt/route.ts` |
 | DELETE | `/api/media?key=` | Admin | `src/app/api/media/route.ts` |
 | GET | `/api/admin/users` | Admin | `src/app/api/admin/users/route.ts` |
 | POST | `/api/admin/users` | Admin | `src/app/api/admin/users/route.ts` |
@@ -207,6 +208,18 @@ Opens a payment receipt from the private bucket.
 | Query | `key` (required, must match `receipts/<id>/<name>`) |
 | Response 302 | Redirect to a signed R2 link. The link expires after 60 seconds. |
 | Headers | `Cache-Control: private, no-store` |
+| Errors | 401 `Log in to view this file.`, 403 `Not allowed.`, 404 `File not found.`, 503 private bucket not set, 500 |
+
+### GET `/api/media/receipt?id=<receiptId>`
+
+Opens one payment receipt image. Every receipt that the API returns has `receiptUrl` set to this path, so lists never carry the image.
+
+| Item | Value |
+|---|---|
+| Access | Staff: all receipts. Other users: receipts of their own bookings. |
+| Query | `id` (required, receipt ID) |
+| Response 302 | Private bucket: redirect to a signed R2 link that expires after 60 seconds (`Cache-Control: private, no-store`). Older public or `/api/media/private` links: redirect to that link. |
+| Response 200 | Inline receipt: the image bytes, with its `Content-Type`, `Cache-Control: private, max-age=3600`, `X-Content-Type-Options: nosniff`. |
 | Errors | 401 `Log in to view this file.`, 403 `Not allowed.`, 404 `File not found.`, 503 private bucket not set, 500 |
 
 ### DELETE `/api/media?key=<key>`

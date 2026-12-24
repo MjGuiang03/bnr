@@ -178,6 +178,8 @@ See [data flow](../workflows/data-flow.md) for the detailed flow.
 | Cache | Where | Use |
 |---|---|---|
 | `Cache-Control: no-store` | Most API responses with private data | Stops the browser and CDN from caching private data. |
+| Next.js data cache (`unstable_cache`) | `src/backend/data/cached.ts` | Public trips, videos, departures and settings. Tags `adventures`, `videos`, `departures`, `config` are dropped by the write handlers. Staff reads skip it. [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md) |
+| `Cache-Control: private, max-age=3600` | `GET /api/media/receipt` (inline receipt images) | A receipt image never changes, so the browser keeps it for an hour. |
 | Same header in `next.config.js` | `/api/adventures`, `/api/videos` | These routes do not exist now. See [KI-06](../debugging/known-issues.md#ki-06). |
 
 ## Related documents

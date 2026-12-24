@@ -8,6 +8,7 @@
 | [ADR-014](records/ADR-014-feature-switches-in-env.md) | Feature switches in `NEXT_PUBLIC_*` variables | Accepted |
 | [ADR-013](records/ADR-013-r2-presigned-direct-upload.md) | Browser uploads directly to R2 with presigned URLs | Accepted |
 | [ADR-032](records/ADR-032-database-only.md) | Database only; browser-storage mode removed | Accepted |
+| [ADR-033](records/ADR-033-caching-swr-and-next-data-cache.md) | Caching with SWR and the Next.js data cache, no Redis | Accepted |
 
 ## Summary of the current architecture
 

@@ -3,6 +3,7 @@
 // never from the request body.
 import { NextRequest, NextResponse } from 'next/server';
 import * as data from '@/backend/data';
+import * as cached from '@/backend/data/cached';
 import { isAdmin, isStaff, type Session } from '@/backend/auth/session';
 import { getSession, forgetAuthState } from '@/backend/auth/currentSession';
 import { tooMany, clientIp, MINUTE } from '@/backend/http/rateLimit';
@@ -64,20 +65,28 @@ const receiptStatus = z.enum(['verified', 'rejected'], { error: 'Choose verify o
 const forViewer = <T extends { drivers?: unknown }>(a: T, s: Session | null): T =>
   isStaff(s) ? a : { ...a, drivers: undefined };
 
+// Public reads come from the shared cache (src/backend/data/cached.ts); staff read the database, so they
+// always see the latest rows. Writes below call cached.invalidate for the data they change.
 const handlers: Record<string, Handler> = {
   // --- Public ---
   getAllAdventures: async (s, [activeOnly = true]) =>
-    (await data.getAllAdventures(isStaff(s) ? arg(z.boolean(), activeOnly) : true)).map((a) => forViewer(a, s)),
+    (isStaff(s) ? await data.getAllAdventures(arg(z.boolean(), activeOnly)) : await cached.activeAdventures()).map((a) =>
+      forViewer(a, s)
+    ),
   getAdventureById: async (s, [id]) => {
-    const a = await data.getAdventureById(arg(v.id('trip'), id));
+    const advId = arg(v.id('trip'), id);
+    const a = isStaff(s) ? await data.getAdventureById(advId) : await cached.adventureById(advId);
     return a && (a.active || isStaff(s)) ? forViewer(a, s) : null;
   },
-  getDepartureBatchesByAdventure: async (_s, [adventureId]) => data.getDepartureBatchesByAdventure(arg(v.id('trip'), adventureId)),
-  getAllDepartureBatches: async () => data.getAllDepartureBatches(),
+  getDepartureBatchesByAdventure: async (s, [adventureId]) => {
+    const advId = arg(v.id('trip'), adventureId);
+    return isStaff(s) ? data.getDepartureBatchesByAdventure(advId) : cached.departuresByAdventure(advId);
+  },
+  getAllDepartureBatches: async (s) => (isStaff(s) ? data.getAllDepartureBatches() : cached.allDepartures()),
   getDepartureBatchById: async (_s, [id]) => data.getDepartureBatchById(arg(v.id('departure'), id)),
   getAllVideos: async (s, [filters]) => {
     const f = arg(videoFilters, filters ?? undefined);
-    return data.getAllVideos(isStaff(s) ? f : { ...f, activeOnly: true });
+    return isStaff(s) ? data.getAllVideos(f) : cached.activeVideos(f?.placement, f?.adventureId);
   },
   // Reviews are private feedback: admins read them all, a traveler reads only their own.
   getAllReviews: async (s, [adventureId]) => {
@@ -85,7 +94,7 @@ const handlers: Record<string, Handler> = {
     const reviews = await data.getAllReviews(arg(v.id('trip').optional(), adventureId ?? undefined));
     return isAdmin(me) ? reviews : reviews.filter((r) => r.userId === me.id);
   },
-  getSystemConfig: async () => data.getSystemConfig(),
+  getSystemConfig: async (s) => (isStaff(s) ? data.getSystemConfig() : cached.systemConfig()),
 
   // --- Signed-in traveler (own data only) ---
   getBookingsByUser: async (s, [userId]) => {
@@ -103,6 +112,7 @@ const handlers: Record<string, Handler> = {
       throw new Denied('Paid bookings are cancelled through support so we can arrange a refund or transfer.');
     }
     const ok = await data.updateBookingStatus(bookingId, next);
+    if (ok) cached.invalidate('departures'); // cancelling gives seats back; confirming can take them
     if (ok && isStaff(me)) audit(me, `Set booking ${next}`, 'booking', bookingId, `${booking.adventureTitle} → ${next}`);
     if (ok) await notices.bookingStatusChanged(booking, next, me);
     return ok;
@@ -126,6 +136,7 @@ const handlers: Record<string, Handler> = {
       receiptUrl: stored.receiptUrl,
       r2Key: stored.r2Key,
     });
+    cached.invalidate('departures'); // sending a receipt takes the booking's seats (ADR-029)
     await notices.receiptSubmitted(created, me.name);
     return created;
   },
@@ -273,6 +284,7 @@ const handlers: Record<string, Handler> = {
     const input = arg(v.adventureSchema, adv);
     arg(v.publishCheckSchema, input); // an open trip needs its packing & assembly details; a draft doesn't
     const a = await data.createAdventure(input as any, me.id);
+    cached.invalidate('adventures');
     audit(me, 'Created adventure', 'adventure', a.id, a.title);
     return a;
   },
@@ -286,6 +298,7 @@ const handlers: Record<string, Handler> = {
       if (current) arg(v.publishCheckSchema, { ...current, ...changes });
     }
     const a = await data.updateAdventure(advId, changes as any);
+    if (a) cached.invalidate('adventures');
     if (a) audit(me, 'Updated adventure', 'adventure', advId, a.title);
     return a;
   },
@@ -293,6 +306,7 @@ const handlers: Record<string, Handler> = {
     const me = needAdmin(s);
     const advId = arg(v.id('trip'), id);
     const ok = await data.deleteAdventure(advId);
+    if (ok) cached.invalidate('adventures');
     if (ok) audit(me, 'Deleted adventure', 'adventure', advId, '');
     return ok;
   },
@@ -314,6 +328,7 @@ const handlers: Record<string, Handler> = {
     const next = arg(receiptStatus, status);
     const why = arg(v.rejectionReason, reason ?? undefined);
     const r = await data.updatePaymentReceiptStatus(receiptId, next, why);
+    if (r) cached.invalidate('departures'); // approving can take seats; rejecting gives them back
     if (r) {
       audit(me, next === 'verified' ? 'Verified payment' : 'Rejected payment', 'payment', receiptId,
         `${r.adventureTitle} ₱${r.amount.toLocaleString()}${r.referenceNumber ? ` ref ${r.referenceNumber}` : ''}${why ? `: ${why}` : ''}`);
@@ -324,6 +339,7 @@ const handlers: Record<string, Handler> = {
   createDepartureBatch: async (s, [batch]) => {
     const me = needAdmin(s);
     const b = await data.createDepartureBatch(arg(v.departureSchema, batch) as any);
+    cached.invalidate('departures');
     audit(me, 'Scheduled departure', 'schedule', b.id, `${b.adventureTitle} ${b.departureDate}`);
     return b;
   },
@@ -333,6 +349,7 @@ const handlers: Record<string, Handler> = {
     const changes = arg(v.departureUpdateSchema, patch) as any;
     const before = await data.getDepartureBatchById(batchId);
     const updated = await data.updateDepartureBatch(batchId, changes);
+    if (updated) cached.invalidate('departures');
     if (before && updated) {
       audit(me, 'Updated departure', 'schedule', batchId, `${updated.adventureTitle} ${updated.departureDate} (${updated.status})`);
       await notices.departureChanged(before, updated);
@@ -343,6 +360,7 @@ const handlers: Record<string, Handler> = {
     const me = needAdmin(s);
     const batchId = arg(v.id('departure'), id);
     const ok = await data.deleteDepartureBatch(batchId);
+    if (ok) cached.invalidate('departures');
     if (ok) audit(me, 'Deleted departure', 'schedule', batchId, '');
     return ok;
   },
@@ -353,6 +371,7 @@ const handlers: Record<string, Handler> = {
   updateSystemConfig: async (s, [patch]) => {
     const me = needAdmin(s);
     const updated = await data.updateSystemConfig(arg(v.systemConfigSchema, patch) as any);
+    cached.invalidate('config');
     // Logged here, not by the page, so the entry cannot be skipped or made up.
     audit(me, 'Updated Platform Configuration', 'settings', 'system-config',
       `Updated payment rails, hotline (${updated.emergencyHotline}), and deposit percentage (${updated.depositPercentage}%).`);
@@ -367,15 +386,21 @@ const handlers: Record<string, Handler> = {
   },
   createVideo: async (s, [video]) => {
     needAdmin(s);
-    return data.createVideo(arg(v.videoSchema, video) as any);
+    const created = await data.createVideo(arg(v.videoSchema, video) as any);
+    cached.invalidate('videos');
+    return created;
   },
   updateVideo: async (s, [id, patch]) => {
     needAdmin(s);
-    return data.updateVideo(arg(v.id('video'), id), arg(v.videoUpdateSchema, patch) as any);
+    const updated = await data.updateVideo(arg(v.id('video'), id), arg(v.videoUpdateSchema, patch) as any);
+    if (updated) cached.invalidate('videos');
+    return updated;
   },
   deleteVideo: async (s, [id]) => {
     needAdmin(s);
-    return data.deleteVideo(arg(v.id('video'), id));
+    const deleted = await data.deleteVideo(arg(v.id('video'), id));
+    if (deleted) cached.invalidate('videos');
+    return deleted;
   },
 };
 

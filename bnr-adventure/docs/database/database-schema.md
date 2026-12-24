@@ -44,7 +44,7 @@ Source of truth: `prisma/schema.prisma` and `prisma/migrations/`. Verified on 20
 | `createdAt` | TIMESTAMP(3) | No | `now()` | |
 | `updatedAt` | TIMESTAMP(3) | No | Prisma | |
 
-Indexes: `User_pkey` (`id`), `User_email_key` UNIQUE (`email`).
+Indexes: `User_pkey` (`id`), `User_email_key` UNIQUE (`email`), `User_createdAt_idx` (`createdAt`).
 
 ## Table `Adventure`
 
@@ -91,6 +91,8 @@ Indexes: `User_pkey` (`id`), `User_email_key` UNIQUE (`email`).
 | `status` | TEXT | No | `'open'` | `open`, `almost_full`, `sold_out`, `completed`, `cancelled` |
 | `createdAt`, `updatedAt` | TIMESTAMP(3) | No | | |
 
+Indexes: `DepartureBatch_adventureId_departureDate_idx` (`adventureId`, `departureDate`).
+
 ## Table `Booking`
 
 | Column | Type | Null | Default | Description |
@@ -110,7 +112,7 @@ Indexes: `User_pkey` (`id`), `User_email_key` UNIQUE (`email`).
 | `waiverSigned` | BOOLEAN | No | `false` | `true` after a waiver is saved |
 | `createdAt`, `updatedAt` | TIMESTAMP(3) | No | | |
 
-Indexes: `Booking_userId_idx` (`userId`), `Booking_batchId_idx` (`batchId`).
+Indexes: `Booking_userId_idx` (`userId`), `Booking_batchId_idx` (`batchId`), `Booking_createdAt_idx` (`createdAt`), `Booking_adventureId_idx` (`adventureId`), `Booking_status_paymentStatus_idx` (`status`, `paymentStatus`).
 
 > **NOTE:** The schema comment for `status` lists only `confirmed`, `pending`, and `cancelled`. The code also uses `completed`.
 
@@ -132,6 +134,8 @@ Indexes: `Booking_userId_idx` (`userId`), `Booking_batchId_idx` (`batchId`).
 | `rejectionReason` | TEXT | Yes | | |
 | `submittedAt` | TIMESTAMP(3) | No | `now()` | |
 | `verifiedAt` | TIMESTAMP(3) | Yes | | |
+
+Indexes: `PaymentReceipt_bookingId_idx` (`bookingId`), `PaymentReceipt_status_submittedAt_idx` (`status`, `submittedAt`).
 
 ## Table `BookingWaiver`
 
@@ -165,6 +169,8 @@ Indexes: `BookingWaiver_bookingId_key` UNIQUE (`bookingId`).
 | `summitDate` | TEXT | No | | `YYYY-MM-DD` |
 | `createdAt` | TIMESTAMP(3) | No | `now()` | |
 
+Indexes: `Review_bookingId_key` UNIQUE (`bookingId`), `Review_adventureId_idx` (`adventureId`), `Review_userId_idx` (`userId`).
+
 ## Table `Video`
 
 | Column | Type | Null | Default | Description |
@@ -191,7 +197,7 @@ Indexes: `BookingWaiver_bookingId_key` UNIQUE (`bookingId`).
 | `linkUrl` | TEXT | Yes | | Path in the application |
 | `createdAt` | TIMESTAMP(3) | No | `now()` | |
 
-Indexes: `Notification_userId_idx` (`userId`).
+Indexes: `Notification_userId_createdAt_idx` (`userId`, `createdAt`), `Notification_userId_read_idx` (`userId`, `read`), `Notification_announcementId_idx` (`announcementId`).
 
 ## Table `Announcement`
 
@@ -221,6 +227,8 @@ Indexes: `Notification_userId_idx` (`userId`).
 | `status` | TEXT | No | `'open'` | `open` or `resolved` |
 | `createdAt` | TIMESTAMP(3) | No | `now()` | |
 
+Indexes: `SupportTicket_userId_createdAt_idx` (`userId`, `createdAt`).
+
 ## Table `AuditLog`
 
 | Column | Type | Null | Default | Description |
@@ -234,6 +242,8 @@ Indexes: `Notification_userId_idx` (`userId`).
 | `timestamp` | TIMESTAMP(3) | No | `now()` | |
 
 No foreign keys. The log stays when the user or the record is deleted.
+
+Indexes: `AuditLog_timestamp_idx` (`timestamp`), `AuditLog_category_timestamp_idx` (`category`, `timestamp`).
 
 ## Table `SystemConfig`
 

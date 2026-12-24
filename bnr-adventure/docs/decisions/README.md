@@ -51,6 +51,7 @@ Dates are given only when git or a migration name shows them. "Present in the wo
 | [ADR-030](records/ADR-030-private-review-feedback.md) | Reviews are private feedback for admins | Feature | Accepted | Yes |
 | [ADR-031](records/ADR-031-next-16-and-prisma-7.md) | Next.js 16 and Prisma 7, not Prisma 8 | Technology | Accepted | Yes |
 | [ADR-032](records/ADR-032-database-only.md) | Database only; browser-storage mode removed | Architecture | Accepted | Yes |
+| [ADR-033](records/ADR-033-caching-swr-and-next-data-cache.md) | Caching with SWR and the Next.js data cache, no Redis | Architecture | Accepted | Yes |
 
 ## By category
 
