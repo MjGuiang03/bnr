@@ -57,7 +57,8 @@ export default function Pagination({ page, pageSize, total, onPageChange, listRe
   return (
     <nav aria-label="Pagination" className={`flex items-center justify-between gap-4 pt-4 ${className}`}>
       <p className="text-sm text-muted tabular-nums phone:hidden">
-        Showing {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
+        {/* A fixed locale, so the server-rendered label matches the browser's. */}
+        Showing {from.toLocaleString('en-PH')}–{to.toLocaleString('en-PH')} of {total.toLocaleString('en-PH')}
         {noun ? ` ${noun}` : ''}
       </p>
 

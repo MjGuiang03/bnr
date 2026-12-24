@@ -1,9 +1,8 @@
 import { Skeleton, SkeletonRegion, SkeletonText, repeat } from '@/frontend/components/ui/Skeleton';
-import { TallTripCardSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
 
 /*
- * Skeletons for the public pages: trip catalogue, trip details, landing featured cards,
- * sign-in forms and legal pages. Class names copy the real markup.
+ * Skeletons for the public pages: trip catalogue, trip details, sign-in forms and legal pages.
+ * (The landing page is rendered on the server, so it has none.) Class names copy the real markup.
  */
 
 /** Same box as AdventureCard (photo on top, body below). */
@@ -136,17 +135,6 @@ export function AdventureDetailSkeleton() {
           </div>
         </section>
       </main>
-    </SkeletonRegion>
-  );
-}
-
-/** The three featured cards on the landing page. */
-export function FeaturedTripsSkeleton() {
-  return (
-    <SkeletonRegion label="Loading featured trips" className="snap-row mt-12 phone:mt-3 [--snap:85vw] grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-      {repeat(3, (i) => (
-        <TallTripCardSkeleton key={i} className="min-h-[520px] phone:min-h-[400px]" />
-      ))}
     </SkeletonRegion>
   );
 }

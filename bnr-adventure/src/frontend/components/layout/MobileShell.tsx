@@ -43,7 +43,7 @@ const GUEST_TABS: Tab[] = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/adventures', label: 'Explore', icon: Compass },
   { href: '/my-bookings', label: 'Bookings', icon: Calendar },
-  { href: '/login', label: 'Log in', icon: LogIn },
+  { href: '/?auth=login', label: 'Log in', icon: LogIn },
 ];
 
 const MEMBER_TABS: Tab[] = [
@@ -107,9 +107,7 @@ function screenFor(path: string): Screen {
   if (path.startsWith('/admin/adventures/') && path.endsWith('/edit')) return { title: 'Edit trip', parent: path.slice(0, -'/edit'.length), tabs: false, bar: true };
   if (path.startsWith('/admin/adventures/')) return { title: 'Trip details', parent: '/admin/adventures', tabs: false, bar: true };
 
-  if (path === '/login') return { title: 'Log in', parent: '/', tabs: false, bar: true };
-  if (path === '/register') return { title: 'Create account', parent: '/', tabs: false, bar: true };
-  if (path === '/forgot-password' || path === '/reset-password') return { title: 'Reset password', parent: '/login', tabs: false, bar: true };
+  if (path === '/forgot-password' || path === '/reset-password') return { title: 'Reset password', parent: '/?auth=login', tabs: false, bar: true };
 
   if (path.startsWith('/adventures/')) return { title: 'Trip details', parent: '/adventures', tabs: false, bar: true };
   const booking = path.match(/^\/bookings\/([^/]+)(\/payment|\/prep)?$/);

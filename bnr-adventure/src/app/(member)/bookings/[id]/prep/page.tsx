@@ -47,7 +47,7 @@ export default function BookingPreparationPage() {
   const { user, signedOut } = useSession();
   // Signed out: log in first, then come back here.
   useEffect(() => {
-    if (signedOut) router.replace(`/login?next=/bookings/${params.id}/prep`);
+    if (signedOut) router.replace(`/?auth=login&next=/bookings/${params.id}/prep`);
   }, [signedOut, router, params.id]);
 
   // Booking, trip, departure, hotline and waiver in one cached read. The voucher page's read is

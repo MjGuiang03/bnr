@@ -69,7 +69,7 @@ export default function HomePage() {
     .sort(byCategoryOrder)
     .map((category) => ({ category, items: filtered.filter((a) => (a.category || 'Other') === category) }));
 
-  const renderCard = (adv: Adventure) => {
+  const renderCard = (adv: Adventure, eager = false) => {
                     const dates = datesFor(adv.id);
                     const multi = dates.length > 1;
                     const prices = dates.map((d) => d.price);
@@ -81,7 +81,13 @@ export default function HomePage() {
                       className="group relative shrink-0 snap-start w-[85%] sm:w-[340px] min-h-[480px] phone:w-[85vw] phone:min-h-[440px] phone:only:w-full overflow-hidden rounded-2xl border border-white/60 text-white shadow-sm flex flex-col justify-end"
                     >
                       {/* Same card for every trip: cover photo; a video plays on hover. Gallery shows on the details page. */}
-                      <CardCover imageUrl={adv.imageUrl} videoUrl={adv.videoUrl} alt={adv.title} />
+                      <CardCover
+                        imageUrl={adv.imageUrl}
+                        videoUrl={adv.videoUrl}
+                        alt={adv.title}
+                        sizes="(max-width: 768px) 85vw, 340px"
+                        eager={eager}
+                      />
                       {/* Phone: the whole card opens the trip; Book now sits above this link */}
                       <Link href={`/adventures/${adv.id}`} aria-label={`${adv.title}, details`} className="absolute inset-0 z-[5] hidden phone:block" />
                       {/* Shade only the bottom where the text sits, so the photo stays clear */}
@@ -211,9 +217,9 @@ export default function HomePage() {
             <HomeTripRowsSkeleton />
           ) : filtered.length > 0 ? (
             <div className="space-y-10 phone:space-y-6">
-              {rows.map((row) => (
+              {rows.map((row, r) => (
                 <CardRow key={row.category} title={row.category} seeAllHref={`/adventures?category=${encodeURIComponent(row.category)}`}>
-                  {row.items.map((adv) => renderCard(adv))}
+                  {row.items.map((adv, i) => renderCard(adv, r === 0 && i < 3))}
                 </CardRow>
               ))}
             </div>

@@ -21,7 +21,7 @@ export default function BookingPaymentPage() {
   const { user, signedOut } = useSession();
   // Signed out: log in first, then come back here.
   useEffect(() => {
-    if (signedOut) router.replace(`/login?next=/bookings/${params.id}/payment`);
+    if (signedOut) router.replace(`/?auth=login&next=/bookings/${params.id}/payment`);
   }, [signedOut, router, params.id]);
   // The same cached read as the voucher page: opened from there, this page shows at once.
   const { data: view, error } = useBookingView(params.id, !!user);

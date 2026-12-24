@@ -59,7 +59,7 @@ export function TripBookingProvider({
         open={open}
         onClose={closeBooking}
         title={`Book ${adventure.title}`}
-        description={`${adventure.location} · ₱${adventure.price.toLocaleString()} per joiner`}
+        description={`${adventure.location} · ₱${adventure.price.toLocaleString('en-PH')} per joiner`}
         size="md"
         dismissible={phone}
         blurBackdrop

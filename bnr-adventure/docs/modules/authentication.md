@@ -42,7 +42,8 @@ This module identifies users and controls access. It covers registration, login,
 | `issueToken(userId, type)` | Makes 32 random bytes (base64url). Marks older unused tokens of the same type as used. Saves the SHA-256 hash. Returns the raw token. |
 | `consumeToken(raw, type)` | Finds the hash. Rejects unknown, wrong type, used, or expired tokens. Marks it used with a conditional update. Returns the user ID or `null`. |
 | `useSession()` | Shows the cached profile at once, then confirms it with `GET /api/auth/me` through SWR. All components share one request, which runs again at most once a minute. On 401, clears the profile and all cached data. |
-| `useMemberGuard()` | Used by `src/app/(member)/(shell)/layout.tsx`. A signed-out user goes to `/login?next=<path>`. An admin goes to `/admin`. |
+| `useMemberGuard()` | Used by `src/app/(member)/(shell)/layout.tsx`. A signed-out user goes to the login panel, `/?auth=login&next=<path>`. An admin goes to `/admin`. |
+| `checkSession(req)` | `src/backend/auth/currentSession.ts`. The session, and whether the cookie can never work again. `getSession` uses it; `GET /api/auth/me` removes such a cookie, so `src/proxy.ts`, which checks only the signature, stops treating the browser as signed in. |
 
 ## 5. Database dependencies
 

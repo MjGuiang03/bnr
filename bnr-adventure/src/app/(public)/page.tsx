@@ -181,7 +181,7 @@ export default async function LandingPage() {
                         <div className="phone:flex phone:items-baseline phone:gap-2">
                           <span className="block text-2xs font-semibold text-moss/80">Price</span>
                           <span className="font-display text-xl font-medium tabular-nums text-white">
-                            ₱{adv.price.toLocaleString()}
+                            ₱{adv.price.toLocaleString('en-PH')}
                           </span>
                         </div>
 

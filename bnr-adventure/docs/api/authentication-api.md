@@ -60,7 +60,7 @@ The email search is case insensitive. The login page sends `ADMIN` users to `/ad
 |---|---|
 | Access | User |
 | Response 200 | `{ "user": User }` (from the database, not from the JWT), `Cache-Control: no-store` |
-| Response 401 | `{ "user": null }` if no session, or the user does not exist |
+| Response 401 | `{ "user": null }` if no session, or the user does not exist. When the cookie can never work again (bad or expired signature, account deleted, password changed), the response also removes it. A check that could not run (database down) answers 401 but keeps the cookie. |
 
 ### POST `/api/auth/password`
 

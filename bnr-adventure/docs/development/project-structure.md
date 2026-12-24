@@ -120,7 +120,7 @@ Seven pages are in the route group `(shell)/`. Its `layout.tsx` mounts `AppHeade
 
 | Path | URL | Purpose | Data access |
 |---|---|---|---|
-| `(shell)/layout.tsx` | the seven pages below | Header, sidebar, sign-in check (`useMemberGuard`). Sends signed-out users to `/login?next=` and admins to `/admin`. | `GET /api/auth/me` through `useSession` |
+| `(shell)/layout.tsx` | the seven pages below | Header, sidebar, sign-in check (`useMemberGuard`). Sends signed-out users to the login panel (`/?auth=login&next=`) and admins to `/admin`. | `GET /api/auth/me` through `useSession` |
 | `(shell)/home/page.tsx` | `/home` | Start page for logged-in users. Adventure rows by category; search keeps up with typing. | `getAllAdventures`, `getAllDepartureBatches` (cached) |
 | `bookings/[id]/page.tsx` | `/bookings/:id` | Booking voucher and status. | `getBookingView` (booking, trip, departure and hotline in one read) |
 | `bookings/[id]/payment/page.tsx` | `/bookings/:id/payment` | Payment instructions and receipt upload (`PaymentForm`). | `getBookingView`, `getSystemConfig`, `getDepartureBatchById` (seats), `POST /api/media/presign`, `POST /api/bookings/:id/payment` |
@@ -218,7 +218,7 @@ The middleware lets only `ADMIN` users open these pages.
 | File | Purpose |
 |---|---|
 | `useSession.ts` | `useSession`: the session from `GET /api/auth/me` through SWR, shared by every component, checked at most once a minute. `useCachedProfile`: the stored profile, read without a hydration mismatch. |
-| `useAppAuth.ts` | `useAppAuth`: current user, `logout`, `updateUser`. `useMemberGuard`: sends signed-out users to `/login?next=` and admins to `/admin`. |
+| `useAppAuth.ts` | `useAppAuth`: current user, `logout`, `updateUser`. `useMemberGuard`: sends signed-out users to the login panel (`/?auth=login&next=`) and admins to `/admin`. |
 | `useUnreadCount.ts` | Unread count for the bells (SWR, every 60 seconds). `notificationsChanged()` refreshes it. |
 | `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card and `/saved`. `toggle` (the same function on every render) shows the change at once and undoes it on error. |
 | `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. Search is optional. |

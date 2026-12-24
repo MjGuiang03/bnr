@@ -28,7 +28,7 @@ export default function SingleBookingDetailPage() {
   const { user, signedOut } = useSession();
   // Signed out: log in first, then come back here.
   useEffect(() => {
-    if (signedOut) router.replace(`/login?next=/bookings/${params.id}`);
+    if (signedOut) router.replace(`/?auth=login&next=/bookings/${params.id}`);
   }, [signedOut, router, params.id]);
   // Booking, trip, departure and hotline in one cached read, shared with the payment page.
   const { data: view, error } = useBookingView(params.id, !!user);

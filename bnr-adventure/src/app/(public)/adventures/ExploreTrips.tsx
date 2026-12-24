@@ -35,7 +35,8 @@ const tripText = (a: Adventure) => `${a.title} ${a.location} ${a.description}`;
 
 /** The cards of one page. Memoized: typing in the search box re-renders them only when the results change. */
 const TripCards = memo(function TripCards({ trips }: { trips: Adventure[] }) {
-  return trips.map((adventure) => <AdventureCard key={adventure.id} adventure={adventure} />);
+  // The first row is on screen when the page opens: its photos load first.
+  return trips.map((adventure, i) => <AdventureCard key={adventure.id} adventure={adventure} eager={i < 3} />);
 });
 
 export default function ExploreTrips({ trips }: { trips: Adventure[] }) {

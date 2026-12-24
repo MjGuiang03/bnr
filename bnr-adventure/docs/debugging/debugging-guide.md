@@ -22,7 +22,7 @@
 
 | Symptom | Probable cause | Action |
 |---|---|---|
-| User looks logged in, then the page goes to `/login` | Cached profile exists, but `GET /api/auth/me` returns 401 | Log in again. Examine the cookie and `JWT_SECRET`. |
+| User looks logged in, then the login panel opens (`/?auth=login`) | Cached profile exists, but `GET /api/auth/me` returns 401 | Log in again. Examine the cookie and `JWT_SECRET`. A cookie that can never work again was removed by that 401; one kept after a database error works again once the database answers. |
 | Page shows old profile data | `bnr-current-user` is old | Log out and log in. Or remove the key. |
 | A list shows old rows for a moment | SWR shows the cached result first, then refreshes it | Expected. A full page reload clears the cache. |
 | A page shows "You're offline" | `navigator.onLine` is false, or `fetch` failed with a `TypeError` | Examine the network. See `src/frontend/lib/friendlyError.ts`. |

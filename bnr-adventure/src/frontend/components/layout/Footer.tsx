@@ -55,7 +55,7 @@ export default function Footer() {
                 { href: '/home', label: 'Member home' },
                 { href: '/my-bookings', label: 'My Trail Log' },
                 { href: '/support', label: 'Help & Support' },
-                { href: '/login', label: 'Member Sign In' },
+                { href: '/?auth=login', label: 'Member Sign In' },
               ].map(({ href, label }) => (
                 <li key={href}>
                   <Link href={href} className="text-sand/75 hover:text-moss transition-colors">

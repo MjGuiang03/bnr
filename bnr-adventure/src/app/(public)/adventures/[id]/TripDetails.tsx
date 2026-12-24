@@ -90,7 +90,7 @@ export default function TripDetails({
 
                   <div className="mt-4 flex items-baseline gap-2 pb-5 border-b border-forest/10 phone:hidden">
                     <span className="font-display text-4xl font-semibold text-forest">
-                      ₱{adventure.price.toLocaleString()}
+                      ₱{adventure.price.toLocaleString('en-PH')}
                     </span>
                     <span className="text-xs text-muted">per participant</span>
                   </div>
@@ -215,7 +215,7 @@ export default function TripDetails({
           <div className="action-bar hidden phone:flex">
             <p className="flex-1 leading-tight">
               <span className="block text-xs text-muted">Per joiner</span>
-              <span className="font-display text-2xl font-semibold text-forest tabular-nums">₱{adventure.price.toLocaleString()}</span>
+              <span className="font-display text-2xl font-semibold text-forest tabular-nums">₱{adventure.price.toLocaleString('en-PH')}</span>
             </p>
             <BookButton className="flex-[1.4] bg-forest font-semibold text-white">Book now</BookButton>
           </div>

@@ -32,7 +32,7 @@ flowchart TD
   K --> L[GET /api/auth/me<br/>shared, at most once a minute]
   L --> M{200?}
   M -- Yes --> N[Show page]
-  M -- No --> O[Clear cache<br/>redirect /login?next=...]
+  M -- No --> O[Clear cache, remove a dead cookie<br/>redirect /?auth=login&next=...]
 ```
 
 ## W3. Adventure creation and publication

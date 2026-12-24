@@ -14,6 +14,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `src/app/admin/payments/page.tsx`. The old URL `/admin/payments` is a redirect in `next.config.js`, so no function runs for it.
 - RPC functions that returned whole tables and that no page calls any more: `getAllBookings`, `getAllUsers`, `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs`. The data functions `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs` went with them; `getAllBookings` and `getAllUsers` stay for `GET /api/bookings` and `GET /api/admin/users`.
 - `src/frontend/components/admin/AdminTodo.tsx` and the `NEXT_PUBLIC_ENABLE_ADMIN_TODO` switch. No page used the component; the dashboard shows the same "Needs attention" items from `getDashboardSummary`.
+- `FeaturedTripsSkeleton`: the landing page is rendered on the server and no longer shows it.
 - `src/app/(auth)/login/page.tsx`, `src/app/(auth)/register/page.tsx` and `src/app/(public)/book/[id]/page.tsx`. `/login`, `/register` and `/book/:id` are redirects in `next.config.js`, so no function runs for them.
 - The infinite scroll of Explore on phones, and the old Explore pager.
 
@@ -79,6 +80,9 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - The landing photos and the card photos use `next/image`, resized for the screen. The hero photo loads first.
 - The booking form uses the shared session check in place of the stored profile. It shows the departures from the page at once and asks for them again.
 - An unknown trip id answers 404. A closed or deleted trip still shows "Expedition not found" to visitors, and staff can still preview it.
+- Links and redirects that pointed at the old `/login` go straight to the login panel (`/?auth=login&next=`), one redirect fewer: the member and admin sign-in checks, the booking pages, the password pages, the footer and the phone tab bar.
+- `GET /api/auth/me` removes a session cookie that can never work again (bad or expired signature, account deleted, password changed) when it answers 401, so `/` shows the landing page again in that browser. A check that could not run (database down) keeps the cookie.
+- The first row of photos on Explore and `/home` loads first. `/home` asks for photos sized for its 340 px cards.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
@@ -92,6 +96,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Quick taps on several rows (read marks, role changes, trip open or closed) no longer undo each other on screen while the first one is still saving.
 - Scheduling departures: the save button is disabled while saving, so a double click no longer makes the same dates twice. When some dates fail, the saved ones leave the form, so trying again adds only the rest.
 - Receipt images from the private R2 bucket were blocked by the Content Security Policy: they open through a signed link on `*.r2.cloudflarestorage.com`, which `img-src` did not allow. `next.config.js` now allows it.
+- Prices and the pager's range label on server-rendered pages use one locale (`en-PH`). Before, a browser set to another language could format them differently from the server and cause a hydration mismatch.
 - The booking form compared departure dates with the UTC date, so from midnight to 8:00 in the Philippines it still offered the departures of the day before. The earliest free date could also be today. Both now use the Philippine date.
 
 ### Technical Changes

@@ -37,7 +37,7 @@ export function useMemberGuard() {
   const isAdmin = user?.role === 'ADMIN';
 
   useEffect(() => {
-    if (signedOut || unknown) router.replace(`/login?next=${encodeURIComponent(pathname || '/home')}`);
+    if (signedOut || unknown) router.replace(`/?auth=login&next=${encodeURIComponent(pathname || '/home')}`);
     else if (isAdmin) router.replace(pathname === '/notifications' ? '/admin/notifications' : '/admin');
   }, [signedOut, unknown, isAdmin, router, pathname]);
 }

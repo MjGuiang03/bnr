@@ -93,7 +93,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   }, [sidebarOpen]);
 
   useEffect(() => {
-    if (signedOut || unknown) router.replace(`/login?next=${encodeURIComponent(pathname || '/admin')}`);
+    if (signedOut || unknown) router.replace(`/?auth=login&next=${encodeURIComponent(pathname || '/admin')}`);
     else if (currentUser && currentUser.role !== 'ADMIN') router.replace('/home');
   }, [signedOut, unknown, currentUser, router, pathname]);
 
