@@ -256,6 +256,10 @@ const handlers: Record<string, Handler> = {
     needStaff(s);
     return data.getAllWaivers();
   },
+  getDepartureManifest: async (s, [batchId]) => {
+    needStaff(s);
+    return data.getDepartureManifest(arg(v.id('departure'), batchId));
+  },
   toggleBookingCheckIn: async (s, [id, checkedIn]) => {
     const me = needStaff(s);
     const bookingId = arg(v.id('booking'), id);

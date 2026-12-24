@@ -6,7 +6,7 @@ import { memo, useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bell, AlertTriangle, CreditCard, Calendar, MessageCircle, ArrowRight, Check, LifeBuoy, ShieldCheck } from 'lucide-react';
 import { markNotificationAsRead, markAllNotificationsAsRead } from '@/frontend/data/client';
-import { refreshRpc, useRpc } from '@/frontend/data/hooks';
+import { optimistic, refreshRpc, useRpc } from '@/frontend/data/hooks';
 import type { Notification, NotificationFilter } from '@/shared/types';
 import { notificationsChanged } from '@/frontend/hooks/useUnreadCount';
 import Pagination from '@/frontend/components/ui/Pagination';
@@ -129,20 +129,17 @@ export default function NotificationCenter({
             await markNotificationAsRead(id);
             return current;
           },
-          {
-            optimisticData: (current) => ({
-              ...current!,
-              unread: Math.max(0, current!.unread - (current!.rows.some((n) => n.id === id && !n.read) ? 1 : 0)),
-              rows: current!.rows.map((n) => (n.id === id ? { ...n, read: true } : n)),
-            }),
-            rollbackOnError: true,
-            populateCache: false,
-            revalidate: false,
-          }
+          optimistic((current) => ({
+            ...current,
+            unread: Math.max(0, current.unread - (current.rows.some((n) => n.id === id && !n.read) ? 1 : 0)),
+            rows: current.rows.map((n) => (n.id === id ? { ...n, read: true } : n)),
+          }))
         );
         notificationsChanged();
       } catch (e) {
         console.error(e);
+        // The rollback can also undo other read marks made meanwhile; ask the server.
+        void mutate();
       }
     },
     [mutate]
@@ -156,18 +153,14 @@ export default function NotificationCenter({
           await markAllNotificationsAsRead();
           return current;
         },
-        {
-          optimisticData: (current) => ({ ...current!, unread: 0, rows: current!.rows.map((n) => ({ ...n, read: true })) }),
-          rollbackOnError: true,
-          populateCache: false,
-          revalidate: false,
-        }
+        optimistic((current) => ({ ...current, unread: 0, rows: current.rows.map((n) => ({ ...n, read: true })) }))
       );
       notificationsChanged();
       // Other filters and pages in the cache still show unread rows.
       void refreshRpc('listNotifications');
     } catch (e) {
       console.error(e);
+      void mutate();
     }
   };
 

@@ -1,6 +1,6 @@
 // Shapes of the composite reads that pages get from /api/rpc. Each carries only the fields its page
 // shows, so a page makes one small request instead of loading whole tables.
-import type { Adventure, Announcement, AuditLog, Booking, DepartureBatch, Notification, NotificationType, PaymentReceipt, User, UserRole } from './index';
+import type { Adventure, Announcement, AuditLog, Booking, BookingWaiver, DepartureBatch, Notification, NotificationType, PaymentReceipt, User, UserRole } from './index';
 import type { MonthRevenue } from '@/shared/lib/revenue';
 
 /** One page of a server-paged list (ADR-034). `counts` holds the totals for the tabs or filters. */
@@ -141,4 +141,14 @@ export interface AdventureAdminView {
   adventure: Adventure | null;
   departures: DepartureBatch[];
   bookings: TripBookingRow[];
+}
+
+/** One booking on a departure's joiner list (/admin/coordinators). Only the lead's waiver fields that the list shows. */
+export interface ManifestBooking extends Pick<Booking, 'id' | 'participantNames' | 'checkedIn'> {
+  waiver: Pick<BookingWaiver, 'emergencyContactName' | 'emergencyContactPhone' | 'relationship' | 'medicalConditions'> | null;
+}
+
+/** The joiner list of one departure: its bookings that are not cancelled, newest first. */
+export interface DepartureManifest {
+  bookings: ManifestBooking[];
 }

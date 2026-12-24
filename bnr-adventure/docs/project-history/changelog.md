@@ -49,12 +49,20 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `/admin/adventures/:id/edit` opens at once from the trip page (shared cache). A save shows on the trip page and the admin list without reloading them.
 - Trip photos on the admin trip pages use `next/image` (resized, lazy below the fold). The video preview of the media fields loads only its metadata.
 - The upcoming dates on the admin trip pages count from today's date in the Philippines. Before, they used the UTC date.
+- `/admin/coordinators` loads the departures list (shared with `/admin/adventures`) and the joiner list of one departure (`getDepartureManifest`), in place of every booking and every waiver. A check-in shows at once; when it fails, for example offline, it goes back and the page says so. The list shows 25 joiners a page with search; printing lists every joiner.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
 - Adding a trip with dates: when a date failed to save, the form stayed open, and saving again made a second copy of the trip. Now the trip is kept, the dialog closes, and the page names the dates to add again.
+- Quick taps on several rows (read marks, role changes, trip open or closed) no longer undo each other on screen while the first one is still saving.
 - Scheduling departures: the save button is disabled while saving, so a double click no longer makes the same dates twice. When some dates fail, the saved ones leave the form, so trying again adds only the rest.
 - Receipt images from the private R2 bucket were blocked by the Content Security Policy: they open through a signed link on `*.r2.cloudflarestorage.com`, which `img-src` did not allow. `next.config.js` now allows it.
+
+### Technical Changes
+- `optimistic(apply)` in `src/frontend/data/hooks.ts`: one set of options for optimistic writes. It builds on the data on screen, because SWR hands the optimistic function the last committed data first.
+- `setRpc` (write one cached read) and `src/frontend/data/tripCache.ts` (keep the admin trip reads in step after a write).
+- `src/frontend/components/admin/tripDraft.ts` holds the trip draft helpers, so pages can save a trip without loading `TripForm`.
+- `useUrlSearch` (`src/frontend/hooks/useUrlSearch.ts`) and `canOptimize` (`src/frontend/lib/images.ts`) are shared.
 
 ### Related Decisions
 - [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md), [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)

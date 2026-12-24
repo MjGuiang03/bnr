@@ -146,7 +146,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `adventures/[id]/edit/page.tsx` | `/admin/adventures/:id/edit` | Edit or delete one adventure. Opens from the cached trip. |
 | `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review, 25 rows a page from the server (`listBookings`), search, booking dialog (`getBookingDetail`). Supports `?tab=review` and `?booking=<id>`. |
 | `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
-| `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": manifest for each departure, waivers, check-in. |
+| `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": one departure at a time (`getDepartureManifest`), 25 joiners a page (printing lists them all), search, check-in that shows at once. |
 | `videos/page.tsx` | `/admin/videos` | Upload and manage videos. |
 | `users/page.tsx` | `/admin/users` | User list, 25 a page from the server (`listUsers`), search, roles, make accounts. |
 | `announcements/page.tsx` | `/admin/announcements` | Publish and delete announcements. |
@@ -186,7 +186,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `client.ts` | `@/frontend/data/client` | **The only data entry point for pages and components.** Re-exports `rpc.ts`. |
 | `rpc.ts` | (via `client.ts`) | Calls `POST /api/rpc`. Also `setCurrentUser`, `getCurrentUser`, `logout`, `RpcError`. `setCurrentUser` tells the SWR cache when the user changes. |
 | `swr.tsx` | `@/frontend/data/swr` | `DataProvider` (SWR settings, mounted in the root layout) and `clearDataCache`. Clears all cached data on logout and on a 401 response. |
-| `hooks.ts` | `@/frontend/data/hooks` | `useRpc(name, args)` reads an RPC function through SWR (key `[name, ...args]`). `refreshRpc(...names)` reloads cached reads. `updateRpc(name, fn)` changes cached copies after a write. `setRpc(name, args, data)` writes one cached read. |
+| `hooks.ts` | `@/frontend/data/hooks` | `useRpc(name, args)` reads an RPC function through SWR (key `[name, ...args]`). `refreshRpc(...names)` reloads cached reads. `updateRpc(name, fn)` changes cached copies after a write. `setRpc(name, args, data)` writes one cached read. `optimistic(apply)` gives the options for an optimistic write that builds on what is on screen. |
 | `tripCache.ts` | `@/frontend/data/tripCache` | `tripSaved`, `tripDeleted`, `departuresAdded`, `departureSaved`, `departureRemoved`: keep the cached admin trip reads in step after a write. |
 
 ### `frontend/components/`
@@ -267,7 +267,7 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 | `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
 | `types/index.ts` | All shared types (`User`, `Adventure`, `Booking`, ...), `UserRole`, `durationText`. Import as `@/shared/types`. |
-| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`, `StaffOption`, `AdventureAdminView`). Re-exported by `types/index.ts`. |
+| `types/views.ts` | Shapes of the composite reads and paged lists (`Paged`, `DashboardSummary`, `ReportsSummary`, `BookingList`, `BookingDetail`, `UserList`, `AuditLogList`, `NotificationList`, `StaffOption`, `AdventureAdminView`, `DepartureManifest`). Re-exported by `types/index.ts`. |
 | `lib/tripDate.ts` | Philippine calendar days: `todayPH`, `tripDay`, `addDays`, `daysBetween`, `phParts`, `phDayStart`. |
 
 ## Files that are not used

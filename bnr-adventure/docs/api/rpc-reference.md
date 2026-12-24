@@ -92,6 +92,7 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 |---|---|---|
 | `getAllBookings` | `[]` | |
 | `getAllWaivers` | `[]` | |
+| `getDepartureManifest` | `[batchId]` | The joiner list of one departure: its bookings that are not cancelled (newest first; old bookings without a departure count for every departure of their trip), with the lead's emergency contact and medical notes from the waiver. Returns `DepartureManifest`. |
 | `toggleBookingCheckIn` | `[id, checkedIn]` | `Checked in joiner` / `Undid check-in` |
 | `createAnnouncement` | `[title, content, targetRole, priority]` | `Published advisory` |
 | `getAllUsers` | `[]` | |

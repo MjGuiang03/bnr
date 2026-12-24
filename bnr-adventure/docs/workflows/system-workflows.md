@@ -135,8 +135,8 @@ Refunds and transfers happen outside the application (code message: "through sup
 3. The page sends `POST /api/bookings/:id/waiver`.
 4. The server upserts `BookingWaiver` and sets `Booking.waiverSigned = true`.
 5. On the trip day, the admin opens `/admin/coordinators` ("Joiner list").
-6. The admin selects a departure. The page shows each joiner, the waiver state, and the check-in state.
-7. The admin clicks check-in. The page calls RPC `toggleBookingCheckIn`.
+6. The admin selects a departure. The page loads its joiner list (RPC `getDepartureManifest`) and shows each joiner, the waiver state, and the check-in state.
+7. The admin clicks check-in. The button changes at once, and the page calls RPC `toggleBookingCheckIn`. If the call fails, the button goes back and the page shows a message.
 8. The server sets `Booking.checkedIn` and writes an audit log.
 
 ## W9. Announcement

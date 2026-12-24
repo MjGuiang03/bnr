@@ -34,6 +34,7 @@ import type {
   NotificationList,
   StaffOption,
   AdventureAdminView,
+  DepartureManifest,
 } from '@/shared/types';
 
 export class RpcError extends Error {
@@ -185,6 +186,8 @@ export const createDepartureBatch = (batch: Omit<DepartureBatch, 'id' | 'bookedS
 export const updateDepartureBatch = (id: string, updates: Partial<DepartureBatch>) =>
   rpc<DepartureBatch | null>('updateDepartureBatch', id, updates);
 export const deleteDepartureBatch = (id: string) => rpc<boolean>('deleteDepartureBatch', id);
+/** Staff: the joiner list of one departure (bookings with the waiver fields the list shows). */
+export const getDepartureManifest = (batchId: string) => rpc<DepartureManifest>('getDepartureManifest', batchId);
 
 // --- Notifications ---
 export const getAllNotifications = (userId?: string) => rpc<Notification[]>('getAllNotifications', userId);

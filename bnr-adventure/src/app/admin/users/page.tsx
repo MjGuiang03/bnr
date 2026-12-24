@@ -16,7 +16,7 @@ import Dialog from '@/frontend/components/ui/Dialog';
 import Pagination from '@/frontend/components/ui/Pagination';
 import SearchInput from '@/frontend/components/ui/SearchInput';
 import { updateUserRole } from '@/frontend/data/client';
-import { refreshRpc, useRpc } from '@/frontend/data/hooks';
+import { optimistic, refreshRpc, useRpc } from '@/frontend/data/hooks';
 import { UserRole, type UserFilter, type UserListRow } from '@/shared/types';
 import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import LoadError from '@/frontend/components/admin/LoadError';
@@ -272,19 +272,15 @@ export default function AdminUsersPage() {
             await updateUserRole(userId, newRole);
             return current;
           },
-          {
-            // A role can only be changed on a loaded row, so the list is there.
-            optimisticData: (current) => ({ ...current!, rows: current!.rows.map((u) => (u.id === userId ? { ...u, role: newRole } : u)) }),
-            rollbackOnError: true,
-            populateCache: false,
-            revalidate: false,
-          }
+          optimistic((current) => ({ ...current, rows: current.rows.map((u) => (u.id === userId ? { ...u, role: newRole } : u)) }))
         );
         // The role counts and role-filtered pages change too.
         void refreshRpc('listUsers');
       } catch (e) {
         console.error(e);
         toast.error(ruleOrFriendlyError(e, 'We couldn’t change that role. Try again.'));
+        // The rollback can also undo another change made meanwhile; ask the server.
+        void refreshRpc('listUsers');
       } finally {
         setUpdatingUserId(null);
       }

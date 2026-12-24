@@ -24,7 +24,7 @@ import {
   updateAdventure,
   createDepartureBatch,
 } from '@/frontend/data/client';
-import { useRpc } from '@/frontend/data/hooks';
+import { optimistic, useRpc } from '@/frontend/data/hooks';
 import { departuresAdded, tripDeleted, tripSaved } from '@/frontend/data/tripCache';
 import { Adventure, DepartureBatch, StaffOption, durationText } from '@/shared/types';
 import Dialog from '@/frontend/components/ui/Dialog';
@@ -349,23 +349,21 @@ export default function AdminAdventuresPage() {
         const result: { saved?: Adventure | null } = {};
         await mutateTrips(
           async (current) => {
-            const saved = await updateAdventure(adv.id, { active: nextActive });
-            result.saved = saved;
-            // null: the trip is gone (deleted elsewhere).
-            return saved ? current?.map((a) => (a.id === adv.id ? saved : a)) : current?.filter((a) => a.id !== adv.id);
+            result.saved = await updateAdventure(adv.id, { active: nextActive });
+            return current;
           },
-          {
-            optimisticData: (current) => (current ?? []).map((a) => (a.id === adv.id ? { ...a, active: nextActive } : a)),
-            rollbackOnError: true,
-            revalidate: false,
-          }
+          optimistic((current) => current.map((a) => (a.id === adv.id ? { ...a, active: nextActive } : a)))
         );
-        // The trip page and the edit form show the change too.
-        if (result.saved) void tripSaved(result.saved);
+        // The trip page and the edit form show the change too (this list already does).
+        if (result.saved) void tripSaved(result.saved, { list: false });
+        // null: the trip is gone (deleted elsewhere).
+        else void mutateTrips();
       } catch (e) {
         console.error(e);
         // For example: a trip can't open for booking without its packing & assembly details.
         setListError(`“${adv.title}”: ${ruleOrFriendlyError(e, 'We couldn’t change this trip. Try again.')}`);
+        // The rollback can also undo another change made meanwhile; ask the server.
+        void mutateTrips();
       } finally {
         setBusyId(null);
       }
@@ -381,14 +379,15 @@ export default function AdminAdventuresPage() {
         await mutateTrips(
           async (current) => {
             await deleteAdventure(adv.id);
-            return current?.filter((a) => a.id !== adv.id);
+            return current;
           },
-          { optimisticData: (current) => (current ?? []).filter((a) => a.id !== adv.id), rollbackOnError: true, revalidate: false }
+          optimistic((current) => current.filter((a) => a.id !== adv.id))
         );
         void tripDeleted(adv.id);
       } catch (e) {
         console.error(e);
         setListError(ruleOrFriendlyError(e, `We couldn’t delete "${adv.title}". Try again.`));
+        void mutateTrips();
       }
     },
     [confirm, mutateTrips]

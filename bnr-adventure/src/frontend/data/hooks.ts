@@ -6,7 +6,7 @@
 //
 // The cache key is [name, ...args], so two components asking for the same read share one request,
 // and a page opened again shows its last data at once while it refreshes.
-import useSWR, { mutate, type SWRConfiguration, type SWRResponse } from 'swr';
+import useSWR, { mutate, type MutatorOptions, type SWRConfiguration, type SWRResponse } from 'swr';
 import * as api from '@/frontend/data/rpc';
 
 type Api = typeof api;
@@ -42,6 +42,25 @@ const sameRead = (name: ReadName) => (key: unknown) => Array.isArray(key) && key
 /** Fetches every cached copy of a read again (all argument lists), for example after a write. */
 export function refreshRpc(...names: ReadName[]) {
   return Promise.all(names.map((name) => mutate(sameRead(name))));
+}
+
+/**
+ * Options for an optimistic write through a hook's bound `mutate`:
+ *
+ *   await mutate(async (current) => { await save(); return current; }, optimistic((d) => changed(d)));
+ *
+ * The change shows at once on top of what is on screen, so quick taps on several rows add up (SWR
+ * hands the optimistic function the last committed data first; building on it would hide changes
+ * still on their way). It goes back if the server refuses it. A rollback also undoes other changes
+ * made in the meantime, so refetch after an error.
+ */
+export function optimistic<T>(apply: (data: T) => T): MutatorOptions<T> {
+  return {
+    optimisticData: (committed, displayed) => apply((displayed ?? committed) as T),
+    rollbackOnError: true,
+    populateCache: false,
+    revalidate: false,
+  };
 }
 
 /**

@@ -8,10 +8,14 @@ import { setRpc } from './hooks';
 
 const byDeparture = (a: DepartureBatch, b: DepartureBatch) => a.departureDate.localeCompare(b.departureDate);
 
-/** A trip the server saved: the admin list, the trip page and the edit form show it. */
-export function tripSaved(saved: Adventure) {
+/**
+ * A trip the server saved: the admin list, the trip page and the edit form show it. A page whose own
+ * list already shows the change optimistically passes `list: false`, so this write cannot replace
+ * other changes still on their way.
+ */
+export function tripSaved(saved: Adventure, { list = true }: { list?: boolean } = {}) {
   return Promise.all([
-    setRpc('getAllAdventures', [false], (list) => list?.map((a) => (a.id === saved.id ? saved : a))),
+    list && setRpc('getAllAdventures', [false], (trips) => trips?.map((a) => (a.id === saved.id ? saved : a))),
     setRpc('getAdventureById', [saved.id], saved),
     setRpc('getAdventureAdminView', [saved.id], (view) => view && { ...view, adventure: saved }),
   ]);

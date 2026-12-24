@@ -106,6 +106,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 | `createAnnouncement(title, content, targetRole, priority, coordinatorId)` | `create` | `endDate` = now + 7 days. The RPC handler then copies it to the inbox of each targeted user (`src/backend/services/notify.ts`). |
 | `getAllAnnouncements()`, `deleteAnnouncement(id)` | `findMany`, `deleteMany` | |
 | `getAllWaivers()`, `getWaiverByBookingId(id)` | `findMany`, `findUnique` | |
+| `getDepartureManifest(batchId)` | `findUnique` departure, then `findMany` bookings not cancelled where `batchId`, or no departure and the same trip; newest first, with 4 waiver fields | |
 | `submitWaiver(data)` | `upsert` on `bookingId`, then `booking.update(waiverSigned = true)` | Not in a transaction |
 | `getAllReviews(adventureId?)`, `createReview(data)` | `findMany`, `create` | Rating limited to 1–5. Invalid rating becomes 5. |
 | `getAllAuditLogs()`, `createAuditLog(data)` | `findMany` max 500, `create` | |

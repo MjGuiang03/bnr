@@ -42,6 +42,7 @@ flowchart LR
 | `/admin/adventures` | `getAllAdventures(false)`, `getAllDepartureBatches`, `getStaffOptions` (id, name and role of admins and coordinators) |
 | `/admin/adventures/:id` | `getAdventureAdminView(id)`: the trip, its departures, its bookings with contacts |
 | `/admin/adventures/:id/edit` | `getAdventureById(id)`, shared with the trip page |
+| `/admin/coordinators` | `getAllDepartureBatches` (shared with `/admin/adventures`), then `getDepartureManifest(batchId)` for the chosen departure |
 | `/admin/audit-logs` | `listAuditLogs({ category, q, page })`: 25 entries; `exportAuditLogsCsv({ category, q })` on Export |
 
 ## Data copied between records
