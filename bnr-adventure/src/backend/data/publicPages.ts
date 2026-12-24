@@ -1,6 +1,7 @@
 // Reads for the server-rendered public pages: /, /adventures and /adventures/[id] (ADR-035).
 // They go through the shared cache (cached.ts) and show visitors what the public RPC reads show them:
 // active trips only, without the drivers.
+import { cache } from 'react';
 import * as cached from './cached';
 import { todayPH, tripDay } from '@/shared/lib/tripDate';
 import type { Adventure, DepartureBatch, VideoItem } from '@/shared/types';
@@ -29,16 +30,23 @@ async function read<T>(what: string, load: () => Promise<T>, fallback: T): Promi
 export const getPublicTrips = () =>
   read('trips', async () => (await cached.activeAdventures()).map(publicTrip), [] as Adventure[]);
 
-/** One trip, or null when it does not exist, is closed for booking, or was deleted. */
-export const getPublicTrip = (id: string) =>
-  read(
+/**
+ * What the trip page shows: an open trip, a hidden one (closed for booking or deleted, so only staff
+ * may see it), or none. Asked by the page and its metadata; React's cache makes it one read a render.
+ * At build time a failed read counts as hidden, so the browser loads the trip instead.
+ */
+export type TripPage = { kind: 'open'; trip: Adventure } | { kind: 'hidden' } | { kind: 'missing' };
+export const getTripPage = cache((id: string) =>
+  read<TripPage>(
     'the trip',
     async () => {
       const trip = await cached.adventureById(id);
-      return trip?.active ? publicTrip(trip) : null;
+      if (!trip) return { kind: 'missing' };
+      return trip.active ? { kind: 'open', trip: publicTrip(trip) } : { kind: 'hidden' };
     },
-    null
-  );
+    { kind: 'hidden' }
+  )
+);
 
 export const getLandingVideos = () =>
   read('landing videos', () => cached.activeVideos('landing'), [] as VideoItem[]);
