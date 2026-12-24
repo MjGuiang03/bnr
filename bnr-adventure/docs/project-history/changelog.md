@@ -14,6 +14,8 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `src/app/admin/payments/page.tsx`. The old URL `/admin/payments` is a redirect in `next.config.js`, so no function runs for it.
 - RPC functions that returned whole tables and that no page calls any more: `getAllBookings`, `getAllUsers`, `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs`. The data functions `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs` went with them; `getAllBookings` and `getAllUsers` stay for `GET /api/bookings` and `GET /api/admin/users`.
 - `src/frontend/components/admin/AdminTodo.tsx` and the `NEXT_PUBLIC_ENABLE_ADMIN_TODO` switch. No page used the component; the dashboard shows the same "Needs attention" items from `getDashboardSummary`.
+- `src/app/(auth)/login/page.tsx`, `src/app/(auth)/register/page.tsx` and `src/app/(public)/book/[id]/page.tsx`. `/login`, `/register` and `/book/:id` are redirects in `next.config.js`, so no function runs for them.
+- The infinite scroll of Explore on phones, and the old Explore pager.
 
 ### Added
 - Migration `20261225000000_perf_indexes`: indexes for the admin lists (bookings, receipts, users, audit log), inboxes, reviews, support tickets and a trip's departures.
@@ -25,6 +27,8 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Building blocks for lists: `Pagination` (the one pager design, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput`, `useClientList`, `useDebouncedValue`, and the page sizes in `src/shared/config/pagination.ts`.
 - RPC `getMyBookingsView`, `getBookingView` and `getBookingPrep`: one read each for `/my-bookings` and `/profile`, for the voucher and payment pages, and for the prep page.
 - `useSavedTrips`: the saved trips of the signed-in user, shared by every adventure card.
+- `src/backend/data/publicPages.ts`: the reads of the server-rendered public pages, through the server cache ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
+- Metadata for each trip page (title, description, and the cover photo for link previews) and for Explore.
 
 ### Changed
 - Receipt lists no longer carry the receipt image. Each receipt's `receiptUrl` is `/api/media/receipt?id=<id>`, so an inline receipt (up to 5 MB) loads only when someone opens it.
@@ -67,6 +71,14 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `/admin/settings` starts its form from a fresh read each time it opens, and puts the saved settings in the cache. QR previews load lazily.
 - `/admin/videos` keeps its list in the browser cache and pages it 12 at a time. Showing, hiding and removing a video change that card at once, without reloading the list. The add form loads only the id and title of each trip (`getAdventureOptions`), and the tiles download a video only when it is played.
 - `/admin/coordinators` loads the departures list (shared with `/admin/adventures`) and the joiner list of one departure (`getDepartureManifest`), in place of every booking and every waiver. A check-in shows at once; when it fails, for example offline, it goes back and the page says so. The list shows 25 joiners a page with search; printing lists every joiner.
+- `/`, `/adventures` and `/adventures/:id` are rendered on the server and kept as HTML, so the trips are in the first HTML. They are made again at most every 5 minutes, and at once after staff change a trip, a video or a departure. Open trips are made at build time ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
+- A signed-in user who opens `/` goes to `/home` (an admin to `/admin`) from `src/proxy.ts`, before the page loads. A signed-out visitor of `/admin/*` goes straight to the login panel (`/?auth=login&next=`).
+- The login panel and the booking form load only when first needed. Pointing at or focusing a button that opens them starts the download.
+- Explore uses the shared search box and pager: 12 cards a page on every screen. The search ignores accents and finds the words in any order.
+- The trip page shows the cover photo at once, and the gallery takes over when the page runs. Phones no longer start downloading the video of the wide-screen gallery.
+- The landing photos and the card photos use `next/image`, resized for the screen. The hero photo loads first.
+- The booking form uses the shared session check in place of the stored profile. It shows the departures from the page at once and asks for them again.
+- An unknown trip id answers 404. A closed or deleted trip still shows "Expedition not found" to visitors, and staff can still preview it.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
@@ -80,6 +92,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Quick taps on several rows (read marks, role changes, trip open or closed) no longer undo each other on screen while the first one is still saving.
 - Scheduling departures: the save button is disabled while saving, so a double click no longer makes the same dates twice. When some dates fail, the saved ones leave the form, so trying again adds only the rest.
 - Receipt images from the private R2 bucket were blocked by the Content Security Policy: they open through a signed link on `*.r2.cloudflarestorage.com`, which `img-src` did not allow. `next.config.js` now allows it.
+- The booking form compared departure dates with the UTC date, so from midnight to 8:00 in the Philippines it still offered the departures of the day before. The earliest free date could also be today. Both now use the Philippine date.
 
 ### Technical Changes
 - `optimistic(apply)` in `src/frontend/data/hooks.ts`: one set of options for optimistic writes. It builds on the data on screen, because SWR hands the optimistic function the last committed data first.
@@ -87,9 +100,11 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `setRpc` (write one cached read) and `src/frontend/data/tripCache.ts` (keep the admin trip reads in step after a write).
 - `src/frontend/components/admin/tripDraft.ts` holds the trip draft helpers, so pages can save a trip without loading `TripForm`.
 - `useUrlSearch` (`src/frontend/hooks/useUrlSearch.ts`) and `canOptimize` (`src/frontend/lib/images.ts`) are shared.
+- `CardCover` takes `sizes` and `eager`. `BookingForm` takes `initialDepartures` and keeps its idempotency key in state.
+- A failed database read during `next build` gives an empty public page, so the build finishes; at run time the error is thrown and Next.js keeps the last good page.
 
 ### Related Decisions
-- [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md), [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)
+- [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md), [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md), [ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)
 
 ## [Unreleased] - branch `upgrade-deps` on 2026-12-24
 

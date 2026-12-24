@@ -21,12 +21,12 @@ This module identifies users and controls access. It covers registration, login,
 | `src/backend/auth/password.ts` | `hashPassword` (bcrypt, cost 10), `verifyPassword`, `hasPermission` (not used) |
 | `src/backend/auth/tokens.ts` | `issueToken`, `consumeToken` |
 | `src/backend/services/email.ts` | `sendEmail`, `verifyEmailMessage`, `resetPasswordMessage`, `appUrl` |
-| `src/proxy.ts` | Guard for `/admin/:path*` |
+| `src/proxy.ts` | Guard for `/admin/:path*`. Sends signed-in users from `/` to `/home` or `/admin` (not when the URL has `?auth=`), and admins from member pages to `/admin`. |
 | `src/frontend/hooks/useSession.ts` | Session in the browser (SWR) |
 | `src/frontend/hooks/useAppAuth.ts` | `useAppAuth`, and `useMemberGuard` (sign-in check of the member shell layout) |
 | `src/frontend/data/rpc.ts` | `setCurrentUser`, `getCurrentUser`, `logout` (profile cache in `localStorage`) |
 | `src/app/api/auth/*/route.ts` | 9 endpoints |
-| `src/app/(auth)/login/page.tsx`, `src/app/(auth)/register/page.tsx`, `src/frontend/components/auth/AuthModal.tsx` | Login and registration UI |
+| `src/frontend/components/auth/AuthModal.tsx`, `src/app/(public)/LandingAuth.tsx` | Login and registration panel on the landing page. `/login` and `/register` are redirects in `next.config.js` to `/?auth=login` and `/?auth=signup`. |
 | `src/app/(auth)/forgot-password/page.tsx`, `src/app/(auth)/reset-password/page.tsx`, `src/frontend/components/auth/AuthCard.tsx` | Password reset UI |
 | `src/frontend/components/auth/EmailVerifyNotice.tsx` | "Confirm your email" notice |
 
@@ -99,7 +99,8 @@ See [Authentication API](../api/authentication-api.md).
 
 | Layer | Rule |
 |---|---|
-| Middleware (`/admin/*`) | No session: redirect to `/login?next=<path>`. Role not `ADMIN`: redirect to `/home`. |
+| Middleware (`/admin/*`) | No session: redirect to `/?auth=login&next=<path>` (the login panel). Role not `ADMIN`: redirect to `/home`. |
+| Middleware (`/`) | Signed-in user: redirect to `/home`, or `/admin` for an admin, unless the URL has `?auth=`. |
 | REST routes | `requireUser`, `requireAdmin`, `requireOwnBooking` |
 | RPC | `needUser`, `needStaff`, `needAdmin`, `selfOrStaff`, `ownBooking`. See [RPC reference](../api/rpc-reference.md). |
 | Browser | `useMemberGuard`, the admin layout check and page checks. Display only. Not a security control. |

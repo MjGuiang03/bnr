@@ -17,6 +17,7 @@
 | Control | Where |
 |---|---|
 | `/admin/*` pages need `ADMIN` | `src/proxy.ts` |
+| Server-rendered public pages send no driver details to the browser | `publicTrip()` in `src/backend/data/publicPages.ts` |
 | Each API route checks the session | `src/backend/auth/guards.ts`, `src/app/api/rpc/route.ts` |
 | Owner-or-staff rule for bookings | `requireOwnBooking`, `ownBooking` |
 | Input field filter (allow lists) | `pick()` in `src/backend/data/prisma/` |

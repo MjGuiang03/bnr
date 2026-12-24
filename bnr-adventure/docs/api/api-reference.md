@@ -263,4 +263,4 @@ Opens one payment receipt image. Every receipt that the API returns has `receipt
 
 ## Middleware
 
-`src/proxy.ts` runs only for `/admin/:path*` pages. It does not run for `/api/*`. Each API route checks access itself.
+`src/proxy.ts` runs only for `/`, the `/admin/:path*` pages and the member pages. It does not run for `/api/*`. Each API route checks access itself.

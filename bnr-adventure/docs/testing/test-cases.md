@@ -8,16 +8,30 @@ Preconditions for all cases, unless the case says different: seeded database, th
 
 | ID | Description | Preconditions | Steps | Expected result | Actual | Status |
 |---|---|---|---|---|---|---|
-| TC-AUTH-01 | Register a new account | Email not used | 1. Open `/register`. 2. Type a name, a new email, a password with 8+ characters. 3. Submit. | 201. User is logged in. Role is `USER`. | | Not run |
+| TC-AUTH-01 | Register a new account | Email not used | 1. Open `/register` (the sign-up panel opens on the landing page). 2. Type a name, a new email, a password with 8+ characters. 3. Submit. | 201. User is logged in. Role is `USER`. | | Not run |
 | TC-AUTH-02 | Refuse a short password | | Register with a 7-character password. | 400 `Use at least 8 characters for your password.` | | Not run |
 | TC-AUTH-03 | Refuse a used email | TC-AUTH-01 done | Register again with the same email in upper case. | 409 `An account with this email already exists. Log in instead.` | | Not run |
 | TC-AUTH-04 | Log in | Account exists | Log in with correct values. | 200. Cookie `bnr-token` is set and `HttpOnly`. | | Not run |
 | TC-AUTH-05 | Refuse a wrong password | | Log in with a wrong password. | 401 `Email or password is incorrect.` | | Not run |
-| TC-AUTH-06 | Log out | Logged in | Click log out. Open `/my-bookings`. | Redirect to `/login?next=/my-bookings`. | | Not run |
+| TC-AUTH-06 | Log out | Logged in | Click log out. Open `/my-bookings`. | The login panel opens on `/?auth=login&next=/my-bookings`. | | Not run |
 | TC-AUTH-07 | Block admin pages for a user | Logged in as `USER` | Open `/admin`. | Redirect to `/home`. | | Not run |
-| TC-AUTH-08 | Block admin pages for a visitor | Logged out | Open `/admin/bookings`. | Redirect to `/login?next=/admin/bookings`. | | Not run |
+| TC-AUTH-08 | Block admin pages for a visitor | Logged out | Open `/admin/bookings`. | Redirect to `/?auth=login&next=/admin/bookings`. The login panel opens. | | Not run |
 | TC-AUTH-09 | Change password | Logged in | `/settings`, type the current and a new password. | 200. New password works at next login. | | Not run |
 | TC-AUTH-10 | Password reset | Email auth on, email set | 1. `/forgot-password`. 2. Open the link. 3. Set a new password. | Login works with the new password. Link fails a second time. | | Not run |
+
+## Public pages
+
+| ID | Description | Preconditions | Steps | Expected result | Actual | Status |
+|---|---|---|---|---|---|---|
+| TC-PUB-01 | Signed-in user opens the landing page | Logged in as `USER` | Open `/`. | Redirect to `/home` before the page shows. As `ADMIN`: `/admin`. | | Not run |
+| TC-PUB-02 | Old login link | Logged out | Open `/login?next=/my-bookings`. Log in. | Redirect to `/?auth=login&next=/my-bookings`. The panel opens. After login, `/my-bookings` opens. | | Not run |
+| TC-PUB-03 | Old booking link | | Open `/book/<trip id>`. | Redirect to `/adventures/<trip id>?book=1`. The booking dialog opens. | | Not run |
+| TC-PUB-04 | Trips in the first HTML | Production build | View the source of `/`, `/adventures` and a trip page. | Trip titles are in the HTML. The trip page has its own `<title>`, description and `og:image`. | | Not run |
+| TC-PUB-05 | Trip change on public pages | Admin | Change a trip's title. Open its page as a visitor. | The new title shows. | | Not run |
+| TC-PUB-06 | Closed trip | Trip with `active = false` | Open `/adventures/<id>` as a visitor, then as an admin. | Visitor: "Expedition not found". Admin: the trip details. | | Not run |
+| TC-PUB-07 | Unknown trip | | Open `/adventures/does-not-exist`. | The 404 page. | | Not run |
+| TC-PUB-08 | Explore pages | More than 12 open trips | Open `/adventures` on a phone and on a computer. Search, then pick a category. | 12 cards a page with the shared pager. A new search or category goes back to page 1. | | Not run |
+| TC-PUB-09 | Ended session with its cookie | Change the password on another device (the old cookie stays signed) | Open `/home`. | The login panel opens on `/?auth=login&next=/home`. No redirect loop. | | Not run |
 
 ## Bookings
 

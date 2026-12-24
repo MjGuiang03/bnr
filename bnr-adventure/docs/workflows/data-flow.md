@@ -14,6 +14,9 @@ flowchart LR
   end
   REM -->|POST /api/rpc| RPC[api/rpc/route.ts]
   F -->|/api/bookings, /api/auth, ...| REST[REST routes]
+  SPAGE[Public pages /, /adventures,<br/>/adventures/:id<br/>rendered on the server] --> PUB[src/backend/data/publicPages.ts]
+  PUB --> CACHED[src/backend/data/cached.ts<br/>Next.js data cache]
+  CACHED --> DATA
   RPC --> DATA[src/backend/data/index.ts]
   REST --> DATA
   DATA --> PRISMA[src/backend/data/prisma/]
@@ -24,14 +27,16 @@ flowchart LR
 - The browser keeps only the user profile in `localStorage` (`bnr-current-user`). It is for display. The server never trusts it.
 - SWR keeps the results of reads in memory for the open tab. It shows them at once and refreshes them in the background. Logout and any 401 response clear it ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)).
 - The cookie `bnr-token` carries the identity on each request.
+- The public pages `/`, `/adventures` and `/adventures/:id` read on the server, through the server cache, and are sent as HTML. The HTML is kept and made again at most every 5 minutes, or at once when a write drops a cache tag ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
 
 ## Data that each page reads
 
 | Page | Data |
 |---|---|
-| `/` | Adventures (active), landing videos |
+| `/` | Adventures (active), landing videos, read on the server |
+| `/adventures` | Adventures (active), read on the server |
 | `/home` | `getAllAdventures(true)`, `getAllDepartureBatches` (both cached on the server) |
-| `/adventures/:id` | One adventure, its adventure videos, its batches (in the booking form) |
+| `/adventures/:id` | One adventure, its adventure videos and its bookable batches, read on the server. The booking form asks for the batches again (`getDepartureBatchesByAdventure`). A closed trip: `getAdventureById` and `getAllVideos` in the browser (staff preview). |
 | `/bookings/:id`, `/bookings/:id/payment` | `getBookingView(id)`: the booking, its trip, its departure, the emergency hotline. The payment form also reads `getSystemConfig` and, for a booking that holds no seats yet, `getDepartureBatchById` |
 | `/bookings/:id/prep` | `getBookingPrep(id)`: `getBookingView` plus the waiver |
 | `/my-bookings`, `/profile` | `getMyBookingsView`: own bookings, own reviews, the photo and location of each booked trip, the seats of departures with unpaid bookings |

@@ -63,6 +63,13 @@ const nextConfig = {
     return [
       // Payments live on the merged "Bookings & payments" page (ADR-017). Old links land on the review tab.
       { source: '/admin/payments', destination: '/admin/bookings?tab=review', permanent: false },
+      // Login and sign-up are a side panel on the landing page. The query passes through, so
+      // /login?next=/my-bookings opens the panel and goes there after logging in (the landing page
+      // checks `next` with safeNext before using it).
+      { source: '/login', destination: '/?auth=login', permanent: false },
+      { source: '/register', destination: '/?auth=signup', permanent: false },
+      // Booking happens in a dialog on the trip page. Old /book links land there with it open.
+      { source: '/book/:id', destination: '/adventures/:id?book=1', permanent: false },
     ];
   },
 }

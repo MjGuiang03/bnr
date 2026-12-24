@@ -47,8 +47,8 @@ This document collects the business rules that the code applies. Each rule gives
 
 | Rule | Source |
 |---|---|
-| The booking form shows batches with departure date today or later, and status not `cancelled` or `completed`. | `BookingForm.tsx` |
-| Without batches, the form asks for a date. The earliest date is tomorrow. | `BookingForm.tsx` |
+| The booking form shows batches with departure date today or later (Philippine date), and status not `cancelled` or `completed`. | `BookingForm.tsx`, `getBookableDepartures` |
+| Without batches, the form asks for a date. The earliest date is tomorrow (Philippine date). | `BookingForm.tsx` |
 | The booking `date` is the batch departure date when a batch is used. | `createBooking` |
 | No check for overlap between bookings or trips of the same user. | Not found in code |
 

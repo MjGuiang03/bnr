@@ -15,10 +15,11 @@ An adventure is a trip product, for example "Mt. Pulag Sea of Clouds". Admins ma
 
 | File | Content |
 |---|---|
-| `src/app/(public)/page.tsx` | Landing page with adventures and landing videos |
+| `src/app/(public)/page.tsx` | Landing page with adventures and landing videos. Rendered on the server and cached ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)). |
 | `src/app/(member)/(shell)/home/page.tsx` | Rows of adventures by category, for logged-in users |
-| `src/app/(public)/adventures/page.tsx` | List with category, difficulty, text search, and pages. Reads `?category=`. |
-| `src/app/(public)/adventures/[id]/page.tsx` | Detail page, gallery, booking modal (`?book=1`) |
+| `src/app/(public)/adventures/page.tsx` | Explore, rendered on the server with the open trips. `ExploreTrips.tsx` filters by category and difficulty, searches, sorts and shows 12 cards a page in the browser. Reads `?category=`. |
+| `src/app/(public)/adventures/[id]/page.tsx` | Trip page, rendered on the server, with its title, description and cover photo as metadata. Content in `TripDetails.tsx`, gallery in `TripGallery.tsx`, booking modal in `TripBooking.tsx` (`?book=1`). A closed or deleted trip renders `TripFallback.tsx` (staff preview). |
+| `src/backend/data/publicPages.ts` | Server reads of the public pages: open trips without drivers, videos, bookable departures |
 | `src/app/admin/adventures/page.tsx` | Admin list (12 cards a page, search and category filter in the browser), create modal, departure batches. Reads `getAllAdventures(false)`, `getAllDepartureBatches` and `getStaffOptions`. |
 | `src/app/admin/adventures/[id]/page.tsx` | Admin trip page: departures, joiner lists, drivers, pickup points, jump-off, details. One read: `getAdventureAdminView`. |
 | `src/app/admin/adventures/[id]/edit/page.tsx` | Admin edit form and delete. Opens from the cached trip (`getAdventureById`). |

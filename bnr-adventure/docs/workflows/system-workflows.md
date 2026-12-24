@@ -6,7 +6,7 @@ Each workflow gives the start point and the user action. It then gives the front
 
 | Step | Description |
 |---|---|
-| Start | `/register` page or `AuthModal` |
+| Start | The sign-up panel (`AuthModal`) on the landing page. `/register` opens it. |
 | User action | Types name, email, password, and optional phone and emergency contact. Clicks the submit button. |
 | Frontend | `fetch('/api/auth/register')`. On success, caches the profile in `localStorage` and goes to the next page. |
 | Backend | `src/app/api/auth/register/route.ts`: validates, checks email, calls `createUser`, sets the cookie. Sends a verification email if email auth is on. |
@@ -19,7 +19,7 @@ Each workflow gives the start point and the user action. It then gives the front
 
 ```mermaid
 flowchart TD
-  A[User opens /login] --> B[Types email and password]
+  A[User opens the login panel<br/>/?auth=login or /login] --> B[Types email and password]
   B --> C[POST /api/auth/login]
   C --> D{Valid?}
   D -- No --> E[401 Email or password is incorrect.]
@@ -61,7 +61,7 @@ sequenceDiagram
   participant DB as PostgreSQL
 
   T->>P: Open "Book now" (?book=1)
-  P->>P: Load batches (RPC getDepartureBatchesByAdventure)
+  P->>P: Show the batches from the page, ask again (RPC getDepartureBatchesByAdventure)
   T->>P: Select departure, joiners, names
   P->>API: {adventureId, participantNames, date, batchId}
   API->>API: requireUser, validate (1–30 names)
