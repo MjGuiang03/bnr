@@ -19,7 +19,7 @@ Each entry gives the problem, symptoms, possible cause, related files, steps to 
 |---|---|
 | Symptoms | `/admin` redirects to `/home`. |
 | Possible cause | The role in the session JWT is not `ADMIN`. The role was changed after login. |
-| Files | `src/middleware.ts`, `src/backend/auth/session.ts` |
+| Files | `src/proxy.ts`, `src/backend/auth/session.ts` |
 | Solution | Log out and log in again. Make sure that the database role is `ADMIN`. |
 | Verification | `/admin` opens. |
 

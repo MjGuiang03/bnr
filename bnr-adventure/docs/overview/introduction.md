@@ -66,9 +66,9 @@ The application does **not** have these functions:
 
 | Item | Requirement | Source |
 |---|---|---|
-| Node.js | 18.17 or later | Minimum for Next.js 14. The local computer used for analysis has v26.13.0. |
+| Node.js | 20.19 or later | Minimum for Prisma 7 (Next.js 16 needs 20.9). The local computer used for analysis has v26.13.0. |
 | npm | Any recent version | `package-lock.json` exists. The local computer has 11.20.0. |
-| PostgreSQL | Any version that Prisma 6 supports | Only for database mode. |
+| PostgreSQL | Any version that Prisma 7 supports | Only for database mode. |
 | Browser | A browser with `localStorage` and `fetch` | Browser-storage mode keeps data in `localStorage`. |
 
 ## Current status

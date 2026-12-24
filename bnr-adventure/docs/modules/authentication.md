@@ -21,7 +21,7 @@ This module identifies users and controls access. It covers registration, login,
 | `src/backend/auth/password.ts` | `hashPassword` (bcrypt, cost 10), `verifyPassword`, `hasPermission` (not used) |
 | `src/backend/auth/tokens.ts` | `issueToken`, `consumeToken` |
 | `src/backend/services/email.ts` | `sendEmail`, `verifyEmailMessage`, `resetPasswordMessage`, `appUrl` |
-| `src/middleware.ts` | Guard for `/admin/:path*` |
+| `src/proxy.ts` | Guard for `/admin/:path*` |
 | `src/frontend/hooks/useAppAuth.ts` | Session check for member pages |
 | `src/frontend/data/rpc.ts` | `setCurrentUser`, `getCurrentUser`, `logout` (profile cache in `localStorage`) |
 | `src/app/api/auth/*/route.ts` | 9 endpoints |

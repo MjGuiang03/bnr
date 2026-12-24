@@ -1,4 +1,4 @@
-// Signed session cookie. Uses `jose` so it works in API routes and in middleware (edge).
+// Signed session cookie. Uses `jose` so it works in API routes and in the proxy (src/proxy.ts).
 import { SignJWT, jwtVerify } from 'jose';
 import type { NextRequest, NextResponse } from 'next/server';
 

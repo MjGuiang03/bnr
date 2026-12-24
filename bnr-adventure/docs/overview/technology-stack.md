@@ -7,7 +7,7 @@ The "Installed" column shows the version in `node_modules` on the analysis compu
 
 | Technology | Declared | Installed | Purpose | Configuration |
 |---|---|---|---|---|
-| Node.js | not pinned | v26.13.0 (local) | Runs Next.js and Prisma | No `.nvmrc` or `engines` field. **Not documented.** |
+| Node.js | not pinned | v26.13.0 (local) | Runs Next.js and Prisma | No `.nvmrc` or `engines` field. Minimum 20.19 (Prisma 7); Next.js 16 needs 20.9. |
 | TypeScript | `^5.4.5` | 5.9.3 | Language for all source files | `tsconfig.json`: `strict: true`, path alias `@/*` to `./src/*` |
 | npm | not pinned | 11.20.0 (local) | Package manager | `package-lock.json` |
 
@@ -15,9 +15,9 @@ The "Installed" column shows the version in `node_modules` on the analysis compu
 
 | Technology | Declared | Installed | Purpose | Where used |
 |---|---|---|---|---|
-| Next.js | `^14.2.0` | 14.2.35 | Framework: App Router, route handlers, middleware, fonts, images | All of `src/app`, `next.config.js` |
-| React | `^18.3.1` | 18.3.1 | UI library | All components |
-| React DOM | `^18.3.1` | not examined | Renders React in the browser | Through Next.js |
+| Next.js | `^16.5.3` | 16.5.3 | Framework: App Router, route handlers, proxy, fonts, images. Builds with Turbopack. | All of `src/app`, `next.config.js` |
+| React | `^19.3.1` | 19.3.1 | UI library | All components |
+| React DOM | `^19.3.1` | not examined | Renders React in the browser | Through Next.js |
 | Tailwind CSS | `^3.4.3` | 3.4.19 | Utility CSS | `tailwind.config.ts`, `src/app/globals.css` |
 | PostCSS | `^8.4.38` | not examined | Runs Tailwind and Autoprefixer | `postcss.config.js` |
 | Autoprefixer | `^10.4.19` | not examined | Adds browser prefixes | `postcss.config.js` |
@@ -35,9 +35,9 @@ The "Installed" column shows the version in `node_modules` on the analysis compu
 | Technology | Declared | Installed | Purpose | Where used |
 |---|---|---|---|---|
 | Next.js route handlers | (Next.js) | | REST and RPC endpoints | `src/app/api/**/route.ts` |
-| Next.js middleware | (Next.js) | | Guard for `/admin/*` | `src/middleware.ts` |
-| Prisma Client | `^6.19.3` | 6.19.3 | Database access | `src/backend/db/prisma.ts`, `src/backend/data/prisma/`, `src/backend/auth/tokens.ts`, auth routes |
-| Prisma CLI | `^6.19.3` (dev) | 6.19.3 | Schema, migrations, client generation, seed | `prisma/` |
+| Next.js proxy (was middleware) | (Next.js) | | Guard for `/admin/*`, runs on Node.js | `src/proxy.ts` |
+| Prisma Client | `^7.10.1` | 7.10.1 | Database access, generated to `src/generated/prisma` (not committed), through `@prisma/adapter-pg` and `pg` | `src/backend/db/prisma.ts`, `src/backend/data/prisma/`, `src/backend/auth/tokens.ts`, auth routes |
+| Prisma CLI | `^7.10.1` (dev) | 7.10.1 | Schema, migrations, client generation, seed | `prisma/`, `prisma.config.ts` |
 | jose | `^6.3.1` | 6.3.1 | Sign and verify the JWT session. Works in the Edge runtime. | `src/backend/auth/session.ts` |
 | bcryptjs | `^2.4.3` | 2.4.3 | Password hashing (cost 10) | `src/backend/auth/password.ts`, `prisma/seed.mjs` |
 | @aws-sdk/client-s3 | `^3.1185.0` | 3.1185.0 | S3 API client for Cloudflare R2 | `src/backend/services/r2.ts` |
@@ -61,8 +61,8 @@ The "Installed" column shows the version in `node_modules` on the analysis compu
 
 | Tool | Declared | Installed | Purpose | Note |
 |---|---|---|---|---|
-| ESLint | `^8.57.0` | 8.57.1 | Lint | The project has no ESLint configuration file. See [KI-11](../debugging/known-issues.md#ki-11). |
-| eslint-config-next | `^14.2.0` | not examined | Next.js lint rules | |
+| ESLint | `^9` | 9.39.5 | Lint | `eslint.config.mjs` (flat config). New React rules are warnings for now ([ADR-031](../decisions/records/ADR-031-next-16-and-prisma-7.md)). |
+| eslint-config-next | `^16.5.3` | not examined | Next.js lint rules | |
 | @types/* | various | | Type definitions | `@types/node`, `@types/react`, `@types/react-dom`, `@types/bcryptjs`, `@types/jsonwebtoken` |
 | Test framework | none | | | No test framework is installed. |
 

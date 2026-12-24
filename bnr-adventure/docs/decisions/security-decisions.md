@@ -16,7 +16,7 @@
 
 | Control | Where |
 |---|---|
-| `/admin/*` pages need `ADMIN` | `src/middleware.ts` |
+| `/admin/*` pages need `ADMIN` | `src/proxy.ts` |
 | Each API route checks the session | `src/backend/auth/guards.ts`, `src/app/api/rpc/route.ts` |
 | Owner-or-staff rule for bookings | `requireOwnBooking`, `ownBooking` |
 | Input field filter (allow lists) | `pick()` in `src/backend/data/prisma/` |
