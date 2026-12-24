@@ -11,6 +11,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Login no longer accepts a password stored as plain text.
 - The in-memory rate-limit store. Counters are always in the `RateLimit` table.
 - `AdminShellSkeleton`, `HeaderSkeleton` and `SidebarSkeleton`: the admin and member frames now render at once.
+- `src/app/admin/payments/page.tsx`. The old URL `/admin/payments` is a redirect in `next.config.js`, so no function runs for it.
 
 ### Added
 - Migration `20261225000000_perf_indexes`: indexes for the admin lists (bookings, receipts, users, audit log), inboxes, reviews, support tickets and a trip's departures.
@@ -49,12 +50,16 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `/admin/adventures/:id/edit` opens at once from the trip page (shared cache). A save shows on the trip page and the admin list without reloading them.
 - Trip photos on the admin trip pages use `next/image` (resized, lazy below the fold). The video preview of the media fields loads only its metadata.
 - The upcoming dates on the admin trip pages count from today's date in the Philippines. Before, they used the UTC date.
+- `/admin/announcements`, `/admin/feedback` and `/admin/support` keep their lists in the browser cache and page them 25 at a time. Search on feedback and support stays fast while typing. A published advisory joins the list without a reload. Deleting an advisory and marking a ticket resolved show at once, and go back with a message when the server refuses.
+- `/admin/settings` starts its form from a fresh read each time it opens, and puts the saved settings in the cache. QR previews load lazily.
 - `/admin/videos` keeps its list in the browser cache and pages it 12 at a time. Showing, hiding and removing a video change that card at once, without reloading the list. The add form loads only the id and title of each trip (`getAdventureOptions`), and the tiles download a video only when it is played.
 - `/admin/coordinators` loads the departures list (shared with `/admin/adventures`) and the joiner list of one departure (`getDepartureManifest`), in place of every booking and every waiver. A check-in shows at once; when it fails, for example offline, it goes back and the page says so. The list shows 25 joiners a page with search; printing lists every joiner.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
 - Adding a trip with dates: when a date failed to save, the form stayed open, and saving again made a second copy of the trip. Now the trip is kept, the dialog closes, and the page names the dates to add again.
+- `/admin/settings`: when the settings failed to load, the page showed its loading skeleton forever. Now it shows the error and a Retry button.
+- Deleting an announcement or a video, and showing or hiding a video, now show a message when the server refuses. Before, the error was not shown.
 - Removing a video deletes its record first and its file second. Before, the file went first, so a failed delete left a video that could not play.
 - `/admin/videos`: with a placement filter that has no videos, the page no longer says that no videos were added.
 - Quick taps on several rows (read marks, role changes, trip open or closed) no longer undo each other on screen while the first one is still saving.

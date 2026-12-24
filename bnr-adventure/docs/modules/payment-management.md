@@ -21,7 +21,7 @@ Source of the manual process: `PRODUCT.md` ("Payment is via GCash or bank transf
 |---|---|
 | `src/app/(member)/bookings/[id]/payment/page.tsx` | Payment page: method, deposit or full, accounts, QR, upload, submit |
 | `src/app/admin/bookings/page.tsx` | "Bookings & payments" page. Tab `review` lists receipts to examine, oldest first. Receipt images load only in the booking dialog. |
-| `src/app/admin/payments/page.tsx` | Old URL. Redirects to `/admin/bookings?tab=review`. |
+| `next.config.js` (`redirects()`) | Old URL `/admin/payments` redirects to `/admin/bookings?tab=review` (307). |
 | `src/app/admin/settings/page.tsx` | Account names, numbers, QR images, deposit percent |
 | `src/app/api/bookings/[id]/payment/route.ts` | `GET`, `POST` |
 | `src/backend/data/prisma/` | `createPaymentReceipt`, `updatePaymentReceiptStatus`, `getAllPaymentReceipts`, `getPaymentReceiptsByBookingId`, `getPaymentReceiptById` |

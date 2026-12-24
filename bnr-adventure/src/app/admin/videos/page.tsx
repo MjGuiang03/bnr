@@ -491,166 +491,166 @@ function AddVideoForm({ onCancel, onCreated }: { onCancel: () => void; onCreated
   };
 
   return (
-            <form onSubmit={handleCreateVideo} noValidate className="space-y-4 text-xs">
-              {saveError && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
-                  <span>{saveError}</span>
-                </div>
-              )}
-              <div>
-                <label className="font-medium text-forest/75 block mb-1.5">
-                  Video Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  placeholder="e.g. Mt. Pinatubo Sunrise Drone Reel"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  {...v.field('title')}
-                  className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white font-medium text-forest"
-                />
-                <FieldError {...v.errorProps('title')} />
-              </div>
+    <form onSubmit={handleCreateVideo} noValidate className="space-y-4 text-xs">
+      {saveError && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+          <span>{saveError}</span>
+        </div>
+      )}
+      <div>
+        <label className="font-medium text-forest/75 block mb-1.5">
+          Video Title *
+        </label>
+        <input
+          type="text"
+          required
+          maxLength={120}
+          placeholder="e.g. Mt. Pinatubo Sunrise Drone Reel"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          {...v.field('title')}
+          className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white font-medium text-forest"
+        />
+        <FieldError {...v.errorProps('title')} />
+      </div>
 
-              <div>
-                <label className="font-medium text-forest/75 block mb-1.5">
-                  Display Placement *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPlacement('landing')}
-                    className={`p-3 rounded-2xl border text-left font-medium transition-colors ${
-                      placement === 'landing'
-                        ? 'border-forest bg-forest text-white'
-                        : 'border-forest/15 bg-white text-forest'
-                    }`}
-                  >
-                    <Globe className="w-4 h-4 mb-1" />
-                    Landing page
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPlacement('adventure')}
-                    className={`p-3 rounded-2xl border text-left font-medium transition-colors ${
-                      placement === 'adventure'
-                        ? 'border-forest bg-forest text-white'
-                        : 'border-forest/15 bg-white text-forest'
-                    }`}
-                  >
-                    <Mountain className="w-4 h-4 mb-1" />
-                    Specific adventure
-                  </button>
-                </div>
-              </div>
+      <div>
+        <label className="font-medium text-forest/75 block mb-1.5">
+          Display Placement *
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setPlacement('landing')}
+            className={`p-3 rounded-2xl border text-left font-medium transition-colors ${
+              placement === 'landing'
+                ? 'border-forest bg-forest text-white'
+                : 'border-forest/15 bg-white text-forest'
+            }`}
+          >
+            <Globe className="w-4 h-4 mb-1" />
+            Landing page
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlacement('adventure')}
+            className={`p-3 rounded-2xl border text-left font-medium transition-colors ${
+              placement === 'adventure'
+                ? 'border-forest bg-forest text-white'
+                : 'border-forest/15 bg-white text-forest'
+            }`}
+          >
+            <Mountain className="w-4 h-4 mb-1" />
+            Specific adventure
+          </button>
+        </div>
+      </div>
 
-              {placement === 'adventure' && (
-                <div>
-                  <label className="font-medium text-forest/75 block mb-1.5">
-                    Select Adventure *
-                  </label>
-                  <select
-                    required
-                    value={adventureId}
-                    onChange={(e) => setPickedTrip(e.target.value)}
-                    disabled={!trips}
-                    {...v.field('adventureId')}
-                    className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white font-medium text-forest disabled:opacity-60"
-                  >
-                    <option value="">{trips || tripsError ? 'Choose a trip' : 'Loading trips…'}</option>
-                    {trips?.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.title}
-                      </option>
-                    ))}
-                  </select>
-                  {tripsError && !trips && (
-                    <p role="alert" className="mt-1.5 text-rose-700">{friendlyError(tripsError, 'We couldn’t load the trips. Close this form and open it again.')}</p>
-                  )}
-                  <FieldError {...v.errorProps('adventureId')} />
-                </div>
-              )}
+      {placement === 'adventure' && (
+        <div>
+          <label className="font-medium text-forest/75 block mb-1.5">
+            Select Adventure *
+          </label>
+          <select
+            required
+            value={adventureId}
+            onChange={(e) => setPickedTrip(e.target.value)}
+            disabled={!trips}
+            {...v.field('adventureId')}
+            className="w-full px-4 py-2.5 rounded-2xl border border-forest/20 bg-white font-medium text-forest disabled:opacity-60"
+          >
+            <option value="">{trips || tripsError ? 'Choose a trip' : 'Loading trips…'}</option>
+            {trips?.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.title}
+              </option>
+            ))}
+          </select>
+          {tripsError && !trips && (
+            <p role="alert" className="mt-1.5 text-rose-700">{friendlyError(tripsError, 'We couldn’t load the trips. Close this form and open it again.')}</p>
+          )}
+          <FieldError {...v.errorProps('adventureId')} />
+        </div>
+      )}
 
-              {/* R2 Upload Dropzone */}
-              <div>
-                <label className="font-medium text-forest/75 block mb-1.5">
-                  Upload a video file
-                </label>
-                <label className="block border-2 border-dashed border-forest/20 hover:border-forest/40 rounded-2xl p-5 text-center bg-white cursor-pointer transition-colors">
-                  <UploadCloud className="w-7 h-7 text-forest/50 mx-auto mb-1.5" />
-                  <p className="font-medium text-forest">
-                    {uploading ? 'Uploading to R2…' : 'Click to choose .mp4, .webm, or .mov'}
-                  </p>
-                  <p className="text-xs text-muted mt-0.5">
-                    Max {formatMB(MAX_VIDEO_BYTES)}. Compress drone footage to 1080p with HandBrake first.
-                  </p>
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm,video/quicktime"
-                    onChange={handleFileUpload}
-                    disabled={uploading}
-                    className="hidden"
-                  />
-                </label>
+      {/* R2 Upload Dropzone */}
+      <div>
+        <label className="font-medium text-forest/75 block mb-1.5">
+          Upload a video file
+        </label>
+        <label className="block border-2 border-dashed border-forest/20 hover:border-forest/40 rounded-2xl p-5 text-center bg-white cursor-pointer transition-colors">
+          <UploadCloud className="w-7 h-7 text-forest/50 mx-auto mb-1.5" />
+          <p className="font-medium text-forest">
+            {uploading ? 'Uploading to R2…' : 'Click to choose .mp4, .webm, or .mov'}
+          </p>
+          <p className="text-xs text-muted mt-0.5">
+            Max {formatMB(MAX_VIDEO_BYTES)}. Compress drone footage to 1080p with HandBrake first.
+          </p>
+          <input
+            type="file"
+            accept="video/mp4,video/webm,video/quicktime"
+            onChange={handleFileUpload}
+            disabled={uploading}
+            className="hidden"
+          />
+        </label>
 
-                {uploadNotice && (
-                  <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                    <span>{uploadNotice}</span>
-                  </div>
-                )}
-              </div>
+        {uploadNotice && (
+          <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+            <span>{uploadNotice}</span>
+          </div>
+        )}
+      </div>
 
-              {/* Direct Video URL */}
-              <div>
-                <label className="font-medium text-forest/75 block mb-1.5">
-                  Video URL (Auto-filled on R2 upload, or paste MP4 link) *
-                </label>
-                <div className="relative">
-                  <Link2 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://pub-xxxx.r2.dev/landing-videos/trail.mp4"
-                    maxLength={2000}
-                    value={videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    {...v.field('videoUrl')}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-forest/20 bg-white text-forest"
-                  />
-                </div>
-                <FieldError {...v.errorProps('videoUrl')} />
-              </div>
+      {/* Direct Video URL */}
+      <div>
+        <label className="font-medium text-forest/75 block mb-1.5">
+          Video URL (Auto-filled on R2 upload, or paste MP4 link) *
+        </label>
+        <div className="relative">
+          <Link2 className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            type="url"
+            required
+            placeholder="https://pub-xxxx.r2.dev/landing-videos/trail.mp4"
+            maxLength={2000}
+            value={videoUrl}
+            onChange={(e) => setVideoUrl(e.target.value)}
+            {...v.field('videoUrl')}
+            className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-forest/20 bg-white text-forest"
+          />
+        </div>
+        <FieldError {...v.errorProps('videoUrl')} />
+      </div>
 
-              <label className="flex items-center gap-2 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={active}
-                  onChange={(e) => setActive(e.target.checked)}
-                  className="rounded text-forest"
-                />
-                <span className="font-medium text-forest">Publish immediately</span>
-              </label>
+      <label className="flex items-center gap-2 cursor-pointer pt-1">
+        <input
+          type="checkbox"
+          checked={active}
+          onChange={(e) => setActive(e.target.checked)}
+          className="rounded text-forest"
+        />
+        <span className="font-medium text-forest">Publish immediately</span>
+      </label>
 
-              <div className="sheet-actions flex justify-end gap-2 pt-3 border-t border-forest/10">
-                <button
-                  type="button"
-                  onClick={onCancel}
-                  className="px-4 py-2 rounded-full border border-forest/20 font-medium text-forest"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || uploading}
-                  className="px-5 py-2 rounded-full bg-forest hover:bg-forest-deep text-white font-medium disabled:opacity-50"
-                >
-                  {submitting ? 'Saving…' : 'Save video'}
-                </button>
-              </div>
-            </form>
+      <div className="sheet-actions flex justify-end gap-2 pt-3 border-t border-forest/10">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-4 py-2 rounded-full border border-forest/20 font-medium text-forest"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={submitting || uploading}
+          className="px-5 py-2 rounded-full bg-forest hover:bg-forest-deep text-white font-medium disabled:opacity-50"
+        >
+          {submitting ? 'Saving…' : 'Save video'}
+        </button>
+      </div>
+    </form>
   );
 }

@@ -143,7 +143,7 @@ Refunds and transfers happen outside the application (code message: "through sup
 
 1. The admin opens `/admin/announcements`.
 2. The admin types a title and content, and selects a target and a priority.
-3. The page calls RPC `createAnnouncement`.
+3. The page calls RPC `createAnnouncement`, then adds the saved announcement to the top of its list.
 4. The server saves the announcement with `endDate` = now + 7 days.
 5. If the target is `all` or `users`, the server makes one notification with `userId = 'all'`.
 6. The server writes the audit log `Published advisory`.
@@ -180,5 +180,5 @@ See [media module](../modules/media-management.md#upload-flow).
 1. The admin opens `/admin/settings`.
 2. The admin changes fields or uploads QR images (R2 folder `qr`, or data URL).
 3. The page calls RPC `updateSystemConfig`.
-4. The page then calls RPC `createAuditLog` with action `Updated Platform Configuration`, category `settings`.
+4. The server writes the audit log `Updated Platform Configuration` (category `settings`) and clears the cached settings (tag `config`).
 5. The payment page and the support page read the new values through `getSystemConfig`.

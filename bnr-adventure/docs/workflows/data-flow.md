@@ -44,6 +44,10 @@ flowchart LR
 | `/admin/adventures/:id/edit` | `getAdventureById(id)`, shared with the trip page |
 | `/admin/coordinators` | `getAllDepartureBatches` (shared with `/admin/adventures`), then `getDepartureManifest(batchId)` for the chosen departure |
 | `/admin/videos` | `getAllVideos()`; `getAdventureOptions()` when the add form opens |
+| `/admin/announcements` | `getAllAnnouncements()`, paged in the browser |
+| `/admin/feedback` | `getAllReviews()`, paged in the browser |
+| `/admin/support` | `getAllSupportTickets()`, paged in the browser |
+| `/admin/settings` | `getSystemConfig()`, read again each time the page opens |
 | `/admin/audit-logs` | `listAuditLogs({ category, q, page })`: 25 entries; `exportAuditLogsCsv({ category, q })` on Export |
 
 ## Data copied between records

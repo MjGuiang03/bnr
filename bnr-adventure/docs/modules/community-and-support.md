@@ -13,6 +13,7 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 | File | Content |
 |---|---|
 | `src/app/(member)/(shell)/my-bookings/page.tsx` | Review form in the "Trip History" tab. Reads reviews with `getAllReviews`. `handleSubmitLogbook` calls `createReview`. |
+| `src/app/admin/feedback/page.tsx` | Admin feedback page: summary, table by trip, 25 reviews a page, search, rating and trip filters |
 | `src/app/api/reviews/route.ts` | `GET`, `POST` |
 | `src/backend/data/prisma/` | `getAllReviews`, `createReview` |
 
@@ -22,7 +23,7 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 |---|---|---|
 | GET | `/api/reviews?adventureId=<id>` | Public. Cached: `public, s-maxage=60, stale-while-revalidate=120`. |
 | POST | `/api/reviews` | User |
-| RPC | `getAllReviews` | Public |
+| RPC | `getAllReviews` | User. Admins get every review; a traveler gets only their own. |
 | RPC | `createReview` | User. Sets `userId` and `userName` from the session. |
 
 ### Rules
@@ -77,6 +78,7 @@ A user sends a question to the organizer. The support page also shows contact de
 | File | Content |
 |---|---|
 | `src/app/(member)/(shell)/support/page.tsx` | Contact details, ticket form, own tickets |
+| `src/app/admin/support/page.tsx` | Admin ticket list: 25 a page, search, status filter, mark resolved (shows at once, goes back if the server refuses) |
 | `src/backend/data/prisma/` | `getAllSupportTickets`, `createSupportTicket`, `resolveSupportTicket` |
 
 ### API

@@ -113,6 +113,8 @@ Fields: see table `SystemConfig` in [database schema](../database/database-schem
 
 `getSystemConfig` is public, because the payment and support pages need it. `updateSystemConfig` is admin only.
 
+The page reads `getSystemConfig` each time it opens and starts the form only from that read, not from the browser cache. A cached copy can be older than another admin's save, and saving it would undo their change. After a save, the page puts the returned settings in the cache.
+
 ## 10. Error handling
 
 - Admin pages use `friendlyError(err, fallback)`. It shows an offline message, a session message for 401 and 403, a conflict message for 409, or the fallback.

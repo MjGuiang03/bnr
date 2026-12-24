@@ -41,7 +41,7 @@ Users get notifications on three channels:
 | `src/app/(member)/(shell)/notifications/page.tsx`, `src/app/admin/notifications/page.tsx` | Show `NotificationCenter` for the signed-in user |
 | `src/app/(member)/(shell)/settings/page.tsx` | Notification switches, saved on change |
 | `src/frontend/components/layout/AppHeader.tsx`, `MobileShell.tsx`, `src/app/admin/layout.tsx` | Bell with unread count |
-| `src/app/admin/announcements/page.tsx` | Publish and delete announcements |
+| `src/app/admin/announcements/page.tsx` | Publish and delete announcements, 25 a page |
 
 ## 4. Notification sources
 

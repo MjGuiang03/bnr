@@ -58,6 +58,13 @@ const nextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
+  // Old URLs. Answered before any page or function runs (307, so nothing is cached for good).
+  async redirects() {
+    return [
+      // Payments live on the merged "Bookings & payments" page (ADR-017). Old links land on the review tab.
+      { source: '/admin/payments', destination: '/admin/bookings?tab=review', permanent: false },
+    ];
+  },
 }
 
 module.exports = nextConfig

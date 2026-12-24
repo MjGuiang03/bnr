@@ -32,7 +32,7 @@ BNR/                      Git root
     ├── src/              Application source (see below)
     ├── PRODUCT.md        Product description (users, purpose, principles)
     ├── README.md         Old README. Partly out of date. See KI-10.
-    ├── next.config.js    Next.js configuration
+    ├── next.config.js    Next.js configuration (security headers, image hosts, redirects of old URLs)
     ├── tailwind.config.ts
     ├── postcss.config.js
     ├── tsconfig.json     `@/*` maps to `src/*`
@@ -145,14 +145,16 @@ The middleware lets only `ADMIN` users open these pages.
 | `adventures/[id]/page.tsx` | `/admin/adventures/:id` | One trip: details, departures, joiner lists (`getAdventureAdminView`). Date status and removal. |
 | `adventures/[id]/edit/page.tsx` | `/admin/adventures/:id/edit` | Edit or delete one adventure. Opens from the cached trip. |
 | `bookings/page.tsx` | `/admin/bookings` | Bookings and payment review, 25 rows a page from the server (`listBookings`), search, booking dialog (`getBookingDetail`). Supports `?tab=review` and `?booking=<id>`. |
-| `payments/page.tsx` | `/admin/payments` | Redirect to `/admin/bookings?tab=review`. |
+| (no file) | `/admin/payments` | Old URL. `redirects()` in `next.config.js` sends it to `/admin/bookings?tab=review` (307) before any page runs. |
 | `coordinators/page.tsx` | `/admin/coordinators` | "Joiner list": one departure at a time (`getDepartureManifest`), 25 joiners a page (printing lists them all), search, check-in that shows at once. |
 | `videos/page.tsx` | `/admin/videos` | Upload and manage videos: 12 a page by placement, show or hide at once, trip picker from `getAdventureOptions`. A video downloads only when played. |
 | `users/page.tsx` | `/admin/users` | User list, 25 a page from the server (`listUsers`), search, roles, make accounts. |
-| `announcements/page.tsx` | `/admin/announcements` | Publish and delete announcements. |
+| `announcements/page.tsx` | `/admin/announcements` | Publish and delete announcements, 25 a page. A published advisory joins the list; a delete shows at once. |
+| `feedback/page.tsx` | `/admin/feedback` | Traveler reviews (admins only): summary, table by trip, 25 reviews a page, search, rating and trip filters (`getAllReviews`). |
+| `support/page.tsx` | `/admin/support` | Support tickets, 25 a page, search, status filter (open tickets oldest first). Mark resolved, after a confirm step, shows at once (`getAllSupportTickets`, `resolveSupportTicket`). |
 | `audit-logs/page.tsx` | `/admin/audit-logs` | Audit log, 25 entries a page from the server (`listAuditLogs`), search, category filter, CSV export (`exportAuditLogsCsv`). |
 | `notifications/page.tsx` | `/admin/notifications` | The admin's own notifications (`NotificationCenter`). |
-| `settings/page.tsx` | `/admin/settings` | Organization details, payment accounts, QR images, deposit percent, cancellation policy. |
+| `settings/page.tsx` | `/admin/settings` | Organization details, payment accounts, QR images, deposit percent, cancellation policy. The form starts from a fresh `getSystemConfig` read, not the cache; a save puts the result in the cache. |
 
 ### API routes: `src/app/api/`
 
