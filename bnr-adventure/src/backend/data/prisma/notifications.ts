@@ -8,14 +8,6 @@ import { out, outAll } from './shared';
 const NOTIFICATION_FIELDS = { id: true, userId: true, title: true, message: true, type: true, read: true, linkUrl: true, announcementId: true, createdAt: true } as const;
 
 // Every row belongs to one user. Announcements are copied per user by src/backend/services/notify.ts.
-export async function getAllNotifications(userId?: string): Promise<Notification[]> {
-  const rows = await prisma.notification.findMany({
-    where: userId ? { userId } : undefined,
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-  });
-  return outAll<Notification>(rows);
-}
 
 /** One page of a user's notifications, newest first, with the count of each type and of unread ones. */
 export async function listNotifications(userId: string, { type = 'all', page = 1 }: { type?: NotificationFilter; page?: number }): Promise<NotificationList> {

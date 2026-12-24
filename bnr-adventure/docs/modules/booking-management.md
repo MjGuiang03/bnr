@@ -50,7 +50,6 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | PUT | `/api/bookings/:id` | Owner (cancel only) or staff |
 | RPC | `getBookingById`, `getBookingsByUser`, `getBookingView`, `getBookingPrep` | Owner or staff |
 | RPC | `getMyBookingsView` | User (own bookings only) |
-| RPC | `getAllBookings` | Staff |
 | RPC | `listBookings`, `getBookingDetail` | Admin |
 | RPC | `updateBookingStatus` | Owner (cancel only) or staff. Staff changes are audited. |
 

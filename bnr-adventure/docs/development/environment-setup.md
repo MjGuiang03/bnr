@@ -52,7 +52,6 @@ These switches are in `src/shared/config/features.ts`.
 | Variable | Default in `.env.example` | Constant | Effect |
 |---|---|---|---|
 | `NEXT_PUBLIC_ENABLE_EMAIL_AUTH` | `false` | `EMAIL_AUTH_ENABLED` | `true` turns on password reset and email verification. |
-| `NEXT_PUBLIC_ENABLE_ADMIN_TODO` | `false` | `ADMIN_TODO_ENABLED` | `true` shows the "Needs attention" list on the admin dashboard (`src/frontend/components/admin/AdminTodo.tsx`). |
 
 ### Email
 

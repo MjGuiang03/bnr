@@ -41,7 +41,6 @@ Table `User`. See [database schema](../database/database-schema.md#table-user).
 | GET | `/api/admin/users` | Admin | List users without passwords |
 | POST | `/api/admin/users` | Admin | Make an account with a role |
 | PUT | `/api/admin/users` | Admin | Change a role |
-| RPC | `getAllUsers` | Staff | List users |
 | RPC | `listUsers` | Admin | One page of users, with the count of each role |
 | RPC | `getUserById` | Self or staff | One user |
 | RPC | `updateUser` | Self or admin | Edit profile |

@@ -10,11 +10,6 @@ import { receiptViewUrl } from '@/backend/services/receipts';
 const NO_IMAGE = { receiptUrl: true } as const;
 const outReceipt = (row: any): PaymentReceipt => out<PaymentReceipt>({ ...row, receiptUrl: receiptViewUrl(row.id) });
 
-export async function getAllPaymentReceipts(): Promise<PaymentReceipt[]> {
-  const rows = await prisma.paymentReceipt.findMany({ omit: NO_IMAGE, orderBy: { submittedAt: 'desc' } });
-  return rows.map(outReceipt);
-}
-
 export async function getPaymentReceiptById(id: string): Promise<PaymentReceipt | null> {
   const row = await prisma.paymentReceipt.findUnique({ where: { id }, omit: NO_IMAGE });
   return row && outReceipt(row);

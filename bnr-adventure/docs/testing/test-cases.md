@@ -76,9 +76,9 @@ Preconditions for all cases, unless the case says different: seeded database, th
 | ID | Description | Steps | Expected result | Actual | Status |
 |---|---|---|---|---|---|
 | TC-RPC-01 | Unknown function | `{"fn":"constructor"}` | 404 `Unknown action.` | | Not run |
-| TC-RPC-02 | User calls a staff function | `USER` session, `getAllBookings` | 403 `Staff access required.` | | Not run |
+| TC-RPC-02 | User calls a staff function | `USER` session, `getStaffOptions` | 403 `Staff access required.` | | Not run |
 | TC-RPC-03 | Coordinator calls an admin function | `COORDINATOR` session, `deleteAdventure` | 403 `Administrator access required.` | | Not run |
-| TC-RPC-04 | Visitor calls a user function | No session, `getAllNotifications` | 401 `Log in to continue.` | | Not run |
+| TC-RPC-04 | Visitor calls a user function | No session, `listNotifications` | 401 `Log in to continue.` | | Not run |
 | TC-RPC-05 | Inactive adventure hidden | No session, `getAdventureById` of an inactive adventure | `result: null` | | Not run |
 
 ## Known issue checks

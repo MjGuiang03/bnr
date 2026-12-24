@@ -12,6 +12,8 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - The in-memory rate-limit store. Counters are always in the `RateLimit` table.
 - `AdminShellSkeleton`, `HeaderSkeleton` and `SidebarSkeleton`: the admin and member frames now render at once.
 - `src/app/admin/payments/page.tsx`. The old URL `/admin/payments` is a redirect in `next.config.js`, so no function runs for it.
+- RPC functions that returned whole tables and that no page calls any more: `getAllBookings`, `getAllUsers`, `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs`. The data functions `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs` went with them; `getAllBookings` and `getAllUsers` stay for `GET /api/bookings` and `GET /api/admin/users`.
+- `src/frontend/components/admin/AdminTodo.tsx` and the `NEXT_PUBLIC_ENABLE_ADMIN_TODO` switch. No page used the component; the dashboard shows the same "Needs attention" items from `getDashboardSummary`.
 
 ### Added
 - Migration `20261225000000_perf_indexes`: indexes for the admin lists (bookings, receipts, users, audit log), inboxes, reviews, support tickets and a trip's departures.

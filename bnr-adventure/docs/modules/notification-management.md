@@ -34,7 +34,7 @@ Users get notifications on three channels:
 | `src/app/manifest.ts` | Web app manifest. iPhone and iPad need it (from the Home Screen) for push. |
 | `src/app/api/cron/reminders/route.ts` | Daily cron entry point. Needs `CRON_SECRET`. |
 | `vercel.json` | Runs the cron at `0 0 * * *` (08:00 Manila time) |
-| `src/backend/data/prisma/notifications.ts` | `getAllNotifications`, `listNotifications`, `getNotificationById`, `markNotificationAsRead`, `markAllNotificationsAsRead`, `getUnreadNotificationCount` |
+| `src/backend/data/prisma/notifications.ts` | `listNotifications`, `getNotificationById`, `markNotificationAsRead`, `markAllNotificationsAsRead`, `getUnreadNotificationCount` |
 | `src/backend/data/prisma/users.ts` | `updateNotificationPrefs` |
 | `src/frontend/hooks/useUnreadCount.ts` | Shared unread count for the bells; `notificationsChanged()` refreshes them |
 | `src/frontend/components/notifications/NotificationCenter.tsx` | List (25 a page from the server), filter by type with counts, mark read, mark all read. Read marks show at once. |
@@ -79,7 +79,6 @@ Announcement targets: `all` → every role, `users` → `USER`, `coordinators` �
 
 | RPC function | Access | Behavior |
 |---|---|---|
-| `getAllNotifications` | User | Own rows. An admin with no `userId` argument gets all rows. Max 200. |
 | `listNotifications` | User | One page (25) of own rows, newest first, with the count of each type and of unread rows |
 | `markNotificationAsRead` | User | Own rows only |
 | `markAllNotificationsAsRead` | User | Own unread rows |

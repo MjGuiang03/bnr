@@ -83,7 +83,6 @@ export const getAdventureAdminView = (id: string) => rpc<AdventureAdminView>('ge
 export const getAdventureOptions = () => rpc<AdventureOption[]>('getAdventureOptions');
 
 // --- Users ---
-export const getAllUsers = () => rpc<User[]>('getAllUsers');
 /** Staff: admins and coordinators (id, name, role) for the trip leader pickers. */
 export const getStaffOptions = () => rpc<StaffOption[]>('getStaffOptions');
 /** Admin: one page of /admin/users with the count of each role. */
@@ -105,7 +104,6 @@ export const getMyBookingsView = () => rpc<MyBookingsView>('getMyBookingsView');
 export const getBookingView = (id: string) => rpc<BookingView>('getBookingView', id);
 /** /bookings/[id]/prep in one read: the booking view and the waiver. */
 export const getBookingPrep = (id: string) => rpc<BookingPrep>('getBookingPrep', id);
-export const getAllBookings = () => rpc<Booking[]>('getAllBookings');
 export const getBookingsByUser = (userId: string) => rpc<Booking[]>('getBookingsByUser', userId);
 export const updateBookingStatus = (id: string, status: 'confirmed' | 'pending' | 'completed' | 'cancelled') =>
   rpc<boolean>('updateBookingStatus', id, status);
@@ -178,7 +176,6 @@ export const getUserStats = (userId: string) =>
   rpc<{ totalBookings: number; completedTrips: number }>('getUserStats', userId);
 
 // --- Payments ---
-export const getAllPaymentReceipts = () => rpc<PaymentReceipt[]>('getAllPaymentReceipts');
 export const getPaymentReceiptById = (id: string) => rpc<PaymentReceipt | null>('getPaymentReceiptById', id);
 export const getPaymentReceiptsByBookingId = (bookingId: string) =>
   rpc<PaymentReceipt[]>('getPaymentReceiptsByBookingId', bookingId);
@@ -202,7 +199,6 @@ export const deleteDepartureBatch = (id: string) => rpc<boolean>('deleteDepartur
 export const getDepartureManifest = (batchId: string) => rpc<DepartureManifest>('getDepartureManifest', batchId);
 
 // --- Notifications ---
-export const getAllNotifications = (userId?: string) => rpc<Notification[]>('getAllNotifications', userId);
 export const markNotificationAsRead = (id: string) => rpc<boolean>('markNotificationAsRead', id);
 /** The signed-in user's notifications, one page at a time, with the count of each type and of unread ones. */
 export const listNotifications = (opts: { type?: NotificationFilter; page?: number }) => rpc<NotificationList>('listNotifications', opts);
@@ -215,7 +211,6 @@ export const createPushSubscription = (sub: PushSubscriptionInput) => rpc<boolea
 export const deletePushSubscription = (endpoint: string) => rpc<boolean>('deletePushSubscription', endpoint);
 
 // --- Waivers & check-in ---
-export const getAllWaivers = () => rpc<BookingWaiver[]>('getAllWaivers');
 export const getWaiverByBookingId = (bookingId: string) => rpc<BookingWaiver | null>('getWaiverByBookingId', bookingId);
 export const submitWaiver = (waiver: Omit<BookingWaiver, 'id' | 'signedAt'>) => rpc<BookingWaiver>('submitWaiver', waiver);
 export const toggleBookingCheckIn = (bookingId: string, checkedIn: boolean) =>
@@ -237,7 +232,6 @@ export const getReportsSummary = (range: ReportRange) => rpc<ReportsSummary>('ge
 export const exportBookingsCsv = (range: ReportRange) => rpc<string>('exportBookingsCsv', range);
 
 // --- Audit logs ---
-export const getAllAuditLogs = () => rpc<AuditLog[]>('getAllAuditLogs');
 /** Admin: one page of the audit log, newest first. */
 export const listAuditLogs = (opts: { category?: AuditFilter; q?: string; page?: number }) => rpc<AuditLogList>('listAuditLogs', opts);
 /** Admin: the matching audit entries as CSV (at most 10,000, newest first). */

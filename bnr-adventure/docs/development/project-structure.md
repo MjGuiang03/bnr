@@ -203,7 +203,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names) |
 | `notifications/` | `NotificationCenter.tsx` (the notification list of `/notifications` and `/admin/notifications`) |
 | `legal/` | `LegalModal.tsx` (`LegalLink`: opens the Privacy Policy or Terms), `LegalDialog.tsx` (the dialog, loaded when a link is pointed at, focused or tapped), `LegalText.tsx`, `ConsentCheckbox.tsx` |
-| `admin/` | `TripForm.tsx` (adventure form), `tripDraft.ts` (`TripDraft`, `tripDuration`, cleanup before saving), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
+| `admin/` | `TripForm.tsx` (adventure form), `tripDraft.ts` (`TripDraft`, `tripDuration`, cleanup before saving), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx` |
 
 ### `frontend/hooks/`
 
@@ -267,7 +267,7 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 
 | File | Purpose |
 |---|---|
-| `config/features.ts` | Feature switches: `EMAIL_AUTH_ENABLED`, `ADMIN_TODO_ENABLED`, `PUSH_ENABLED` (from `VAPID_PUBLIC_KEY`). |
+| `config/features.ts` | Feature switches: `EMAIL_AUTH_ENABLED`, `PUSH_ENABLED` (from `VAPID_PUBLIC_KEY`). |
 | `config/uploadLimits.ts` | `MAX_VIDEO_BYTES` (100 MB), `MAX_IMAGE_BYTES` (10 MB), `uploadSizeError`. |
 | `config/pagination.ts` | `ROWS_PER_PAGE` (25) and `CARDS_PER_PAGE` (12) ([ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)). |
 | `lib/revenue.ts` | `isPaid`, `bookingTotal`, `sumRevenue`, `monthlyRevenue`, `monthToDate`, `peso`. |
@@ -279,7 +279,6 @@ To add a data function: write it in the matching `prisma/<domain>.ts` (the barre
 
 | File or symbol | Note |
 |---|---|
-| `src/frontend/components/admin/AdminTodo.tsx` | No page imports it yet. |
 | `src/frontend/components/layout/Footer.tsx` | No page imports it. |
 | `hasPermission` in `src/backend/auth/password.ts` | Not called. |
 

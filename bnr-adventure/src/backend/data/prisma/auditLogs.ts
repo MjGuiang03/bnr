@@ -4,10 +4,6 @@ import type { AuditFilter, AuditLog, AuditLogList } from '@/shared/types';
 import { ROWS_PER_PAGE } from '@/shared/config/pagination';
 import { csvField, out, outAll } from './shared';
 
-export async function getAllAuditLogs(): Promise<AuditLog[]> {
-  return outAll<AuditLog>(await prisma.auditLog.findMany({ orderBy: { timestamp: 'desc' }, take: 500 }));
-}
-
 function auditWhere(category: AuditFilter, q: string) {
   const text = q.trim();
   const like = { contains: text, mode: 'insensitive' as const };

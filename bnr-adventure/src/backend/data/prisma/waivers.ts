@@ -3,10 +3,6 @@ import { prisma } from '@/backend/db/prisma';
 import type { BookingWaiver } from '@/shared/types';
 import { out, outAll } from './shared';
 
-export async function getAllWaivers(): Promise<BookingWaiver[]> {
-  return outAll<BookingWaiver>(await prisma.bookingWaiver.findMany({ orderBy: { signedAt: 'desc' } }));
-}
-
 export async function getWaiverByBookingId(bookingId: string): Promise<BookingWaiver | null> {
   return out<BookingWaiver>(await prisma.bookingWaiver.findUnique({ where: { bookingId } }));
 }

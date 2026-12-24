@@ -46,7 +46,7 @@ Example with `curl` (the cookie value is a placeholder):
 curl -i -X POST http://localhost:3000/api/rpc \
   -H "Content-Type: application/json" \
   -H "Cookie: bnr-token=<token from your browser>" \
-  -d '{"fn":"getAllBookings","args":[]}'
+  -d '{"fn":"getStaffOptions","args":[]}'
 ```
 
 Expected result for a `USER` session: `403` with `Staff access required.`

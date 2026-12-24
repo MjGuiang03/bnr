@@ -49,7 +49,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 
 | Function | Operation | Notes |
 |---|---|---|
-| `getAllUsers()` | `findMany`, order `createdAt` ascending | No password |
+| `getAllUsers()` | `findMany`, order `createdAt` ascending | No password. Used by `GET /api/admin/users`. |
 | `listUsers({ role, q, page })` | `findMany` (25 rows, `skip`), `count`, `groupBy` role | No password. `q`: name or email `contains`, case insensitive |
 | `getStaffOptions()` | `findMany` where role is `ADMIN` or `COORDINATOR`, order `createdAt` ascending | `id`, `name`, `role` only |
 | `getUserById(id)` | `findUnique` | No password |
@@ -68,7 +68,7 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 |---|---|---|
 | `createBooking(userId, adventureId, _title, names, date, _price?, batchId?)` | **Transaction** | See [below](#transaction-createbooking). `_title` and `_price` are ignored. |
 | `getBookingById(id)` | `findUnique` | |
-| `getAllBookings()` | `findMany`, order `createdAt` descending | |
+| `getAllBookings()` | `findMany`, order `createdAt` descending | Used by `GET /api/bookings` (staff). |
 | `getBookingsByUser(userId)` | `findMany` where `userId` | |
 | `updateBookingStatus(id, status)` | **Transaction** | Frees seats when the new status is `cancelled` |
 | `toggleBookingCheckIn(id, checkedIn)` | `updateMany` | |
@@ -77,7 +77,6 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 
 | Function | Operation | Notes |
 |---|---|---|
-| `getAllPaymentReceipts()` | `findMany`, order `submittedAt` descending | |
 | `getPaymentReceiptById(id)` | `findUnique` | |
 | `getPaymentReceiptsByBookingId(id)` | `findMany` | |
 | `createPaymentReceipt(data)` | `create`, then `booking.update`, then `notification.createMany` | Takes `userId` and `adventureTitle` from the booking, not from the input. Not in a transaction. |
@@ -98,7 +97,6 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 
 | Function | Operation | Notes |
 |---|---|---|
-| `getAllNotifications(userId?)` | `findMany` where `userId`, newest first, max 200 | No `userId`: all rows |
 | `listNotifications(userId, { type, page })` | `findMany` (25 rows, `skip`), `groupBy` type, `count` unread | Leaves out `dedupeKey` |
 | `createNotification(n)` | `create` | |
 | `getNotificationById(id)` | `findUnique` | |
@@ -106,11 +104,11 @@ Create and update functions use `pick()` with a list of allowed fields. Other fi
 | `markAllNotificationsAsRead(userId)` | `updateMany` where `userId`, unread | |
 | `createAnnouncement(title, content, targetRole, priority, coordinatorId)` | `create` | `endDate` = now + 7 days. The RPC handler then copies it to the inbox of each targeted user (`src/backend/services/notify.ts`). |
 | `getAllAnnouncements()`, `deleteAnnouncement(id)` | `findMany`, `deleteMany` | |
-| `getAllWaivers()`, `getWaiverByBookingId(id)` | `findMany`, `findUnique` | |
+| `getWaiverByBookingId(id)` | `findUnique` | |
 | `getDepartureManifest(batchId)` | `findUnique` departure, then `findMany` bookings not cancelled where `batchId`, or no departure and the same trip; newest first, with 4 waiver fields | |
 | `submitWaiver(data)` | `upsert` on `bookingId`, then `booking.update(waiverSigned = true)` | Not in a transaction |
 | `getAllReviews(adventureId?)`, `createReview(data)` | `findMany`, `create` | Rating limited to 1–5. Invalid rating becomes 5. |
-| `getAllAuditLogs()`, `createAuditLog(data)` | `findMany` max 500, `create` | |
+| `createAuditLog(data)` | `create` | |
 | `listAuditLogs({ category, q, page })` | `findMany` (25 rows, `skip`), `count` | `q`: actor, action, details or target ID `contains`, case insensitive |
 | `exportAuditLogsCsv({ category, q })` | `findMany`, max 10,000 | Same filter as `listAuditLogs` |
 | `getSystemConfig()` | `findUnique` on `id = 'default'` | Makes the row (`createMany`, `skipDuplicates`) only if it is missing |

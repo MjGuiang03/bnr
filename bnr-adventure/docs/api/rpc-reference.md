@@ -73,7 +73,6 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `getPaymentReceiptsByBookingId` | `[bookingId]` | Owner or staff | |
 | `getWaiverByBookingId` | `[bookingId]` | Owner or staff | |
 | `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | Fields checked with `waiverSchema`. Sends the traveler the "Waiver signed" notification. |
-| `getAllNotifications` | `[userId?]` | User | Own rows. Admin with no argument: all rows |
 | `listNotifications` | `[{ type?, page? }]`; `type` is `all` or a notification type | User | One page (25) of the session user's notifications, newest first, with the count of each type and the unread count. Returns `NotificationList`. |
 | `markNotificationAsRead` | `[id]` | User | Own rows only |
 | `markAllNotificationsAsRead` | `[]` | User | Argument ignored. Uses the session user. |
@@ -93,12 +92,9 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 
 | Function | Arguments | Audit |
 |---|---|---|
-| `getAllBookings` | `[]` | |
-| `getAllWaivers` | `[]` | |
 | `getDepartureManifest` | `[batchId]` | The joiner list of one departure: its bookings that are not cancelled (newest first; old bookings without a departure count for every departure of their trip), with the lead's emergency contact and medical notes from the waiver. Returns `DepartureManifest`. |
 | `toggleBookingCheckIn` | `[id, checkedIn]` | `Checked in joiner` / `Undid check-in` |
 | `createAnnouncement` | `[title, content, targetRole, priority]` | `Published advisory` |
-| `getAllUsers` | `[]` | |
 | `getStaffOptions` | `[]` | Admins and coordinators (`id`, `name`, `role`), oldest account first, for the trip leader pickers. Returns `StaffOption[]`. |
 | `getUserById` | `[id]` | (self or staff) |
 | `resolveSupportTicket` | `[id]` | |
@@ -112,13 +108,11 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `updateAdventure` | `[id, patch]` | `Updated adventure` |
 | `deleteAdventure` | `[id]` | `Deleted adventure` (soft delete, [ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md)) |
 | `deleteAnnouncement` | `[id]` | |
-| `getAllPaymentReceipts` | `[]` | |
 | `getPaymentReceiptById` | `[id]` | |
 | `updatePaymentReceiptStatus` | `[id, status, reason?]` | `Verified payment` / `Rejected payment` |
 | `createDepartureBatch` | `[batch]` | `Scheduled departure` |
 | `updateDepartureBatch` | `[id, patch]` | |
 | `deleteDepartureBatch` | `[id]` | `Deleted departure` |
-| `getAllAuditLogs` | `[]` | |
 | `updateSystemConfig` | `[patch]` | `Updated Platform Configuration` |
 | `getDashboardSummary` | `[]` | Every number on `/admin`, worked out on the server. Returns `DashboardSummary`. |
 | `getReportsSummary` | `[range]` (`30d`, `90d`, `year`, `all`) | The figures of `/admin/reports` for one period. Returns `ReportsSummary`. |

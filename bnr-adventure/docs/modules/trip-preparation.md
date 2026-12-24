@@ -24,7 +24,7 @@ This module helps travelers prepare for a trip and helps admins manage joiners o
 | `src/frontend/components/admin/TripLogisticsFields.tsx` | Admin fields for pickup points and the jump-off |
 | `src/app/admin/coordinators/page.tsx` | "Joiner list" page: one departure at a time (`getDepartureManifest`), waivers, check-in. A check-in shows at once and goes back, with a message, when it fails (for example offline). |
 | `src/app/api/bookings/[id]/waiver/route.ts` | `GET`, `POST` |
-| `src/backend/data/prisma/` | `submitWaiver`, `getWaiverByBookingId`, `getAllWaivers`, `getDepartureManifest`, `toggleBookingCheckIn` |
+| `src/backend/data/prisma/` | `submitWaiver`, `getWaiverByBookingId`, `getDepartureManifest`, `toggleBookingCheckIn` |
 
 ## 4. Important functions
 
@@ -57,7 +57,6 @@ An open trip must have the first three. Only a draft can leave them empty. See [
 | POST | `/api/bookings/:id/waiver` | Owner or staff |
 | RPC | `getWaiverByBookingId`, `submitWaiver` | Owner or staff |
 | RPC | `getAdventureById`, `getDepartureBatchById`, `getSystemConfig` | Public. `getAdventureById` returns `null` for an inactive trip if the user is not staff. |
-| RPC | `getAllWaivers` | Staff |
 | RPC | `getDepartureManifest` | Staff |
 | RPC | `toggleBookingCheckIn` | Staff. Audit log `Checked in joiner` or `Undid check-in`. |
 

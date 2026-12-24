@@ -38,7 +38,6 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 | `src/app/admin/reports/page.tsx` | Reports |
 | `src/app/admin/audit-logs/page.tsx` | Audit logs |
 | `src/app/admin/settings/page.tsx` | Platform settings |
-| `src/frontend/components/admin/AdminTodo.tsx` | Optional "Needs attention" list |
 | `src/frontend/components/admin/ColumnChart.tsx` | Revenue bar chart |
 | `src/frontend/components/admin/LoadError.tsx`, `OfflineBanner.tsx` | Error and offline states |
 | `src/shared/lib/revenue.ts` | Revenue calculations |
@@ -51,8 +50,6 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 - "Needs attention" items: payment slips to verify, bookings awaiting payment, departures in the next 7 days, joiners without a signed waiver.
 - Seat bars for the next departures. Amber marks a departure in the next 7 days that is less than half full (code comment).
 - Lets the admin change a booking status (`pending`, `confirmed`, `cancelled`). After a change, the page asks for the summary again.
-
-`AdminTodo` is a second, optional list. It shows only when `NEXT_PUBLIC_ENABLE_ADMIN_TODO=true`.
 
 ## 6. Reports (`/admin/reports`)
 

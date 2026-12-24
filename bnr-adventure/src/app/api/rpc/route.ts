@@ -203,10 +203,6 @@ const handlers: Record<string, Handler> = {
   },
   /** The signed-in user's notifications, one page at a time. */
   listNotifications: async (s, [opts]) => data.listNotifications(needUser(s).id, arg(notificationListArgs, opts ?? {})),
-  getAllNotifications: async (s, [userId]) => {
-    const me = needUser(s);
-    return data.getAllNotifications(isAdmin(me) && !userId ? undefined : me.id);
-  },
   markNotificationAsRead: async (s, [id]) => {
     const me = needUser(s);
     const nid = arg(v.id('notification'), id);
@@ -270,14 +266,6 @@ const handlers: Record<string, Handler> = {
   },
 
   // --- Staff (admin or coordinator) ---
-  getAllBookings: async (s) => {
-    needStaff(s);
-    return data.getAllBookings();
-  },
-  getAllWaivers: async (s) => {
-    needStaff(s);
-    return data.getAllWaivers();
-  },
   getDepartureManifest: async (s, [batchId]) => {
     needStaff(s);
     return data.getDepartureManifest(arg(v.id('departure'), batchId));
@@ -297,10 +285,6 @@ const handlers: Record<string, Handler> = {
     audit(me, 'Published advisory', 'adventure', created.id, a.title);
     await notices.announcementPublished(created);
     return created;
-  },
-  getAllUsers: async (s) => {
-    needStaff(s);
-    return data.getAllUsers();
   },
   getStaffOptions: async (s) => {
     needStaff(s);
@@ -360,10 +344,6 @@ const handlers: Record<string, Handler> = {
   deleteAnnouncement: async (s, [id]) => {
     needAdmin(s);
     return data.deleteAnnouncement(arg(v.id('announcement'), id));
-  },
-  getAllPaymentReceipts: async (s) => {
-    needAdmin(s);
-    return data.getAllPaymentReceipts();
   },
   getPaymentReceiptById: async (s, [id]) => {
     needAdmin(s);
@@ -453,10 +433,6 @@ const handlers: Record<string, Handler> = {
   exportAuditLogsCsv: async (s, [opts]) => {
     needAdmin(s);
     return data.exportAuditLogsCsv(arg(auditFilter, opts ?? {}));
-  },
-  getAllAuditLogs: async (s) => {
-    needAdmin(s);
-    return data.getAllAuditLogs();
   },
   updateSystemConfig: async (s, [patch]) => {
     const me = needAdmin(s);

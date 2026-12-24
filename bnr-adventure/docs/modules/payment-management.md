@@ -24,8 +24,7 @@ Source of the manual process: `PRODUCT.md` ("Payment is via GCash or bank transf
 | `next.config.js` (`redirects()`) | Old URL `/admin/payments` redirects to `/admin/bookings?tab=review` (307). |
 | `src/app/admin/settings/page.tsx` | Account names, numbers, QR images, deposit percent |
 | `src/app/api/bookings/[id]/payment/route.ts` | `GET`, `POST` |
-| `src/backend/data/prisma/` | `createPaymentReceipt`, `updatePaymentReceiptStatus`, `getAllPaymentReceipts`, `getPaymentReceiptsByBookingId`, `getPaymentReceiptById` |
-| `src/frontend/components/admin/AdminTodo.tsx` | Optional "Needs attention" list with receipts to review |
+| `src/backend/data/prisma/` | `createPaymentReceipt`, `updatePaymentReceiptStatus`, `getPaymentReceiptsByBookingId`, `getPaymentReceiptById` |
 
 ## 4. Important functions
 
@@ -49,7 +48,7 @@ Source of the manual process: `PRODUCT.md` ("Payment is via GCash or bank transf
 | GET | `/api/media/private?key=<key>` | Staff, or the traveler who uploaded the receipt |
 | GET | `/api/media/receipt?id=<receiptId>` | Staff, or the traveler whose booking it is. Every receipt's `receiptUrl` points here. |
 | RPC | `createPaymentReceipt`, `getPaymentReceiptsByBookingId` | Owner or staff |
-| RPC | `getAllPaymentReceipts`, `getPaymentReceiptById`, `listBookings`, `getBookingDetail` | Admin |
+| RPC | `getPaymentReceiptById`, `listBookings`, `getBookingDetail` | Admin |
 | RPC | `updatePaymentReceiptStatus` | Admin. Audit log `Verified payment` or `Rejected payment`. |
 | RPC | `getSystemConfig` | Public |
 
