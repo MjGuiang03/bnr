@@ -18,3 +18,4 @@ export * from './supportTickets';
 export * from './videos';
 export * from './reports';
 export * from './bookingList';
+export * from './myBookings';

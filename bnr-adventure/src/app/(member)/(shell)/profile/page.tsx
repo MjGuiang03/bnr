@@ -2,9 +2,10 @@
 
 import { ProfileSkeleton, RecentBookingRowsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
 
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
+import { useRpc } from '@/frontend/data/hooks';
+import type { Booking } from '@/shared/types';
 import {
   User as UserIcon,
   Mountain,
@@ -17,28 +18,12 @@ import {
   LogOut,
 } from 'lucide-react';
 
-interface Booking {
-  id: string;
-  adventureTitle: string;
-  participantCount: number;
-  date: string;
-  status: 'confirmed' | 'pending' | 'cancelled';
-  paymentStatus?: string;
-  createdAt: string;
-}
-
 export default function ProfilePage() {
   const { currentUser, loading, logout } = useAppAuth();
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loadingBookings, setLoadingBookings] = useState(true);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    fetch(`/api/bookings?userId=${currentUser.id}`)
-      .then((r) => r.json())
-      .then((data) => { setBookings(Array.isArray(data) ? data : []); setLoadingBookings(false); })
-      .catch(() => setLoadingBookings(false));
-  }, [currentUser]);
+  // The same cached read as My bookings, so either page opens the other at once.
+  const { data: view, error } = useRpc(currentUser ? 'getMyBookingsView' : null, []);
+  const bookings: Booking[] = view?.bookings ?? [];
+  const loadingBookings = !view && !error;
 
   // Same single-status rules as My bookings and the voucher page.
   const statusOf = (b: Booking) =>

@@ -12,7 +12,7 @@ import * as notices from '@/backend/services/notify';
 import { arg, InvalidInput } from '@/backend/http/validate';
 import * as v from '@/shared/validation';
 import { z } from 'zod';
-import type { UserRole } from '@/shared/types';
+import type { BookingView, UserRole } from '@/shared/types';
 
 // Functions that change data. Only these are rate limited, so page loads cost no extra database query.
 const isWrite = (fn: string) => /^(create|update|delete|toggle|mark|submit|resolve)/.test(fn);
@@ -80,6 +80,18 @@ const bookingListArgs = z.object({
 const forViewer = <T extends { drivers?: unknown }>(a: T, s: Session | null): T =>
   isStaff(s) ? a : { ...a, drivers: undefined };
 
+// One booking with what its pages show: the trip (also when it is closed for new bookings, because the
+// booking is the viewer's own), its departure, and the emergency hotline.
+async function bookingView(s: Session | null, bookingId: string): Promise<BookingView> {
+  const { me, booking } = await ownBooking(s, bookingId);
+  const [adventure, departure, config] = await Promise.all([
+    isStaff(me) ? data.getAdventureById(booking.adventureId) : cached.adventureById(booking.adventureId),
+    booking.batchId ? data.getDepartureBatchById(booking.batchId) : null,
+    cached.systemConfig(),
+  ]);
+  return { booking, adventure: adventure ? forViewer(adventure, me) : null, departure, hotline: config.emergencyHotline };
+}
+
 // Public reads come from the shared cache (src/backend/data/cached.ts); staff read the database, so they
 // always see the latest rows. Writes below call cached.invalidate for the data they change.
 const handlers: Record<string, Handler> = {
@@ -118,6 +130,16 @@ const handlers: Record<string, Handler> = {
     return data.getBookingsByUser(uid);
   },
   getBookingById: async (s, [id]) => (await ownBooking(s, arg(v.id('booking'), id))).booking,
+  // /my-bookings and /profile in one read (src/backend/data/prisma/myBookings.ts).
+  getMyBookingsView: async (s) => data.getMyBookingsView(needUser(s).id),
+  // /bookings/[id] and its payment page; prep also gets the waiver.
+  getBookingView: async (s, [id]) => bookingView(s, arg(v.id('booking'), id)),
+  getBookingPrep: async (s, [id]) => {
+    const bookingId = arg(v.id('booking'), id);
+    // Read together; the waiver is returned only if bookingView finds the booking is the viewer's.
+    const [view, waiver] = await Promise.all([bookingView(s, bookingId), data.getWaiverByBookingId(bookingId)]);
+    return { ...view, waiver };
+  },
   updateBookingStatus: async (s, [id, status]) => {
     const bookingId = arg(v.id('booking'), id);
     const next = arg(v.bookingStatus, status);

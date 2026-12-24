@@ -2,13 +2,14 @@
 
 import { PaymentSkeleton } from '@/frontend/components/skeletons/BookingSkeletons';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, AlertCircle, X } from 'lucide-react';
-import { Booking, Adventure } from '@/shared/types';
-import { getAdventureById, getBookingById } from '@/frontend/data/client';
 import PaymentForm from '@/frontend/components/bookings/PaymentForm';
+import { useSession } from '@/frontend/hooks/useSession';
+import { useBookingView } from '@/frontend/data/bookingCache';
+import { friendlyError } from '@/frontend/lib/friendlyError';
 
 /**
  * Direct link to a booking's payment step (from the booking page, notifications, or after a refresh).
@@ -17,60 +18,23 @@ import PaymentForm from '@/frontend/components/bookings/PaymentForm';
 export default function BookingPaymentPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [adventure, setAdventure] = useState<Adventure | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+  const { user, signedOut } = useSession();
+  // Signed out: log in first, then come back here.
   useEffect(() => {
-    const userStr = localStorage.getItem('bnr-current-user');
-    if (!userStr) {
-      router.push(`/login?next=/bookings/${params.id}/payment`);
-      return;
-    }
+    if (signedOut) router.replace(`/login?next=/bookings/${params.id}/payment`);
+  }, [signedOut, router, params.id]);
+  // The same cached read as the voucher page: opened from there, this page shows at once.
+  const { data: view, error } = useBookingView(params.id, !!user);
 
-    if (!params?.id) return;
+  if (signedOut || (!view && !error)) return <PaymentSkeleton />;
 
-    getBookingById(params.id)
-      .then(async (b) => {
-        if (!b) {
-          const res = await fetch(`/api/bookings/${params.id}`);
-          if (res.ok) {
-            const data = await res.json();
-            return data as Booking;
-          }
-          return null;
-        }
-        return b;
-      })
-      .then(async (b) => {
-        if (!b) {
-          setError('Booking record not found.');
-          setLoading(false);
-          return;
-        }
-        setBooking(b);
-        if (b.adventureId) {
-          const adv = await getAdventureById(b.adventureId).catch(() => null);
-          setAdventure(adv);
-        }
-      })
-      .catch((err) => {
-        console.error('Error loading booking:', err);
-        setError('Failed to load reservation details.');
-      })
-      .finally(() => setLoading(false));
-  }, [params.id, router]);
-
-  if (loading) return <PaymentSkeleton />;
-
-  if (error || !booking) {
+  if (!view) {
     return (
       <div className="min-h-screen bg-sand flex items-center justify-center p-4 font-manrope">
         <div className="bg-sand-light border border-forest/15 rounded-2xl p-8 max-w-md w-full text-center shadow-sm">
           <AlertCircle className="w-12 h-12 text-clay mx-auto mb-4" />
           <h2 className="text-xl font-display font-semibold text-forest mb-2">Reservation not found</h2>
-          <p className="text-sm text-forest/70 mb-6">{error || 'This reservation could not be retrieved.'}</p>
+          <p className="text-sm text-forest/70 mb-6">{friendlyError(error, 'This reservation could not be retrieved.')}</p>
           <Link
             href="/my-bookings"
             className="inline-flex items-center justify-center gap-2 w-full py-3 px-5 rounded-full bg-forest text-white font-semibold text-xs hover:bg-forest-deep transition-colors"
@@ -82,6 +46,7 @@ export default function BookingPaymentPage() {
     );
   }
 
+  const { booking, adventure } = view;
   const total = booking.price || 2500;
 
   return (

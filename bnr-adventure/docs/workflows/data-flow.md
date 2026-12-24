@@ -30,10 +30,13 @@ flowchart LR
 | Page | Data |
 |---|---|
 | `/` | Adventures (active), landing videos |
-| `/home` | Adventures, all departure batches |
+| `/home` | `getAllAdventures(true)`, `getAllDepartureBatches` (both cached on the server) |
 | `/adventures/:id` | One adventure, its adventure videos, its batches (in the booking form) |
-| `/bookings/:id/payment` | Booking, adventure, system config |
-| `/my-bookings` | Own bookings, all reviews |
+| `/bookings/:id`, `/bookings/:id/payment` | `getBookingView(id)`: the booking, its trip, its departure, the emergency hotline. The payment form also reads `getSystemConfig` and, for a booking that holds no seats yet, `getDepartureBatchById` |
+| `/bookings/:id/prep` | `getBookingPrep(id)`: `getBookingView` plus the waiver |
+| `/my-bookings`, `/profile` | `getMyBookingsView`: own bookings, own reviews, the photo and location of each booked trip, the seats of departures with unpaid bookings |
+| `/saved` | `getAllAdventures(true)`, `getSavedAdventureIds` (shared with the adventure cards) |
+| `/support` | `getSystemConfig`, `getAllSupportTickets(userId)` |
 | `/notifications`, `/admin/notifications` | `listNotifications({ type, page })`: 25 of the user's own notifications, the count of each type, the unread count |
 | `/admin` | `getDashboardSummary`: counts, revenue, attention items, the next 8 departures, 6 recent bookings, 4 trips, 3 announcements |
 | `/admin/reports` | `getReportsSummary(range)`; `exportBookingsCsv(range)` on Export |

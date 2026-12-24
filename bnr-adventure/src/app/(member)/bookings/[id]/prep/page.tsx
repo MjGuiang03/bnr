@@ -18,15 +18,10 @@ import {
   Square,
   Footprints,
 } from 'lucide-react';
-import { Adventure, Booking, BookingWaiver } from '@/shared/types';
-import {
-  getBookingById,
-  getWaiverByBookingId,
-  submitWaiver,
-  getAdventureById,
-  getDepartureBatchById,
-  getSystemConfig,
-} from '@/frontend/data/client';
+import { submitWaiver } from '@/frontend/data/client';
+import { setRpc, useRpc } from '@/frontend/data/hooks';
+import { waiverSaved } from '@/frontend/data/bookingCache';
+import { useSession } from '@/frontend/hooks/useSession';
 import { sortPickups } from '@/shared/lib/tripDate';
 
 import { waiverSchema } from '@/shared/validation';
@@ -49,16 +44,27 @@ const initials = (name: string) =>
 export default function BookingPreparationPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [existingWaiver, setExistingWaiver] = useState<BookingWaiver | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { user, signedOut } = useSession();
+  // Signed out: log in first, then come back here.
+  useEffect(() => {
+    if (signedOut) router.replace(`/login?next=/bookings/${params.id}/prep`);
+  }, [signedOut, router, params.id]);
+
+  // Booking, trip, departure, hotline and waiver in one cached read. The voucher page's read is
+  // filled in from it, so the voucher opens at once from here.
+  const { data: prep, error } = useRpc(user && params.id ? 'getBookingPrep' : null, [params.id], {
+    onSuccess: ({ waiver: _waiver, ...view }) => void setRpc('getBookingView', [view.booking.id], view),
+  });
+  const loading = signedOut || (!prep && !error);
+  const booking = prep?.booking ?? null;
+  const existingWaiver = prep?.waiver ?? null;
   const [activeTab, setActiveTab] = useState<'checklist' | 'assembly' | 'waiver'>('checklist');
 
   // Trip details the admin sets: gear list, pickup points and jump-off on the trip,
   // the coordinator on the departure, the hotline in Settings.
-  const [adventure, setAdventure] = useState<Adventure | null>(null);
-  const [coordinatorName, setCoordinatorName] = useState('');
-  const [hotline, setHotline] = useState('');
+  const adventure = prep?.adventure ?? null;
+  const coordinatorName = prep?.departure?.coordinatorName || '';
+  const hotline = prep?.hotline || '';
 
   // Checklist ticks, kept on this device for each booking.
   const packKey = `bnr-packing-${params.id}`;
@@ -91,47 +97,20 @@ export default function BookingPreparationPage() {
   const [waiverSuccessMessage, setWaiverSuccessMessage] = useState(false);
   const [waiverError, setWaiverError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const userStr = localStorage.getItem('bnr-current-user');
-    if (!userStr) {
-      router.push(`/login?next=/bookings/${params.id}/prep`);
-      return;
+  // The form starts from the saved waiver, once per booking (set while rendering, not in an effect).
+  const [formFor, setFormFor] = useState<string | null>(null);
+  if (prep && formFor !== prep.booking.id) {
+    setFormFor(prep.booking.id);
+    setParticipantName(prep.booking.participantNames?.[0] || user?.name || '');
+    const w = prep.waiver;
+    if (w) {
+      setEmergencyName(w.emergencyContactName);
+      setEmergencyPhone(w.emergencyContactPhone);
+      setRelationship(w.relationship);
+      setMedicalConditions(w.medicalConditions || '');
+      setAllergies(w.allergies || '');
     }
-    const currentUser = JSON.parse(userStr);
-
-    if (!params?.id) return;
-
-    getBookingById(params.id)
-      .then(async (b) => {
-        if (!b) return null;
-        setBooking(b);
-        if (b.participantNames && b.participantNames.length > 0) {
-          setParticipantName(b.participantNames[0]);
-        } else {
-          setParticipantName(currentUser.name || '');
-        }
-
-        const [waiver, adv, batch, config] = await Promise.all([
-          getWaiverByBookingId(b.id),
-          getAdventureById(b.adventureId).catch(() => null),
-          b.batchId ? getDepartureBatchById(b.batchId).catch(() => null) : null,
-          getSystemConfig().catch(() => null),
-        ]);
-        setAdventure(adv);
-        setCoordinatorName(batch?.coordinatorName || '');
-        setHotline(config?.emergencyHotline || '');
-        if (waiver) {
-          setExistingWaiver(waiver);
-          setEmergencyName(waiver.emergencyContactName);
-          setEmergencyPhone(waiver.emergencyContactPhone);
-          setRelationship(waiver.relationship);
-          setMedicalConditions(waiver.medicalConditions || '');
-          setAllergies(waiver.allergies || '');
-        }
-      })
-      .catch((e) => console.error(e))
-      .finally(() => setLoading(false));
-  }, [params.id, router]);
+  }
 
   const toggleCheck = (item: string) => {
     const next = { ...checkedItems, [item]: !checkedItems[item] };
@@ -154,12 +133,10 @@ export default function BookingPreparationPage() {
     setWaiverError(null);
     setIsSubmittingWaiver(true);
     try {
-      const userStr = localStorage.getItem('bnr-current-user');
-      const currentUser = userStr ? JSON.parse(userStr) : null;
-
+      // Saved once; the server takes the user from the booking.
       const newWaiver = await submitWaiver({
         bookingId: params.id,
-        userId: currentUser?.id || booking?.userId || 'unknown',
+        userId: booking?.userId || user?.id || '',
         participantName,
         emergencyContactName: emergencyName,
         emergencyContactPhone: emergencyPhone,
@@ -168,16 +145,8 @@ export default function BookingPreparationPage() {
         allergies: allergies.trim() || 'None',
       });
 
-      // API sync
-      try {
-        await fetch(`/api/bookings/${params.id}/waiver`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newWaiver),
-        });
-      } catch (err) {}
-
-      setExistingWaiver(newWaiver);
+      // The booking shows the waiver signed on every page, and this page keeps the saved copy.
+      await waiverSaved(params.id, newWaiver);
       setWaiverSuccessMessage(true);
       setTimeout(() => setWaiverSuccessMessage(false), 5000);
     } catch (e) {

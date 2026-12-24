@@ -16,7 +16,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Booking, PaymentMethod } from '@/shared/types';
-import { getSystemConfig, getDepartureBatchById } from '@/frontend/data/client';
+import { useRpc } from '@/frontend/data/hooks';
+import { paymentSent } from '@/frontend/data/bookingCache';
 import { holdsSeats } from '@/shared/lib/seats';
 import { newIdempotencyKey } from '@/frontend/lib/idempotencyKey';
 import { paymentSchema, REFERENCE_MAX_DIGITS } from '@/shared/validation';
@@ -78,35 +79,23 @@ export default function PaymentForm({
     if (formError) errorRef.current?.scrollIntoView({ block: 'nearest' });
   }, [formError]);
 
-  const [config, setConfig] = useState<Awaited<ReturnType<typeof getSystemConfig>> | null>(null);
-  const [configError, setConfigError] = useState(false);
-  const loadConfig = () => {
-    setConfigError(false);
-    getSystemConfig()
-      .then(setConfig)
-      .catch((err) => {
-        console.error('Error loading payment accounts:', err);
-        setConfigError(true);
-      });
-  };
-  useEffect(loadConfig, []);
+  // The payment accounts: one cached read shared by every page that shows them.
+  const { data: config, error: configFailed, mutate: reloadConfig } = useRpc('getSystemConfig', []);
+  const configError = !!configFailed && !config;
+  const loadConfig = () => void reloadConfig();
 
   // An unpaid booking holds no seats (ADR-029): sending the receipt takes them. Check the departure
   // still has room before asking for money. The server checks again when the receipt arrives.
   const needsSeats = !!booking.batchId && !holdsSeats(booking);
-  const [room, setRoom] = useState<{ left: number; closed: boolean } | null>(null);
-  useEffect(() => {
-    if (!needsSeats || !booking.batchId) return;
-    getDepartureBatchById(booking.batchId)
-      .then((b) =>
-        setRoom(
-          b
-            ? { left: Math.max(0, b.maxCapacity - (b.bookedSlots || 0)), closed: b.status === 'cancelled' || b.status === 'completed' }
-            : { left: 0, closed: true }
-        )
-      )
-      .catch(() => {}); // Unknown: the server still checks.
-  }, [needsSeats, booking.batchId]);
+  // Cached per departure; the booking pages put it there when they load. undefined: unknown (still
+  // loading, or it failed), and the server still checks. null: the departure is gone.
+  const { data: batch } = useRpc(needsSeats ? 'getDepartureBatchById' : null, [booking.batchId ?? ''], { revalidateIfStale: false });
+  const room =
+    batch === undefined
+      ? null
+      : batch
+      ? { left: Math.max(0, batch.maxCapacity - (batch.bookedSlots || 0)), closed: batch.status === 'cancelled' || batch.status === 'completed' }
+      : { left: 0, closed: true };
   const noRoom = !!room && (room.closed || room.left < booking.participantCount);
 
   // Free the OCR engine when the form goes away.
@@ -293,6 +282,8 @@ export default function PaymentForm({
       setSubmitted(true);
       // A later, different receipt (e.g. after a rejection) must not reuse this key.
       idempotencyKey.current = newIdempotencyKey();
+      // Every cached copy of this booking shows the receipt in review at once.
+      void paymentSent(booking.id);
       onSubmitted?.();
     } catch (err: any) {
       console.error('Error submitting payment:', err);
@@ -514,9 +505,13 @@ export default function PaymentForm({
               <div className="rounded-xl border border-forest/20 bg-white divide-y divide-forest/10">
                 <div className="flex items-center gap-4 px-4 py-3">
                   {acct.qrUrl ? (
+                    // A QR code can be an inline data: link, which next/image cannot resize.
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={acct.qrUrl}
                       alt={`${acct.label} QR code for ${acct.accountName}`}
+                      loading="lazy"
+                      decoding="async"
                       className="w-24 h-24 shrink-0 rounded-lg bg-white p-1 border border-forest/10"
                     />
                   ) : (
@@ -569,6 +564,8 @@ export default function PaymentForm({
           >
             {receiptUrl ? (
               <div className="space-y-3">
+                {/* The traveler's own upload: a short-lived signed link or an inline data: link, not for next/image. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={receiptUrl}
                   alt="Your payment receipt"

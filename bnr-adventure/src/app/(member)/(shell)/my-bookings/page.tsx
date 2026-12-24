@@ -2,14 +2,21 @@
 
 import { MyBookingsSkeleton, BookingCardsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import Dialog from '@/frontend/components/ui/Dialog';
 import SuccessDialog from '@/frontend/components/ui/SuccessDialog';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
-import { Adventure, Booking, DepartureBatch, Review } from '@/shared/types';
-import { getAllReviews, createReview, getBookingsByUser, getAllAdventures, getDepartureBatchById } from '@/frontend/data/client';
+import type { BookedTrip, Booking, Review } from '@/shared/types';
+import { createReview } from '@/frontend/data/client';
+import { useRpc } from '@/frontend/data/hooks';
+import Pagination from '@/frontend/components/ui/Pagination';
+import { useClientList } from '@/frontend/hooks/useClientList';
+import { ROWS_PER_PAGE } from '@/shared/config/pagination';
+import { canOptimize } from '@/frontend/lib/images';
 import { holdsSeats } from '@/shared/lib/seats';
 import {
   Check,
@@ -29,7 +36,15 @@ import {
   ChevronDown,
 } from 'lucide-react';
 
-import PaymentForm from '@/frontend/components/bookings/PaymentForm';
+// The payment form loads when a booking needs it (see the preload in the page).
+const loadPaymentForm = () => import('@/frontend/components/bookings/PaymentForm');
+const PaymentForm = dynamic(loadPaymentForm, {
+  loading: () => (
+    <div role="status" className="grid h-64 place-items-center text-sm text-muted">
+      Loading the payment form…
+    </div>
+  ),
+});
 import { BOOKING_STEPS } from '@/frontend/components/bookings/BookingStepper';
 import { reviewFormSchema } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
@@ -58,6 +73,8 @@ const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest focus-visible:ring-offset-2 focus-visible:ring-offset-white';
 const primaryBtn = `inline-flex items-center justify-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-forest-deep ${focusRing}`;
 const secondaryBtn = `inline-flex items-center justify-center gap-1.5 rounded-full border border-forest/20 bg-white px-4 py-2 text-xs font-semibold text-forest transition-colors hover:border-forest/40 hover:bg-forest/5 ${focusRing}`;
+
+const NO_REVIEWS: Review[] = [];
 
 const priceOf = (b: Booking) => `₱${b.price ? b.price.toLocaleString() : '2,500'}`;
 const joinersOf = (b: Booking) => `${b.participantCount} joiner${b.participantCount > 1 ? 's' : ''}`;
@@ -115,65 +132,30 @@ function ActionControl({ action, className = '' }: { action: RowAction; classNam
 
 export default function MyBookingsPage() {
   const { currentUser, loading } = useAppAuth();
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [adventures, setAdventures] = useState<Map<string, Adventure>>(new Map());
+  // Bookings, reviews, trip photos and the seats of unpaid departures: one cached read, shared with /profile.
+  const { data: view, error: viewError, mutate } = useRpc(currentUser ? 'getMyBookingsView' : null, []);
+  const bookings = useMemo(() => view?.bookings ?? [], [view]);
+  const reviews = view?.reviews ?? NO_REVIEWS;
+  const adventures = useMemo(() => new Map((view?.trips ?? []).map((t) => [t.id, t])), [view]);
   // Departures of unpaid bookings, to tell when one filled up before the traveler paid.
-  const [departures, setDepartures] = useState<Map<string, DepartureBatch>>(new Map());
-  const [loadingBookings, setLoadingBookings] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const departures = useMemo(() => new Map((view?.departures ?? []).map((d) => [d.id, d])), [view]);
+  const loadingBookings = !view && !viewError;
+  const error = viewError && !view ? 'We couldn’t load your bookings. Check your connection and refresh the page.' : null;
   const [scope, setScope] = useState<Scope>('upcoming');
   // The row whose details are open. `undefined` until the first load picks the next trip.
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
   // Booking whose payment modal is open.
   const [payBooking, setPayBooking] = useState<Booking | null>(null);
 
-  // Summit Logbook modal state
+  // Summit Logbook: the booking being reviewed. The form keeps its own state (LogbookForm).
   const [logbookBooking, setLogbookBooking] = useState<Booking | null>(null);
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
-  const [reviewError, setReviewError] = useState<string | null>(null);
-  const v = useFormValidation(reviewFormSchema, { rating, comment });
-  const [submittingLogbook, setSubmittingLogbook] = useState(false);
+  // Counts the openings, so the form starts empty each time.
+  const [logbookOpens, setLogbookOpens] = useState(0);
+  const [logbookDirty, setLogbookDirty] = useState(false);
   // The review just posted; opens the thank-you dialog.
   const [postedReview, setPostedReview] = useState<Review | null>(null);
   const router = useRouter();
-
-  const loadData = async (userId: string) => {
-    try {
-      const [apiBookings, localBookings, revList, advList] = await Promise.all([
-        fetch(`/api/bookings?userId=${userId}`).then((r) => r.json()).catch(() => []),
-        getBookingsByUser(userId),
-        getAllReviews(),
-        // Photos and places only; the page still works without them.
-        getAllAdventures(false).catch(() => [] as Adventure[]),
-      ]);
-      const mergedMap = new Map<string, Booking>();
-      if (Array.isArray(apiBookings)) {
-        apiBookings.forEach((b: Booking) => mergedMap.set(b.id, b));
-      }
-      localBookings.forEach((b) => mergedMap.set(b.id, { ...mergedMap.get(b.id), ...b }));
-      const merged = Array.from(mergedMap.values());
-      // Unpaid bookings hold no seats (ADR-029): check their departures still have room.
-      const unpaidOn = Array.from(
-        new Set(merged.filter((b) => b.batchId && b.status !== 'cancelled' && !holdsSeats(b)).map((b) => b.batchId!))
-      );
-      const deps = await Promise.all(unpaidOn.map((id) => getDepartureBatchById(id).catch(() => null)));
-      setDepartures(new Map(deps.filter((d): d is DepartureBatch => !!d).map((d) => [d.id, d])));
-      setBookings(merged);
-      setReviews(revList);
-      setAdventures(new Map(advList.map((a) => [a.id, a])));
-    } catch {
-      setError('We couldn’t load your bookings. Check your connection and refresh the page.');
-    } finally {
-      setLoadingBookings(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!currentUser) return;
-    loadData(currentUser.id);
-  }, [currentUser]);
+  const listRef = useRef<HTMLUListElement>(null);
 
   // A trip moves to history once its day has ended in the Philippines.
   const isTripCompleted = (b: Booking) => {
@@ -181,18 +163,24 @@ export default function MyBookingsPage() {
     return b.status === 'confirmed' && isTripPast(b.date);
   };
 
-  // Soonest first, so the next trip leads.
-  const upcoming = bookings
-    .filter((b) => !isTripCompleted(b) && (b.status === 'confirmed' || b.status === 'pending'))
-    .sort((a, b) => tripDay(a.date).localeCompare(tripDay(b.date)));
-  // Most recent first.
-  const past = bookings
-    .filter((b) => isTripCompleted(b))
-    .sort((a, b) => tripDay(b.date).localeCompare(tripDay(a.date)));
-  const cancelled = bookings
-    .filter((b) => b.status === 'cancelled' && !isTripCompleted(b))
-    .sort((a, b) => tripDay(b.date).localeCompare(tripDay(a.date)));
-  const lists: Record<Scope, Booking[]> = { upcoming, past, cancelled };
+  // Sorted once per data change.
+  const lists: Record<Scope, Booking[]> = useMemo(
+    () => ({
+      // Soonest first, so the next trip leads.
+      upcoming: bookings
+        .filter((b) => !isTripCompleted(b) && (b.status === 'confirmed' || b.status === 'pending'))
+        .sort((a, b) => tripDay(a.date).localeCompare(tripDay(b.date))),
+      // Most recent first.
+      past: bookings
+        .filter((b) => isTripCompleted(b))
+        .sort((a, b) => tripDay(b.date).localeCompare(tripDay(a.date))),
+      cancelled: bookings
+        .filter((b) => b.status === 'cancelled' && !isTripCompleted(b))
+        .sort((a, b) => tripDay(b.date).localeCompare(tripDay(a.date))),
+    }),
+    [bookings]
+  );
+  const { upcoming, past } = lists;
 
   /** The room on an unpaid booking's departure, when too little is left for it. Unknown counts as enough. */
   const noRoomFor = (b: Booking): Room | null => {
@@ -204,6 +192,8 @@ export default function MyBookingsPage() {
   };
   const progress = (b: Booking) => progressOf(b, noRoomFor(b));
   const rows = lists[scope];
+  // 25 bookings a page on each tab.
+  const paged = useClientList(rows, { pageSize: ROWS_PER_PAGE, resetKey: scope });
 
   const getLogbookForBooking = (b: Booking): Review | undefined => {
     return reviews.find(
@@ -214,12 +204,12 @@ export default function MyBookingsPage() {
     );
   };
 
-  // First load: open the next trip; with nothing upcoming, start on past trips.
-  useEffect(() => {
-    if (loadingBookings || openId !== undefined) return;
+  // First load: open the next trip; with nothing upcoming, start on past trips. Set while rendering
+  // (not in an effect), so cached bookings open on the right tab in the first paint.
+  if (openId === undefined && !loadingBookings) {
     if (!upcoming.length && past.length) setScope('past');
     setOpenId(upcoming[0]?.id ?? null);
-  }, [loadingBookings]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const changeScope = (next: Scope) => {
     setScope(next);
@@ -228,42 +218,16 @@ export default function MyBookingsPage() {
   };
 
   const handleOpenLogbook = (booking: Booking) => {
+    setLogbookDirty(false);
+    setLogbookOpens((n) => n + 1);
     setLogbookBooking(booking);
-    setRating(5);
-    setComment('');
-    setReviewError(null);
-    v.reset();
   };
 
-  const handleSubmitLogbook = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setReviewError(null);
-    if (!currentUser || !logbookBooking || !v.submit()) return;
-
-    setSubmittingLogbook(true);
-    try {
-      const newReview = await createReview({
-        bookingId: logbookBooking.id,
-        adventureId: logbookBooking.adventureId,
-        adventureTitle: logbookBooking.adventureTitle,
-        userId: currentUser.id,
-        userName: currentUser.name,
-        rating,
-        comment: comment.trim(),
-        summitDate: logbookBooking.date,
-      });
-
-      setReviews((prev) => [newReview, ...prev]);
-      setLogbookBooking(null);
-      setPostedReview(newReview);
-      setComment('');
-      v.reset();
-    } catch (err) {
-      console.error(err);
-      setReviewError(ruleOrFriendlyError(err, 'We couldn’t save your review. Try again.'));
-    } finally {
-      setSubmittingLogbook(false);
-    }
+  // The new entry goes into the cached read, so the row shows it at once.
+  const logbookPosted = (review: Review) => {
+    void mutate((current) => current && { ...current, reviews: [review, ...current.reviews] }, { revalidate: false });
+    setLogbookBooking(null);
+    setPostedReview(review);
   };
 
   /** The one action a row offers, by what the traveler owes next. */
@@ -304,6 +268,12 @@ export default function MyBookingsPage() {
         ? { text: `${noLogbook} without a Summit Logbook entry yet.`, tone: 'text-muted' }
         : null
       : null;
+
+  // Fetch the payment form in the background when a booking may need it.
+  const mayPay = needPayment + inReview > 0;
+  useEffect(() => {
+    if (mayPay) void loadPaymentForm();
+  }, [mayPay]);
 
   if (loading) return <MyBookingsSkeleton />;
 
@@ -403,9 +373,11 @@ export default function MyBookingsPage() {
           ) : (
             <ul
               id="booking-rows"
-              className="divide-y divide-forest/10 overflow-hidden rounded-2xl border border-forest/10 bg-white shadow-sm"
+              ref={listRef}
+              tabIndex={-1}
+              className="divide-y divide-forest/10 overflow-hidden rounded-2xl border border-forest/10 bg-white shadow-sm focus:outline-none"
             >
-              {rows.map((b) => (
+              {paged.rows.map((b) => (
                 <BookingRow
                   key={b.id}
                   booking={b}
@@ -421,6 +393,17 @@ export default function MyBookingsPage() {
                 />
               ))}
             </ul>
+          )}
+          {!loadingBookings && rows.length > 0 && (
+            <Pagination
+              page={paged.page}
+              pageSize={paged.pageSize}
+              total={paged.total}
+              onPageChange={paged.setPage}
+              listRef={listRef}
+              noun="bookings"
+              className="mt-4"
+            />
           )}
         </div>
       </main>
@@ -444,7 +427,6 @@ export default function MyBookingsPage() {
           <PaymentForm
             key={payBooking.id}
             booking={payBooking}
-            onSubmitted={() => currentUser && loadData(currentUser.id)}
             onDone={() => setPayBooking(null)}
           />
         )}
@@ -474,76 +456,143 @@ export default function MyBookingsPage() {
         open={!!logbookBooking}
         onClose={() => setLogbookBooking(null)}
         title={logbookBooking ? `Review: ${logbookBooking.adventureTitle}` : ''}
-        dismissible={!comment.trim()}
+        dismissible={!logbookDirty}
       >
-            <form onSubmit={handleSubmitLogbook} noValidate className="space-y-4 text-sm">
-              {reviewError && (
-                <p role="alert" className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800">{reviewError}</p>
-              )}
-              <div>
-                <label className="font-semibold text-forest/75 block mb-2">
-                  Rate your experience
-                </label>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setRating(star)}
-                      aria-label={`${star} star${star > 1 ? 's' : ''}`}
-                      aria-pressed={star <= rating}
-                      className="p-1.5 rounded-lg hover:bg-amber-50 transition-colors"
-                    >
-                      <Star
-                        className={`w-6 h-6 ${
-                          star <= rating
-                            ? 'text-amber-500 fill-amber-500'
-                            : 'text-gray-300'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="review-comment" className="font-semibold text-forest block mb-1.5">
-                  Your feedback
-                </label>
-                <textarea
-                  id="review-comment"
-                  rows={4}
-                  required
-                  placeholder="Share how the trail, pace, and coordinator experience went..."
-                  value={comment}
-                  maxLength={1000}
-                  {...v.field('comment')}
-                  onChange={(e) => setComment(e.target.value)}
-                  className="w-full p-3.5 rounded-2xl border border-forest/20 bg-white text-forest focus:outline-none focus:ring-2 focus:ring-forest"
-                />
-                <FieldError {...v.errorProps('comment')} />
-                <p className="mt-1.5 text-xs text-muted">Only the BNR team sees this. It helps us improve our trips.</p>
-              </div>
-
-              <div className="sheet-actions flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setLogbookBooking(null)}
-                  className="px-4 py-2 rounded-full border border-forest/20 font-semibold text-forest"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingLogbook}
-                  className="px-5 py-2 rounded-full bg-forest hover:bg-forest-deep text-white font-semibold disabled:opacity-50"
-                >
-                  {submittingLogbook ? 'Submitting...' : 'Submit review'}
-                </button>
-              </div>
-            </form>
+        {logbookBooking && currentUser && (
+          <LogbookForm
+            key={logbookOpens}
+            booking={logbookBooking}
+            user={currentUser}
+            onCancel={() => setLogbookBooking(null)}
+            onPosted={logbookPosted}
+            onDirtyChange={setLogbookDirty}
+          />
+        )}
       </Dialog>
     </>
+  );
+}
+
+/* ── Summit Logbook form: keeps its own state, so typing re-renders only the form ── */
+
+function LogbookForm({
+  booking,
+  user,
+  onCancel,
+  onPosted,
+  onDirtyChange,
+}: {
+  booking: Booking;
+  user: { id: string; name: string };
+  onCancel: () => void;
+  onPosted: (review: Review) => void;
+  /** Told when the comment becomes empty or not, so the dialog closes on Escape only when nothing is typed. */
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const v = useFormValidation(reviewFormSchema, { rating, comment });
+  const [submitting, setSubmitting] = useState(false);
+
+  const changeComment = (next: string) => {
+    if (!next.trim() !== !comment.trim()) onDirtyChange(!!next.trim());
+    setComment(next);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReviewError(null);
+    if (!v.submit()) return;
+
+    setSubmitting(true);
+    try {
+      onPosted(
+        await createReview({
+          bookingId: booking.id,
+          adventureId: booking.adventureId,
+          adventureTitle: booking.adventureTitle,
+          userId: user.id,
+          userName: user.name,
+          rating,
+          comment: comment.trim(),
+          summitDate: booking.date,
+        })
+      );
+    } catch (err) {
+      console.error(err);
+      setReviewError(ruleOrFriendlyError(err, 'We couldn’t save your review. Try again.'));
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-4 text-sm">
+      {reviewError && (
+        <p role="alert" className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800">{reviewError}</p>
+      )}
+      <div>
+        <label className="font-semibold text-forest/75 block mb-2">
+          Rate your experience
+        </label>
+        <div className="flex items-center gap-2">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <button
+              key={star}
+              type="button"
+              onClick={() => setRating(star)}
+              aria-label={`${star} star${star > 1 ? 's' : ''}`}
+              aria-pressed={star <= rating}
+              className="p-1.5 rounded-lg hover:bg-amber-50 transition-colors"
+            >
+              <Star
+                className={`w-6 h-6 ${
+                  star <= rating
+                    ? 'text-amber-500 fill-amber-500'
+                    : 'text-gray-300'
+                }`}
+              />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="review-comment" className="font-semibold text-forest block mb-1.5">
+          Your feedback
+        </label>
+        <textarea
+          id="review-comment"
+          rows={4}
+          required
+          placeholder="Share how the trail, pace, and coordinator experience went..."
+          value={comment}
+          maxLength={1000}
+          {...v.field('comment')}
+          onChange={(e) => changeComment(e.target.value)}
+          className="w-full p-3.5 rounded-2xl border border-forest/20 bg-white text-forest focus:outline-none focus:ring-2 focus:ring-forest"
+        />
+        <FieldError {...v.errorProps('comment')} />
+        <p className="mt-1.5 text-xs text-muted">Only the BNR team sees this. It helps us improve our trips.</p>
+      </div>
+
+      <div className="sheet-actions flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-4 py-2 rounded-full border border-forest/20 font-semibold text-forest"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="px-5 py-2 rounded-full bg-forest hover:bg-forest-deep text-white font-semibold disabled:opacity-50"
+        >
+          {submitting ? 'Submitting...' : 'Submit review'}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -651,7 +700,7 @@ function BookingRow({
 }: {
   booking: Booking;
   kind: Scope;
-  adventure?: Adventure;
+  adventure?: BookedTrip;
   progress: Progress;
   open: boolean;
   onToggle: () => void;
@@ -878,18 +927,25 @@ function TripFacts({
   confirmed,
 }: {
   booking: Booking;
-  adventure?: Adventure;
+  adventure?: BookedTrip;
   kind: Scope;
   confirmed: boolean;
 }) {
   const names = booking.participantNames?.filter(Boolean) ?? [];
+  const cover = adventure?.imageUrl || FALLBACK_COVER;
   return (
     <aside className="min-w-0 space-y-4" aria-label="Trip details">
-      <img
-        src={adventure?.imageUrl || FALLBACK_COVER}
-        alt=""
-        className={`h-32 w-full rounded-xl object-cover phone:h-28 ${kind === 'upcoming' ? '' : 'opacity-80'}`}
-      />
+      {/* Resized by next/image for the box it fills, and loaded only when it is about to show. */}
+      <div className="relative h-32 w-full overflow-hidden rounded-xl phone:h-28">
+        <Image
+          src={cover}
+          alt=""
+          fill
+          sizes="(max-width: 768px) 100vw, 360px"
+          unoptimized={!canOptimize(cover)}
+          className={`object-cover ${kind === 'upcoming' ? '' : 'opacity-80'}`}
+        />
+      </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted">Date</dt>
         <dd className="font-semibold text-forest">

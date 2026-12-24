@@ -20,7 +20,7 @@ This module helps travelers prepare for a trip and helps admins manage joiners o
 
 | File | Content |
 |---|---|
-| `src/app/(member)/bookings/[id]/prep/page.tsx` | Tabs: `checklist`, `assembly`, `waiver`. Calls `POST /api/bookings/:id/waiver`. |
+| `src/app/(member)/bookings/[id]/prep/page.tsx` | Tabs: `checklist`, `assembly`, `waiver`. One read (`getBookingPrep`). Saves the waiver once, with RPC `submitWaiver`. |
 | `src/frontend/components/admin/TripLogisticsFields.tsx` | Admin fields for pickup points and the jump-off |
 | `src/app/admin/coordinators/page.tsx` | "Joiner list" page: one departure at a time (`getDepartureManifest`), waivers, check-in. A check-in shows at once and goes back, with a message, when it fails (for example offline). |
 | `src/app/api/bookings/[id]/waiver/route.ts` | `GET`, `POST` |

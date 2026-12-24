@@ -36,6 +36,9 @@ import type {
   AdventureOption,
   AdventureAdminView,
   DepartureManifest,
+  MyBookingsView,
+  BookingView,
+  BookingPrep,
 } from '@/shared/types';
 
 export class RpcError extends Error {
@@ -96,6 +99,12 @@ export const updateUserRole = (userId: string, role: UserRole) => rpc<boolean>('
 
 // --- Bookings (created through POST /api/bookings) ---
 export const getBookingById = (id: string) => rpc<Booking | null>('getBookingById', id);
+/** /my-bookings and /profile in one read: own bookings and reviews, booked trips, departures of unpaid bookings. */
+export const getMyBookingsView = () => rpc<MyBookingsView>('getMyBookingsView');
+/** /bookings/[id] and its payment page in one read: booking, trip, departure, hotline. */
+export const getBookingView = (id: string) => rpc<BookingView>('getBookingView', id);
+/** /bookings/[id]/prep in one read: the booking view and the waiver. */
+export const getBookingPrep = (id: string) => rpc<BookingPrep>('getBookingPrep', id);
 export const getAllBookings = () => rpc<Booking[]>('getAllBookings');
 export const getBookingsByUser = (userId: string) => rpc<Booking[]>('getBookingsByUser', userId);
 export const updateBookingStatus = (id: string, status: 'confirmed' | 'pending' | 'completed' | 'cancelled') =>

@@ -1,29 +1,30 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { getAllAdventures, getAllDepartureBatches } from '@/frontend/data/client';
-import { Adventure, DepartureBatch } from '@/shared/types';
+import { useRpc } from '@/frontend/data/hooks';
+import type { Adventure, DepartureBatch } from '@/shared/types';
+import { normalizeText } from '@/frontend/hooks/useClientList';
+import { todayPH, tripDay } from '@/shared/lib/tripDate';
+import SearchInput from '@/frontend/components/ui/SearchInput';
 import { useAppAuth } from '@/frontend/hooks/useAppAuth';
 import CardRow from '@/frontend/components/adventures/CardRow';
 import CardCover from '@/frontend/components/adventures/CardCover';
-import { Search, MapPin, Shield, ArrowRight, CalendarDays } from 'lucide-react';
+import { MapPin, Shield, ArrowRight, CalendarDays } from 'lucide-react';
 import { HomeSkeleton, HomeTripRowsSkeleton } from '@/frontend/components/skeletons/MemberSkeletons';
 import { Skeleton } from '@/frontend/components/ui/Skeleton';
 
 export default function HomePage() {
   const { currentUser, loading } = useAppAuth();
-  const [adventures, setAdventures] = useState<Adventure[]>([]);
-  const [loadingAdventures, setLoadingAdventures] = useState(true);
-  const [batches, setBatches] = useState<DepartureBatch[]>([]);
+  // Open trips and their departures: cached reads (also cached on the server), shown at once on a return visit.
+  const { data: trips, error: tripsError } = useRpc('getAllAdventures', [true]);
+  const { data: batches } = useRpc('getAllDepartureBatches', []);
+  const adventures = useMemo(() => trips ?? [], [trips]);
+  const loadingAdventures = !trips && !tripsError;
   const [searchTerm, setSearchTerm] = useState('');
+  // The cards follow the box when React has time, so typing never waits for them.
+  const query = useDeferredValue(searchTerm);
   const [selectedCategory, setSelectedCategory] = useState('All');
-
-  useEffect(() => {
-    getAllAdventures(true)
-      .then((data) => { setAdventures(data); setLoadingAdventures(false); })
-      .catch(() => setLoadingAdventures(false));
-  }, []);
 
   // Fixed row order; any other category follows alphabetically.
   const CATEGORY_ORDER = ['Hiking', 'Community', 'Caving'];
@@ -33,30 +34,34 @@ export default function HomePage() {
     return x.localeCompare(y);
   };
   const categories = ['All', ...Array.from(new Set(adventures.map((a) => a.category).filter(Boolean))).sort(byCategoryOrder)];
-  // If the selected category no longer has trips (e.g. admin removed them), fall back to All.
-  useEffect(() => {
-    if (selectedCategory !== 'All' && !categories.includes(selectedCategory)) setSelectedCategory('All');
-  }, [categories.join('|'), selectedCategory]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    getAllDepartureBatches().then(setBatches).catch(() => setBatches([]));
-  }, []);
+  // If the selected category no longer has trips (e.g. admin removed them), All is shown.
+  const activeCategory = categories.includes(selectedCategory) ? selectedCategory : 'All';
 
-  // Upcoming bookable departures per adventure, soonest first.
-  const today = new Date().toISOString().slice(0, 10);
-  const datesFor = (advId: string) =>
-    batches
-      .filter((b) => b.adventureId === advId && b.departureDate >= today && (b.status === 'open' || b.status === 'almost_full'))
-      .sort((x, y) => x.departureDate.localeCompare(y.departureDate));
+  // Upcoming bookable departures per adventure, soonest first. Today is the date in the Philippines.
+  const datesByTrip = useMemo(() => {
+    const today = todayPH();
+    const map = new Map<string, DepartureBatch[]>();
+    for (const b of batches ?? []) {
+      if (tripDay(b.departureDate) < today || (b.status !== 'open' && b.status !== 'almost_full')) continue;
+      const list = map.get(b.adventureId);
+      if (list) list.push(b);
+      else map.set(b.adventureId, [b]);
+    }
+    for (const list of map.values()) list.sort((x, y) => x.departureDate.localeCompare(y.departureDate));
+    return map;
+  }, [batches]);
+  const datesFor = (advId: string) => datesByTrip.get(advId) ?? [];
   const shortDate = (iso: string) =>
-    new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    new Date(tripDay(iso) + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-  const filtered = adventures.filter((adv) => {
-    const matchCat = selectedCategory === 'All' || adv.category === selectedCategory;
-    const matchSearch = !searchTerm
-      || adv.title.toLowerCase().includes(searchTerm.toLowerCase())
-      || adv.location.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchCat && matchSearch;
-  });
+  const filtered = useMemo(() => {
+    const words = normalizeText(query).split(/\s+/).filter(Boolean);
+    return adventures.filter((adv) => {
+      const matchCat = activeCategory === 'All' || adv.category === activeCategory;
+      const text = normalizeText(`${adv.title} ${adv.location}`);
+      return matchCat && words.every((w) => text.includes(w));
+    });
+  }, [adventures, activeCategory, query]);
 
   if (loading) return <HomeSkeleton />;
 
@@ -172,19 +177,14 @@ export default function HomePage() {
                 </p>
               )}
             </div>
-            <div className="relative w-full md:w-80 phone:w-full">
-              <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                inputMode="search"
-                enterKeyHint="search"
-                aria-label="Search adventures"
-                placeholder="Search mountains, trails, or destinations..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-forest/20 text-xs text-forest outline-none focus:border-forest focus:ring-2 focus:ring-forest/10"
-              />
-            </div>
+            <SearchInput
+              value={searchTerm}
+              onChange={setSearchTerm}
+              label="Search adventures"
+              placeholder="Search mountains, trails, or destinations..."
+              className="w-full md:w-80 phone:w-full"
+              inputClassName="w-full pl-10 pr-10 py-2.5 rounded-full bg-white border border-forest/20 text-xs text-forest outline-none focus:border-forest focus:ring-2 focus:ring-forest/10"
+            />
           </div>
 
           {/* Category Tabs: built from the trips that exist; hidden when there's only one category */}
@@ -194,8 +194,9 @@ export default function HomePage() {
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
+                aria-pressed={activeCategory === cat}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-                  selectedCategory === cat
+                  activeCategory === cat
                     ? 'bg-forest text-white shadow-sm'
                     : 'bg-white text-forest border border-forest/15 hover:bg-white/80'
                 }`}

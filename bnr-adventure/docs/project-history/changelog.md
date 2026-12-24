@@ -21,6 +21,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `useSession` (`src/frontend/hooks/useSession.ts`): one shared session check for every component.
 - Member shell layout `src/app/(member)/(shell)/layout.tsx`: header, sidebar and sign-in check for the seven member pages.
 - Building blocks for lists: `Pagination` (the one pager design, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput`, `useClientList`, `useDebouncedValue`, and the page sizes in `src/shared/config/pagination.ts`.
+- RPC `getMyBookingsView`, `getBookingView` and `getBookingPrep`: one read each for `/my-bookings` and `/profile`, for the voucher and payment pages, and for the prep page.
 - `useSavedTrips`: the saved trips of the signed-in user, shared by every adventure card.
 
 ### Changed
@@ -34,6 +35,16 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Adventure cards read the saved trips from one shared request. Before, every card made its own request. Saving or removing a trip shows at once and is undone if the server refuses it. A visitor who is not logged in gets a message, with no request.
 - Logging out, or any 401 response, clears all cached data in the tab. Logging in or out in another tab updates the open tabs.
 - The unread count on the bells uses SWR.
+- `/my-bookings` makes one request (`getMyBookingsView`: own bookings, own reviews, the photo and location of each booked trip, the seats of departures with unpaid bookings) in place of the bookings twice, every review and one request per departure. Each tab shows 25 bookings a page. The payment form loads only when needed, and starts downloading when a booking needs payment. The logbook form keeps its own fields, and a posted review shows at once.
+- `/profile` reads its counts and recent trips from the same cached `getMyBookingsView`, so it makes no request after `/my-bookings`.
+- `/bookings/:id` and `/bookings/:id/payment` share one read, `getBookingView` (booking, trip, departure, emergency hotline). Before, the voucher tried RPC, then REST, then asked for the trip, the departure and the settings one after another. Moving between the voucher and the payment page shows the booking at once.
+- `/bookings/:id/prep` makes one request (`getBookingPrep`) in place of five, and saves a signed waiver once, with RPC `submitWaiver`. Before, it saved the waiver again through `POST /api/bookings/:id/waiver`. A signed waiver shows at once on the voucher and `/my-bookings`.
+- A submitted receipt shows "Payment under review" at once on `/my-bookings`, the voucher and the payment page. The payment form reads the settings and the departure's seats from the shared cache, and its QR images load lazily.
+- `/home` reads trips and departures from the shared cache. Search keeps up with typing, ignores accents and matches every word.
+- `/saved` shares the saved list with the adventure cards and shows 12 trips a page. A removed trip leaves at once and comes back if the server refuses. Trip photos use `next/image`.
+- Member `/settings`: each card (profile, password, notifications, your data) keeps its own fields, so typing in one does not redraw the others. A notification switch moves at once and goes back if the save fails.
+- `/support`: own tickets come from the cache, 25 a page, and a sent inquiry joins the top of the list without a reload. FAQ search ignores accents and matches every word.
+- The Privacy Policy and Terms dialog and its text (`LegalDialog`) load only when a link is pointed at, focused or tapped.
 - `/admin` makes one request, `getDashboardSummary`, in place of six whole tables (bookings, users, receipts, departures, trips, announcements). Changing a booking status asks for the summary again, not for every table.
 - `/admin/reports` asks the server for the figures of one period (`getReportsSummary`). Export CSV asks the server for the file (`exportBookingsCsv`) only when clicked. Changing the period keeps the last figures on screen, dimmed, until the new ones arrive.
 - Dashboard and report months and days are Philippine calendar days. Before, they followed the time zone of the admin's device.
@@ -57,6 +68,8 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
+- The voucher and prep pages lost the pickup points, gear list and jump-off once a trip was closed for booking, because the public trip read returns no closed trip. The booking reads now return the trip to its traveler even when it is closed.
+- `/home` counted upcoming dates from the UTC date, so from midnight to 8 a.m. in the Philippines it still listed the previous day's departures. It now uses the date in the Philippines.
 - Adding a trip with dates: when a date failed to save, the form stayed open, and saving again made a second copy of the trip. Now the trip is kept, the dialog closes, and the page names the dates to add again.
 - `/admin/settings`: when the settings failed to load, the page showed its loading skeleton forever. Now it shows the error and a Retry button.
 - Deleting an announcement or a video, and showing or hiding a video, now show a message when the server refuses. Before, the error was not shown.
@@ -68,6 +81,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 
 ### Technical Changes
 - `optimistic(apply)` in `src/frontend/data/hooks.ts`: one set of options for optimistic writes. It builds on the data on screen, because SWR hands the optimistic function the last committed data first.
+- `src/frontend/data/bookingCache.ts` (`useBookingView`, `paymentSent`, `waiverSaved`) and `getMyBookingsView` in `src/backend/data/prisma/myBookings.ts`.
 - `setRpc` (write one cached read) and `src/frontend/data/tripCache.ts` (keep the admin trip reads in step after a write).
 - `src/frontend/components/admin/tripDraft.ts` holds the trip draft helpers, so pages can save a trip without loading `TripForm`.
 - `useUrlSearch` (`src/frontend/hooks/useUrlSearch.ts`) and `canOptimize` (`src/frontend/lib/images.ts`) are shared.

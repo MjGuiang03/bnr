@@ -113,16 +113,16 @@ Seven pages are in the route group `(shell)/`. Its `layout.tsx` mounts `AppHeade
 | Path | URL | Purpose | Data access |
 |---|---|---|---|
 | `(shell)/layout.tsx` | the seven pages below | Header, sidebar, sign-in check (`useMemberGuard`). Sends signed-out users to `/login?next=` and admins to `/admin`. | `GET /api/auth/me` through `useSession` |
-| `(shell)/home/page.tsx` | `/home` | Start page for logged-in users. Adventure rows by category. | `getAllAdventures`, `getAllDepartureBatches` |
-| `bookings/[id]/page.tsx` | `/bookings/:id` | Booking voucher and status. | `getBookingById`, `GET /api/bookings/:id` |
-| `bookings/[id]/payment/page.tsx` | `/bookings/:id/payment` | Payment instructions and receipt upload. | `getSystemConfig`, `POST /api/media/presign`, `POST /api/bookings/:id/payment` |
-| `bookings/[id]/prep/page.tsx` | `/bookings/:id/prep` | Packing checklist, assembly details, waiver form. | `getWaiverByBookingId`, `POST /api/bookings/:id/waiver` |
-| `(shell)/my-bookings/page.tsx` | `/my-bookings` | List of the user's bookings. Review ("Summit Logbook") form. | `GET /api/bookings?userId=`, `POST /api/reviews` |
-| `(shell)/saved/page.tsx` | `/saved` | Saved adventures. | `getSavedAdventureIds`, `toggleSavedAdventure` |
+| `(shell)/home/page.tsx` | `/home` | Start page for logged-in users. Adventure rows by category; search keeps up with typing. | `getAllAdventures`, `getAllDepartureBatches` (cached) |
+| `bookings/[id]/page.tsx` | `/bookings/:id` | Booking voucher and status. | `getBookingView` (booking, trip, departure and hotline in one read) |
+| `bookings/[id]/payment/page.tsx` | `/bookings/:id/payment` | Payment instructions and receipt upload (`PaymentForm`). | `getBookingView`, `getSystemConfig`, `getDepartureBatchById` (seats), `POST /api/media/presign`, `POST /api/bookings/:id/payment` |
+| `bookings/[id]/prep/page.tsx` | `/bookings/:id/prep` | Packing checklist, assembly details, waiver form. | `getBookingPrep` (`getBookingView` plus the waiver), `submitWaiver` |
+| `(shell)/my-bookings/page.tsx` | `/my-bookings` | The user's bookings by tab, 25 a page. Review ("Summit Logbook") form. The payment form loads when needed. | `getMyBookingsView`, `createReview` |
+| `(shell)/saved/page.tsx` | `/saved` | Saved adventures, 12 a page. A removed trip leaves at once. | `getAllAdventures`, `getSavedAdventureIds` (shared with the adventure cards), `toggleSavedAdventure` |
 | `(shell)/notifications/page.tsx` | `/notifications` | Notification list (`NotificationCenter`), 25 a page. | `listNotifications`, `markNotificationAsRead`, `markAllNotificationsAsRead` |
-| `(shell)/profile/page.tsx` | `/profile` | Profile summary and booking counts. | `GET /api/bookings?userId=` |
-| `(shell)/settings/page.tsx` | `/settings` | Edit profile and change password. | `updateUser`, `POST /api/auth/password` |
-| `(shell)/support/page.tsx` | `/support` | Contact details and support tickets. | `getSystemConfig`, `getAllSupportTickets`, `createSupportTicket` |
+| `(shell)/profile/page.tsx` | `/profile` | Profile summary and booking counts. | `getMyBookingsView` (shared with `/my-bookings`) |
+| `(shell)/settings/page.tsx` | `/settings` | Edit profile, change password, notification switches, download or delete the account. Each card keeps its own fields. | `updateUser`, `updateNotificationPrefs`, `POST /api/auth/password`, `POST /api/account/delete` |
+| `(shell)/support/page.tsx` | `/support` | FAQ search, contact details, inquiry form, own tickets 25 a page. | `getSystemConfig`, `getAllSupportTickets(userId)`, `createSupportTicket` |
 
 ### Root files: `src/app/`
 
@@ -190,6 +190,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `swr.tsx` | `@/frontend/data/swr` | `DataProvider` (SWR settings, mounted in the root layout) and `clearDataCache`. Clears all cached data on logout and on a 401 response. |
 | `hooks.ts` | `@/frontend/data/hooks` | `useRpc(name, args)` reads an RPC function through SWR (key `[name, ...args]`). `refreshRpc(...names)` reloads cached reads. `updateRpc(name, fn)` changes cached copies after a write. `setRpc(name, args, data)` writes one cached read. `optimistic(apply)` gives the options for an optimistic write that builds on what is on screen. |
 | `tripCache.ts` | `@/frontend/data/tripCache` | `tripSaved`, `tripDeleted`, `departuresAdded`, `departureSaved`, `departureRemoved`: keep the cached admin trip reads in step after a write. |
+| `bookingCache.ts` | `@/frontend/data/bookingCache` | `useBookingView` (the voucher and payment read), `paymentSent`, `waiverSaved`: keep the cached booking reads (`getMyBookingsView`, `getBookingView`, `getBookingPrep`) in step after a payment or a waiver. |
 
 ### `frontend/components/`
 
@@ -201,6 +202,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
 | `bookings/` | `BookingForm.tsx` (step 1 of booking: departure, joiner count, names) |
 | `notifications/` | `NotificationCenter.tsx` (the notification list of `/notifications` and `/admin/notifications`) |
+| `legal/` | `LegalModal.tsx` (`LegalLink`: opens the Privacy Policy or Terms), `LegalDialog.tsx` (the dialog, loaded when a link is pointed at, focused or tapped), `LegalText.tsx`, `ConsentCheckbox.tsx` |
 | `admin/` | `TripForm.tsx` (adventure form), `tripDraft.ts` (`TripDraft`, `tripDuration`, cleanup before saving), `AdventureMediaFields.tsx` (R2 uploads), `ColumnChart.tsx`, `LoadError.tsx`, `OfflineBanner.tsx`, `AdminTodo.tsx` |
 
 ### `frontend/hooks/`
@@ -210,7 +212,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `useSession.ts` | `useSession`: the session from `GET /api/auth/me` through SWR, shared by every component, checked at most once a minute. `useCachedProfile`: the stored profile, read without a hydration mismatch. |
 | `useAppAuth.ts` | `useAppAuth`: current user, `logout`, `updateUser`. `useMemberGuard`: sends signed-out users to `/login?next=` and admins to `/admin`. |
 | `useUnreadCount.ts` | Unread count for the bells (SWR, every 60 seconds). `notificationsChanged()` refreshes it. |
-| `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card. `toggle` shows the change at once and undoes it on error. |
+| `useSavedTrips.ts` | Saved trips of the signed-in user, shared by every card and `/saved`. `toggle` (the same function on every render) shows the change at once and undoes it on error. |
 | `useClientList.ts` | Search, filter, sort and page a list that is already in the browser. Builds the search text once per data change. Search is optional. |
 | `useDebouncedValue.ts` | The value after typing stops for 300 ms (for server search). |
 | `useUrlSearch.ts` | The query string, read without `useSearchParams`, for links that open something once (`?booking=`, `?addDates=`). |
@@ -244,6 +246,7 @@ The middleware lets only `ADMIN` users open these pages.
 | `prisma/notifications.ts`, `announcements.ts`, `waivers.ts`, `reviews.ts`, `savedAdventures.ts`, `auditLogs.ts`, `systemConfig.ts`, `supportTickets.ts`, `videos.ts` | | One domain each. |
 | `prisma/reports.ts` | | `getDashboardSummary`, `getReportsSummary`, `exportBookingsCsv`: admin figures worked out on the server. |
 | `prisma/bookingList.ts` | | `listBookings` (one page of `/admin/bookings`, tab counts in one query, text search in SQL) and `getBookingDetail`. |
+| `prisma/myBookings.ts` | | `getMyBookingsView`: a traveler's bookings, reviews, booked trips and the seats of unpaid departures, in four parallel queries. |
 
 To add a data function: write it in the matching `prisma/<domain>.ts` (the barrels re-export it), add a wrapper in `frontend/data/rpc.ts` if pages call it, then allow it in `app/api/rpc/route.ts`.
 

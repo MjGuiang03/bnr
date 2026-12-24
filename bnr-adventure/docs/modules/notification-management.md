@@ -39,7 +39,7 @@ Users get notifications on three channels:
 | `src/frontend/hooks/useUnreadCount.ts` | Shared unread count for the bells; `notificationsChanged()` refreshes them |
 | `src/frontend/components/notifications/NotificationCenter.tsx` | List (25 a page from the server), filter by type with counts, mark read, mark all read. Read marks show at once. |
 | `src/app/(member)/(shell)/notifications/page.tsx`, `src/app/admin/notifications/page.tsx` | Show `NotificationCenter` for the signed-in user |
-| `src/app/(member)/(shell)/settings/page.tsx` | Notification switches, saved on change |
+| `src/app/(member)/(shell)/settings/page.tsx` | Notification switches, saved on change. A switch moves at once and goes back if the save fails. |
 | `src/frontend/components/layout/AppHeader.tsx`, `MobileShell.tsx`, `src/app/admin/layout.tsx` | Bell with unread count |
 | `src/app/admin/announcements/page.tsx` | Publish and delete announcements, 25 a page |
 

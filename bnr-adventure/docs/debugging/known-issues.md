@@ -240,7 +240,7 @@ Severity: **High** = data loss, security, or wrong money values. **Medium** = wr
 
 **Reviews are saved two times in database mode**
 
-- **Status:** Fixed. `handleSubmitLogbook` in `src/app/(member)/(shell)/my-bookings/page.tsx` calls only RPC `createReview`. The extra `POST /api/reviews` call, kept for browser-storage mode, was removed with that mode on 2026-12-24.
+- **Status:** Fixed. The logbook form (`LogbookForm`) in `src/app/(member)/(shell)/my-bookings/page.tsx` calls only RPC `createReview`. The extra `POST /api/reviews` call, kept for browser-storage mode, was removed with that mode on 2026-12-24.
 - **Old problem:** `handleSubmitLogbook` called `createReview` (RPC, saves a row), then `POST /api/reviews` with the result (saves a second row).
 - **Verification:** Submit one review. `SELECT count(*) FROM "Review" WHERE "bookingId" = '<id>'` returns 1. Rows saved before the fix can still be duplicated; see [debugging guide](debugging-guide.md#data-consistency-checks).
 

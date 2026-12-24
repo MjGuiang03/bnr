@@ -1,6 +1,6 @@
 // Shapes of the composite reads that pages get from /api/rpc. Each carries only the fields its page
 // shows, so a page makes one small request instead of loading whole tables.
-import type { Adventure, Announcement, AuditLog, Booking, BookingWaiver, DepartureBatch, Notification, NotificationType, PaymentReceipt, User, UserRole } from './index';
+import type { Adventure, Announcement, AuditLog, Booking, BookingWaiver, DepartureBatch, Notification, NotificationType, PaymentReceipt, Review, User, UserRole } from './index';
 import type { MonthRevenue } from '@/shared/lib/revenue';
 
 /** One page of a server-paged list (ADR-034). `counts` holds the totals for the tabs or filters. */
@@ -154,4 +154,33 @@ export interface ManifestBooking extends Pick<Booking, 'id' | 'participantNames'
 /** The joiner list of one departure: its bookings that are not cancelled, newest first. */
 export interface DepartureManifest {
   bookings: ManifestBooking[];
+}
+
+/** A booked trip as /my-bookings shows it. Closed and deleted trips too: the booking is the traveler's own. */
+export type BookedTrip = Pick<Adventure, 'id' | 'imageUrl' | 'location'>;
+
+/** The seats of a departure, for an unpaid booking that holds none yet (ADR-029). */
+export type DepartureSeats = Pick<DepartureBatch, 'id' | 'maxCapacity' | 'bookedSlots' | 'status'>;
+
+/** /my-bookings and /profile in one read: the traveler's own bookings (newest first) and reviews, the booked trips, and the departures of unpaid bookings. */
+export interface MyBookingsView {
+  bookings: Booking[];
+  reviews: Review[];
+  trips: BookedTrip[];
+  departures: DepartureSeats[];
+}
+
+/** /bookings/[id] and its payment page in one read. */
+export interface BookingView {
+  booking: Booking;
+  /** The booked trip, also when it is closed for new bookings. Driver details are for staff only. */
+  adventure: Adventure | null;
+  departure: DepartureBatch | null;
+  /** The 24/7 emergency hotline from Admin → Settings. */
+  hotline: string;
+}
+
+/** /bookings/[id]/prep: the booking view and the safety waiver, if one is signed. */
+export interface BookingPrep extends BookingView {
+  waiver: BookingWaiver | null;
 }

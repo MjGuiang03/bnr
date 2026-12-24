@@ -18,8 +18,9 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | `src/frontend/components/bookings/BookingForm.tsx` | Step 1 form: departure, joiner count, names. Calls `POST /api/bookings`. |
 | `src/app/(public)/adventures/[id]/page.tsx` | Opens the booking modal. `?book=1` opens it on load. |
 | `src/app/(public)/book/[id]/page.tsx` | Old URL. Redirects to `/adventures/:id?book=1`. |
-| `src/app/(member)/bookings/[id]/page.tsx` | Voucher and status |
-| `src/app/(member)/(shell)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form |
+| `src/app/(member)/bookings/[id]/page.tsx` | Voucher and status. One read: `getBookingView`. |
+| `src/app/(member)/(shell)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form, 25 a page per tab. One read: `getMyBookingsView`. |
+| `src/frontend/data/bookingCache.ts` | After a payment or a waiver, updates the cached booking on `/my-bookings`, the voucher and the prep page |
 | `src/app/admin/bookings/page.tsx` | Admin booking list and payment review. One page at a time from the server (`listBookings`); the dialog loads `getBookingDetail`. |
 | `src/app/admin/page.tsx` | Dashboard with status change |
 | `src/app/api/bookings/route.ts` | `GET`, `POST` |
@@ -47,7 +48,8 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | GET | `/api/bookings?userId=<id>` | Self or staff |
 | GET | `/api/bookings/:id` | Owner or staff |
 | PUT | `/api/bookings/:id` | Owner (cancel only) or staff |
-| RPC | `getBookingById`, `getBookingsByUser` | Owner or staff |
+| RPC | `getBookingById`, `getBookingsByUser`, `getBookingView`, `getBookingPrep` | Owner or staff |
+| RPC | `getMyBookingsView` | User (own bookings only) |
 | RPC | `getAllBookings` | Staff |
 | RPC | `listBookings`, `getBookingDetail` | Admin |
 | RPC | `updateBookingStatus` | Owner (cancel only) or staff. Staff changes are audited. |

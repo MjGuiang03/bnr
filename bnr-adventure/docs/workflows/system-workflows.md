@@ -89,7 +89,7 @@ sequenceDiagram
 | Frontend | Resizes the image (max 1600 px, JPEG). `POST /api/media/presign` with folder `receipts`. `PUT` to the private R2 bucket. Fallback: data URL. Then `POST /api/bookings/:id/payment` with `r2Key`. |
 | Backend | `requireOwnBooking`. Validates. Refuses if already verified. `createPaymentReceipt`. |
 | Database | One transaction: lock the booking, `INSERT PaymentReceipt`, `UPDATE DepartureBatch` (take the seats if the booking holds none yet), `UPDATE Booking SET paymentStatus = 'payment_submitted'`. Then `INSERT Notification` for each admin. |
-| Result | Page shows a success state. Voucher shows "Payment under review". The booking holds its seats. |
+| Result | Page shows a success state. The voucher and `/my-bookings` show "Payment under review" at once (cached booking reads updated). The booking holds its seats. |
 | Errors | 400, 401, 403, 409, 413, 500 |
 
 ## W6. Payment verification (admin)
@@ -132,8 +132,8 @@ Refunds and transfers happen outside the application (code message: "through sup
 
 1. The traveler opens `/bookings/:id/prep` and selects the waiver tab.
 2. The traveler types the participant name, emergency contact, phone, relationship, and optional medical data.
-3. The page sends `POST /api/bookings/:id/waiver`.
-4. The server upserts `BookingWaiver` and sets `Booking.waiverSigned = true`.
+3. The page calls RPC `submitWaiver`. The signed waiver shows at once on the prep page, the voucher and `/my-bookings`.
+4. The server upserts `BookingWaiver`, sets `Booking.waiverSigned = true`, and sends the traveler the "Waiver signed" notification.
 5. On the trip day, the admin opens `/admin/coordinators` ("Joiner list").
 6. The admin selects a departure. The page loads its joiner list (RPC `getDepartureManifest`) and shows each joiner, the waiver state, and the check-in state.
 7. The admin clicks check-in. The button changes at once, and the page calls RPC `toggleBookingCheckIn`. If the call fails, the button goes back and the page shows a message.

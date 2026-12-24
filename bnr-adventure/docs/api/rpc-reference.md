@@ -65,11 +65,14 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 |---|---|---|---|
 | `getBookingsByUser` | `[userId]` | Self or staff | |
 | `getBookingById` | `[id]` | Owner or staff | |
+| `getBookingView` | `[id]` | Owner or staff | The voucher and payment read: the booking, its trip (also when closed for booking; `drivers` only for staff), its departure and the emergency hotline. Returns `BookingView`. |
+| `getBookingPrep` | `[id]` | Owner or staff | `getBookingView` plus the booking's waiver. Returns `BookingPrep`. |
+| `getMyBookingsView` | `[]` | User | The session user's bookings and reviews, `{ id, imageUrl, location }` of each booked trip, and the seats of the departures of unpaid bookings. Returns `MyBookingsView`. |
 | `updateBookingStatus` | `[id, status]` | Owner (cancel only, not when verified) or staff | Staff change: audit `Set booking <status>` |
 | `createPaymentReceipt` | `[receipt]` | Owner of `receipt.bookingId` or staff | Checks `receiptUrl` and `r2Key` with `resolveReceiptUpload` (403 on a bad value). Sets `userId` to the booking owner. Other fields are not checked. [KI-07](../debugging/known-issues.md#ki-07) |
 | `getPaymentReceiptsByBookingId` | `[bookingId]` | Owner or staff | |
 | `getWaiverByBookingId` | `[bookingId]` | Owner or staff | |
-| `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | No field validation |
+| `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | Fields checked with `waiverSchema`. Sends the traveler the "Waiver signed" notification. |
 | `getAllNotifications` | `[userId?]` | User | Own rows. Admin with no argument: all rows |
 | `listNotifications` | `[{ type?, page? }]`; `type` is `all` or a notification type | User | One page (25) of the session user's notifications, newest first, with the count of each type and the unread count. Returns `NotificationList`. |
 | `markNotificationAsRead` | `[id]` | User | Own rows only |

@@ -3,7 +3,7 @@
 import { VoucherSkeleton } from '@/frontend/components/skeletons/BookingSkeletons';
 import PickupPointsList from '@/frontend/components/adventures/PickupPointsList';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -18,75 +18,24 @@ import {
   AlertTriangle,
   UserCheck,
 } from 'lucide-react';
-import { Booking, Adventure } from '@/shared/types';
-import { getAdventureById, getBookingById, getDepartureBatchById, getSystemConfig } from '@/frontend/data/client';
+import { useSession } from '@/frontend/hooks/useSession';
+import { useBookingView } from '@/frontend/data/bookingCache';
 import { isTripToday, sortPickups, tripDay } from '@/shared/lib/tripDate';
 
 export default function SingleBookingDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [adventure, setAdventure] = useState<Adventure | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // Trip-day extras; the voucher still renders without them.
-  const [hotline, setHotline] = useState('');
-  const [coordinatorName, setCoordinatorName] = useState('');
-
+  const { user, signedOut } = useSession();
+  // Signed out: log in first, then come back here.
   useEffect(() => {
-    const userStr = localStorage.getItem('bnr-current-user');
-    if (!userStr) {
-      router.push(`/login?next=/bookings/${params.id}`);
-      return;
-    }
+    if (signedOut) router.replace(`/login?next=/bookings/${params.id}`);
+  }, [signedOut, router, params.id]);
+  // Booking, trip, departure and hotline in one cached read, shared with the payment page.
+  const { data: view, error } = useBookingView(params.id, !!user);
 
-    if (!params?.id) return;
+  if (signedOut || (!view && !error)) return <VoucherSkeleton />;
 
-    // Load booking directly or from API
-    getBookingById(params.id)
-      .then(async (b) => {
-        if (!b) {
-          // Fallback to fetch from API
-          const res = await fetch(`/api/bookings/${params.id}`);
-          if (res.ok) {
-            const data = await res.json();
-            return data as Booking;
-          }
-          return null;
-        }
-        return b;
-      })
-      .then(async (b) => {
-        if (!b) {
-          setError('Booking record not found.');
-          setLoading(false);
-          return;
-        }
-        setBooking(b);
-        if (isTripToday(b.date)) {
-          getSystemConfig().then((c) => setHotline(c.emergencyHotline)).catch(() => {});
-          if (b.batchId) {
-            getDepartureBatchById(b.batchId)
-              .then((batch) => setCoordinatorName(batch?.coordinatorName || ''))
-              .catch(() => {});
-          }
-        }
-        if (b.adventureId) {
-          const adv = await getAdventureById(b.adventureId);
-          if (adv) setAdventure(adv);
-        }
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error(err);
-        setError('Failed to load booking details.');
-        setLoading(false);
-      });
-  }, [params.id, router]);
-
-  if (loading) return <VoucherSkeleton />;
-
-  if (error || !booking) {
+  if (!view) {
     return (
       <div className="min-h-screen bg-sand flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-2xl p-8 border border-forest/15 text-center shadow-sm">
@@ -116,6 +65,12 @@ export default function SingleBookingDetailPage() {
       </div>
     );
   }
+
+  const { booking, adventure } = view;
+  // Trip-day extras: the departure's coordinator and the emergency hotline.
+  const tripToday = isTripToday(booking.date);
+  const hotline = tripToday ? view.hotline : '';
+  const coordinatorName = tripToday ? view.departure?.coordinatorName || '' : '';
 
   // One status for the whole voucher, same rules as the My bookings cards.
   const isCancelled = booking.status === 'cancelled';
