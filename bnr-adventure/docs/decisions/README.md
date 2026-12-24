@@ -47,6 +47,8 @@ Dates are given only when git or a migration name shows them. "Present in the wo
 | [ADR-026](records/ADR-026-private-bucket-for-payment-receipts.md) | Private bucket for payment receipts | Security | Accepted | Yes |
 | [ADR-027](records/ADR-027-hosting-vercel-and-neon.md) | Hosting on Vercel and Neon | Technology | Accepted | No |
 | [ADR-028](records/ADR-028-joiner-limit-from-trip-seats.md) | Joiner limit from the trip's seats | Feature | Accepted | Yes |
+| [ADR-029](records/ADR-029-seats-taken-at-payment.md) | Seats are taken when the booking is paid for | Feature | Accepted | Yes |
+| [ADR-030](records/ADR-030-private-review-feedback.md) | Reviews are private feedback for admins | Feature | Accepted | Yes |
 
 ## By category
 

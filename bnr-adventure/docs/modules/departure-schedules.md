@@ -84,10 +84,11 @@ stateDiagram-v2
 
 ### Seat rules
 
-- A booking takes one seat for each joiner.
-- A booking is refused if `bookedSlots + joiners > maxCapacity`.
+- A booking takes one seat for each joiner, but only when it is paid for: the receipt is sent, the payment is verified, or staff confirm it ([ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md)). `bookedSlots` counts these bookings only.
+- A booking is refused if `bookedSlots + joiners > maxCapacity`. Making the booking does not take seats.
+- A receipt is refused if the departure no longer has room for the booking. The first travelers to send a receipt get the seats.
 - A booking is refused if the batch status is `completed` or `cancelled`.
-- A cancellation gives back the seats.
+- A cancellation, or a rejected receipt, gives back the seats.
 - The booking price uses `batch.price`. If `batch.price` is 0, it uses `adventure.price`.
 
 ### Booking form rules (browser)
@@ -99,6 +100,8 @@ stateDiagram-v2
 ## 10. Error handling
 
 Messages from `createBooking`: `That departure no longer exists.`, `That departure is closed.`, `Only N slots left on this departure.`, `This departure is sold out.`
+
+Messages when a receipt is sent and the seats are gone (HTTP 409): `This departure filled up: other joiners paid for the last seats first. If you already sent the money, contact support.`, `Only N seats left on this departure, but this booking is for M. …`, `That departure is closed. …`
 
 ## 11. Dependencies
 

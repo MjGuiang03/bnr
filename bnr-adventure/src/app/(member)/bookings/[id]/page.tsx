@@ -14,9 +14,13 @@ import {
   MapPin,
   AlertCircle,
   PhoneCall,
+  Sun,
+  AlertTriangle,
+  UserCheck,
 } from 'lucide-react';
 import { Booking, Adventure } from '@/shared/types';
-import { getAdventureById, getBookingById } from '@/frontend/data/client';
+import { getAdventureById, getBookingById, getDepartureBatchById, getSystemConfig } from '@/frontend/data/client';
+import { isTripToday, sortPickups, tripDay } from '@/shared/lib/tripDate';
 
 export default function SingleBookingDetailPage() {
   const params = useParams<{ id: string }>();
@@ -25,6 +29,9 @@ export default function SingleBookingDetailPage() {
   const [adventure, setAdventure] = useState<Adventure | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Trip-day extras; the voucher still renders without them.
+  const [hotline, setHotline] = useState('');
+  const [coordinatorName, setCoordinatorName] = useState('');
 
   useEffect(() => {
     const userStr = localStorage.getItem('bnr-current-user');
@@ -56,6 +63,14 @@ export default function SingleBookingDetailPage() {
           return;
         }
         setBooking(b);
+        if (isTripToday(b.date)) {
+          getSystemConfig().then((c) => setHotline(c.emergencyHotline)).catch(() => {});
+          if (b.batchId) {
+            getDepartureBatchById(b.batchId)
+              .then((batch) => setCoordinatorName(batch?.coordinatorName || ''))
+              .catch(() => {});
+          }
+        }
         if (b.adventureId) {
           const adv = await getAdventureById(b.adventureId);
           if (adv) setAdventure(adv);
@@ -114,11 +129,18 @@ export default function SingleBookingDetailPage() {
     ? { label: 'Payment under review', dot: 'bg-amber-400', pill: 'bg-amber-500/20 border-amber-400 text-amber-200' }
     : { label: 'Awaiting deposit', dot: 'bg-clay', pill: 'bg-clay/25 border-clay text-white' };
 
-  const formattedDate = new Date(booking.date).toLocaleDateString('en-PH', {
+  // Trip-day mode: confirmed and departing today (Philippine time).
+  const isTripDay = isPaid && !isCancelled && isTripToday(booking.date);
+  const pickups = sortPickups(adventure?.pickupPoints ?? []);
+  const [firstPickup, nextPickup] = pickups;
+
+  // Noon UTC keeps the calendar day the same in every timezone.
+  const formattedDate = new Date(`${tripDay(booking.date)}T12:00:00Z`).toLocaleDateString('en-PH', {
     weekday: 'short',
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+    timeZone: 'Asia/Manila',
   });
 
   return (
@@ -178,6 +200,66 @@ export default function SingleBookingDetailPage() {
             )}
           </div>
 
+          {/* Trip day: what the joiner needs at pickup, first */}
+          {isTripDay && (
+            <section className="bg-clay/10 border-b border-clay/20 px-5 py-4 sm:px-6 phone:px-4 font-manrope print:hidden" aria-label="Trip day">
+              {!booking.waiverSigned && (
+                <div role="alert" className="mb-3 flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 p-3">
+                  <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0" />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold text-rose-800">Sign your waiver before pickup.</p>
+                    <p className="text-xs text-rose-700">You can’t join the trail without it.</p>
+                  </div>
+                  <Link
+                    href={`/bookings/${params.id}/prep`}
+                    className="shrink-0 text-center rounded-full bg-rose-700 hover:bg-rose-800 px-4 py-2 text-xs phone:text-sm font-semibold text-white"
+                  >
+                    Sign waiver now
+                  </Link>
+                </div>
+              )}
+
+              <p className="flex items-center gap-2 font-display text-lg font-semibold text-forest">
+                <Sun className="w-5 h-5 text-clay" aria-hidden="true" />
+                Your trip is today
+              </p>
+              <p className="mt-0.5 text-xs text-forest/70">
+                {formattedDate}
+                {coordinatorName && <> · Coordinator: {coordinatorName}</>}
+              </p>
+
+              {firstPickup && (
+                <div className="mt-3">
+                  <p className="text-xs text-muted">First pickup</p>
+                  <p className="text-sm font-semibold text-forest">
+                    {firstPickup.time && <span className="tabular-nums">{firstPickup.time} · </span>}
+                    {firstPickup.place}
+                  </p>
+                  {nextPickup && (
+                    <p className="text-xs text-forest/60 mt-0.5">
+                      Next: {nextPickup.time ? `${nextPickup.time} · ` : ''}
+                      {nextPickup.place}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                {hotline && (
+                  <a
+                    href={`tel:${hotline.replace(/[^\d+]/g, '')}`}
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-forest hover:bg-forest-deep px-4 py-2 text-xs phone:text-sm font-semibold text-white"
+                  >
+                    <PhoneCall className="w-4 h-4" /> Call hotline <span className="font-mono">{hotline}</span>
+                  </a>
+                )}
+                <p className="text-xs text-forest/70">
+                  Show this voucher at check-in. Ref <span className="font-mono font-semibold">{booking.id.slice(0, 8)}</span>
+                </p>
+              </div>
+            </section>
+          )}
+
           <div className="px-5 py-4 sm:px-6 sm:py-5 space-y-5 font-manrope phone:px-4 phone:py-4 phone:space-y-4">
             {/* Key facts */}
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 pb-4 border-b border-forest/10">
@@ -206,7 +288,9 @@ export default function SingleBookingDetailPage() {
             {/* To-do: payment + waiver */}
             {!isCancelled && (
               <section>
-                <h2 className="font-display text-base font-semibold text-forest mb-2">Before your trip</h2>
+                <h2 className="font-display text-base font-semibold text-forest mb-2">
+                  {isTripDay ? 'Trip day checklist' : 'Before your trip'}
+                </h2>
                 <ul className="divide-y divide-forest/10 rounded-2xl border border-forest/15">
                   <li className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5">
                     <div className="flex items-start gap-3">
@@ -256,6 +340,21 @@ export default function SingleBookingDetailPage() {
                       {booking.waiverSigned ? 'View checklist' : 'Sign waiver'}
                     </Link>
                   </li>
+                  {isTripDay && (
+                    <li className="flex items-start gap-3 px-4 py-2.5">
+                      {booking.checkedIn ? (
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <UserCheck className="w-5 h-5 text-forest/40 shrink-0" />
+                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-forest">Check-in</p>
+                        <p className="text-xs text-muted mt-0.5">
+                          {booking.checkedIn ? 'Checked in. Enjoy the trail!' : 'Your coordinator checks you in at pickup.'}
+                        </p>
+                      </div>
+                    </li>
+                  )}
                 </ul>
               </section>
             )}
@@ -301,8 +400,8 @@ export default function SingleBookingDetailPage() {
               </section>
             )}
 
-            {/* Coordinator note */}
-            {!isCancelled && (
+            {/* Coordinator note (the trip-day banner replaces it on the day) */}
+            {!isCancelled && !isTripDay && (
               <p className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-sand-light text-xs text-forest/80 leading-relaxed">
                 <PhoneCall className="w-4 h-4 text-clay shrink-0 mt-px" />
                 Your coordinator will text you 48 hours before departure with the meet-up point and time.

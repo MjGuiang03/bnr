@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, Clock, Edit, MapPin, Users, CheckCircle2, ListChecks, ChevronRight, Truck, Phone, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clock, Edit, MapPin, Users, CheckCircle2, ListChecks, ChevronRight, Truck, Phone, Trash2, Footprints } from 'lucide-react';
 import Dialog from '@/frontend/components/ui/Dialog';
 import { getAdventureById, getDepartureBatchesByAdventure, getAllBookings, getAllUsers, updateDepartureBatch, deleteDepartureBatch } from '@/frontend/data/client';
 import { useConfirm } from '@/frontend/components/ui/useConfirm';
@@ -262,8 +262,8 @@ export default function AdminTripDetailPage() {
         </details>
       )}
 
-      {/* Drivers and pickup points */}
-      <section className="grid gap-5 sm:grid-cols-2">
+      {/* Drivers, pickup points and jump-off */}
+      <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-2xl border border-forest/10 bg-white p-5 phone:p-4">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-forest"><Truck className="h-4 w-4" /> Drivers</h2>
           {adventure.drivers?.length ? (
@@ -302,6 +302,20 @@ export default function AdminTripDetailPage() {
             <p className="mt-2 text-xs text-muted">No pickup points yet. Add them in Edit trip.</p>
           )}
         </div>
+        <div className="rounded-2xl border border-forest/10 bg-white p-5 phone:p-4 sm:col-span-2 lg:col-span-1">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-forest"><Footprints className="h-4 w-4" /> Jump-off</h2>
+          {adventure.jumpOff?.place ? (
+            <div className="mt-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-semibold text-forest">{adventure.jumpOff.place}</p>
+                {adventure.jumpOff.time && <span className="shrink-0 text-xs font-medium text-clay">{adventure.jumpOff.time}</span>}
+              </div>
+              {adventure.jumpOff.notes && <p className="mt-0.5 whitespace-pre-line text-xs text-muted">{adventure.jumpOff.notes}</p>}
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-muted">No jump-off yet. Add it in Edit trip.</p>
+          )}
+        </div>
       </section>
 
       {/* About */}
@@ -313,7 +327,7 @@ export default function AdminTripDetailPage() {
         <div className="grid gap-5 sm:grid-cols-2">
           {[
             { icon: CheckCircle2, title: 'Inclusions', items: adventure.includes },
-            { icon: ListChecks, title: 'Requirements', items: adventure.requirements },
+            { icon: ListChecks, title: 'Packing checklist', items: adventure.requirements },
           ].map(({ icon: Icon, title, items }) => (
             <div key={title}>
               <h3 className="text-sm font-semibold text-forest">{title}</h3>

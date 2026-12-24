@@ -76,6 +76,7 @@ model Adventure {
   requirements    String[] @default([])
   drivers         Json     @default("[]") // [{ name, phone, vehicle? }], staff only
   pickupPoints    Json     @default("[]") // [{ place, time?, notes? }], shown to travelers
+  jumpOff         Json     @default("{}") // { place?, time?, notes? }, the trailhead, shown to travelers in their booking
   featured        Boolean  @default(false)
   active          Boolean  @default(true)
   coordinatorId   String
@@ -229,7 +230,8 @@ model BookingWaiver {
 
 model Review {
   id             String   @id @default(cuid())
-  bookingId      String?
+  /// One review per booking. Nullable only for old rows saved before a booking was required.
+  bookingId      String?  @unique
   adventureId    String
   adventureTitle String
   userId         String
@@ -273,6 +275,7 @@ model SystemConfig {
   mayaQrUrl          String?
   bdoQrUrl           String?
   bpiQrUrl           String?
+  enabledPaymentMethods String[] @default(["gcash"])
   depositPercentage  Int      @default(50)
   cancellationPolicy String   @default("")
   updatedAt          DateTime @updatedAt

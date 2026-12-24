@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Payment is manual. The traveler pays outside the platform with GCash, Maya, BDO, or BPI. Then the traveler uploads a receipt image and the reference number. An admin examines the receipt and verifies or rejects it.
+Payment is manual. The traveler pays outside the platform with GCash, Maya, BDO, or BPI. Then the traveler uploads a receipt image. The reference number is optional; the page reads it from the image with OCR (Tesseract, in the browser, files served from `public/tesseract`) and fills the field when it is empty. An admin examines the receipt and verifies or rejects it.
 
 Source of the manual process: `PRODUCT.md` ("Payment is via GCash or bank transfer, with proof uploaded and verified manually by admins").
 
@@ -31,8 +31,8 @@ Source of the manual process: `PRODUCT.md` ("Payment is via GCash or bank transf
 
 | Function | Behavior |
 |---|---|
-| `createPaymentReceipt(data)` | Saves the receipt with status `submitted`. Takes `userId` and `adventureTitle` from the booking. Sets booking `paymentStatus = payment_submitted`. Makes one notification for each admin. |
-| `updatePaymentReceiptStatus(id, status, reason?)` | `verified`: sets `verifiedAt`, booking `status = confirmed`, `paymentStatus = verified`, notifies the traveler. `rejected`: saves the reason, booking `paymentStatus = rejected`, notifies the traveler. |
+| `createPaymentReceipt(data)` | One transaction: saves the receipt with status `submitted`, takes the booking's seats if it holds none yet, sets booking `paymentStatus = payment_submitted`. Refuses (409) if the departure has no room left ([ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md)). Takes `userId` and `adventureTitle` from the booking. Makes one notification for each admin. |
+| `updatePaymentReceiptStatus(id, status, reason?)` | `verified`: sets `verifiedAt`, booking `status = confirmed`, `paymentStatus = verified` (takes the seats if the booking holds none), notifies the traveler. `rejected`: saves the reason, booking `paymentStatus = rejected` and seats given back (or `payment_submitted` if another receipt still waits; a verified booking stays verified), notifies the traveler. |
 | `shrinkImage(file)` (payment page) | Makes the image a JPEG with a maximum side of 1600 px and quality 0.85. |
 
 ## 5. Database dependencies
@@ -74,10 +74,10 @@ Response `201`: `{ "message": "Payment receipt submitted", "receipt": { ... } }`
 |---|---|---|
 | `amount > 0` | Server (REST) | 400 `Enter the amount, payment method, and reference number.` |
 | `paymentMethod` is `gcash`, `maya`, `bdo`, `bpi`, or `bank_transfer` | Server (REST) | Same |
-| `referenceNumber` not empty | Server (REST) and browser | Same |
+| `referenceNumber` blank, or 6 to 20 digits | Server (REST) and browser | `Use 6 to 20 digits for the reference number, or leave it blank.` |
 | `receiptUrl` not empty | Server (REST) and browser | 400 `Upload a photo or screenshot of your receipt.` |
 | Booking not already verified | Server (REST) | 409 `This booking is already paid.` |
-| File is an image, 15 MB or less (before resize) | Browser | Message in the form |
+| File is JPG, PNG or WebP, not empty, 15 MB or less (before resize), at least 200 px on each side | Browser | Message under the receipt field |
 | Upload 10 MB or less, allowed image type | Server (presign) | 413 or 400 |
 
 The server does **not** check that `amount` matches the deposit or the total. [KI-13](../debugging/known-issues.md#ki-13)
@@ -92,7 +92,7 @@ The server does **not** check that `amount` matches the deposit or the total. [K
 
 ### Payment methods
 
-The page shows only accounts that have a number in the settings. QR images come from `gcashQrUrl`, `mayaQrUrl`, `bdoQrUrl`, `bpiQrUrl`.
+The page shows only accounts that are turned on in `enabledPaymentMethods` (Admin → Settings → Payment methods offered; default GCash only) and have a number in the settings. QR images come from `gcashQrUrl`, `mayaQrUrl`, `bdoQrUrl`, `bpiQrUrl`.
 
 ### Receipt storage
 

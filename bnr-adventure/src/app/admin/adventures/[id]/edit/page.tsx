@@ -11,11 +11,11 @@ import { Adventure, durationText } from '@/shared/types';
 import { ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import { useConfirm } from '@/frontend/components/ui/useConfirm';
 
-import { adventureSchema } from '@/shared/validation';
+import { adventureSchema, withPublishRules } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
-import TripLogisticsFields, { cleanDrivers, cleanPickups } from '@/frontend/components/admin/TripLogisticsFields';
-import type { PickupPoint, TripDriver } from '@/shared/types';
+import { DriverFields, MeetupFields, cleanDrivers, cleanJumpOff, cleanPickups } from '@/frontend/components/admin/TripLogisticsFields';
+import type { JumpOff, PickupPoint, TripDriver } from '@/shared/types';
 export default function AdventureEditPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -30,6 +30,7 @@ export default function AdventureEditPage() {
   const [videoUrl, setVideoUrl] = useState('');
   const [drivers, setDrivers] = useState<TripDriver[]>([]);
   const [pickupPoints, setPickupPoints] = useState<PickupPoint[]>([]);
+  const [jumpOff, setJumpOff] = useState<JumpOff>({});
 
   const [formData, setFormData] = useState({
     title: '',
@@ -48,7 +49,10 @@ export default function AdventureEditPage() {
   });
   const splitList = (text: string) => text.split(',').map((s) => s.trim()).filter(Boolean);
   const v = useFormValidation(
-    adventureSchema.pick({ title: true, description: true, category: true, price: true, durationLabel: true, maxParticipants: true, difficulty: true, location: true, includes: true, requirements: true, drivers: true, pickupPoints: true }),
+    // An active trip needs its Packing & assembly details; a draft (not active) can skip them.
+    withPublishRules(
+      adventureSchema.pick({ title: true, description: true, category: true, price: true, durationLabel: true, maxParticipants: true, difficulty: true, location: true, includes: true, requirements: true, drivers: true, pickupPoints: true, jumpOff: true, active: true })
+    ),
     {
       ...formData,
       durationLabel: formData.duration,
@@ -56,6 +60,7 @@ export default function AdventureEditPage() {
       requirements: splitList(formData.requirements),
       drivers,
       pickupPoints,
+      jumpOff,
     }
   );
 
@@ -69,6 +74,7 @@ export default function AdventureEditPage() {
             setVideoUrl(adv.videoUrl || '');
             setDrivers(adv.drivers ?? []);
             setPickupPoints(adv.pickupPoints ?? []);
+            setJumpOff(adv.jumpOff ?? {});
             setFormData({
               title: adv.title || '',
               description: adv.description || '',
@@ -96,7 +102,7 @@ export default function AdventureEditPage() {
     if (!v.submit()) return;
     setSaving(true);
     try {
-      await updateAdventure(params.id, {
+      const saved = await updateAdventure(params.id, {
         title: formData.title,
         description: formData.description,
         imageUrl: photos[0] || formData.imageUrl,
@@ -112,9 +118,15 @@ export default function AdventureEditPage() {
         requirements: splitList(formData.requirements),
         drivers: cleanDrivers(drivers),
         pickupPoints: cleanPickups(pickupPoints),
+        jumpOff: cleanJumpOff(jumpOff),
         featured: formData.featured,
         active: formData.active,
       });
+      // The server returns null when nothing was saved (for example, a deleted trip).
+      if (!saved) {
+        setError('We couldn’t save this trip. Refresh the page and try again.');
+        return;
+      }
       router.push(`/admin/adventures/${params.id}`);
     } catch (err: any) {
       setError(ruleOrFriendlyError(err, 'We couldn’t save this adventure. Try again.'));
@@ -345,23 +357,33 @@ export default function AdventureEditPage() {
             <FieldError {...v.errorProps('includes')} />
           </div>
 
-          <div>
-            <label className="block font-medium text-forest mb-1.5">
-              Requirements (comma-separated)
-            </label>
-            <input
-              type="text"
-              value={formData.requirements}
-              {...v.field('requirements')}
-              onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
-              className="w-full rounded-xl border border-forest/20 bg-white p-3 text-sm text-forest outline-none"
-            />
-            <FieldError {...v.errorProps('requirements')} />
+          <div className="space-y-4 border-t border-forest/10 pt-5">
+            <div>
+              <p className="font-display text-base font-medium text-forest">Packing &amp; assembly</p>
+              <p className="text-xs text-muted">
+                Joiners see these in their booking. Needed while the trip is active. Untick “Active &amp; Available for Booking” to keep it as a draft.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="trip-checklist" className="block font-medium text-forest mb-1.5">
+                Packing checklist (comma-separated)
+                <span className="block text-xs font-normal text-muted">Also shown on the trip page.</span>
+              </label>
+              <input
+                id="trip-checklist"
+                type="text"
+                value={formData.requirements}
+                {...v.field('requirements')}
+                onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
+                className="w-full rounded-xl border border-forest/20 bg-white p-3 text-sm text-forest outline-none"
+              />
+              <FieldError {...v.errorProps('requirements')} />
+            </div>
+            <MeetupFields pickupPoints={pickupPoints} jumpOff={jumpOff} onPickups={setPickupPoints} onJumpOff={setJumpOff} v={v} />
           </div>
 
           <div className="border-t border-forest/10 pt-5">
-            <p className="mb-3 font-display text-base font-medium text-forest">Drivers and pickup points</p>
-            <TripLogisticsFields drivers={drivers} pickupPoints={pickupPoints} onDrivers={setDrivers} onPickups={setPickupPoints} v={v} />
+            <DriverFields drivers={drivers} onDrivers={setDrivers} v={v} />
           </div>
 
           <div className="flex items-center gap-6 pt-2 phone:flex-col phone:items-start phone:gap-0">

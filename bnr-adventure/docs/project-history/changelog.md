@@ -4,6 +4,30 @@ The project has no version tags and no release process. `package.json` shows `1.
 
 Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Changes, and Related Decisions. An empty section is left out.
 
+## [Unreleased] - working tree on 2026-12-24 (not committed)
+
+### Changed
+- A booking takes seats on its departure only when it is paid for (receipt sent, payment verified, or confirmed by staff). Unpaid bookings no longer hold seats. A rejected receipt gives the seats back ([ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md)).
+- Payment is a modal with the booking stepper (Trip details, Payment, Verification) on My bookings and in the booking modal. `/bookings/:id/payment` shows the same form.
+- My bookings is a list of rows, one per booking, with Upcoming, Past and Cancelled tabs. Each upcoming row shows its step in the booking stepper and one action. A row opens in place to show the next steps and the trip facts.
+- My bookings marks an unpaid booking whose departure no longer has enough seats for it. The row offers "See other dates" in place of "Pay deposit". The payment modal shows a warning in place of the form, and the server refuses the receipt with status 409.
+- The trip prep page (`/bookings/:id/prep`) shows the trip's own details, all set in admin: the packing checklist ("Joiners should bring"), the pickup points, the jump-off, the departure's coordinator, and the trail emergency hotline. It no longer shows fixed sample text. Checklist ticks are kept on the device.
+
+### Added
+- Jump-off details for each trip (place, time, notes) in the admin trip form and on the admin trip page.
+- Publish rule: a trip that is open for booking needs a packing checklist item, a pickup point, and the jump-off point. A draft can leave them empty. The Add adventure and edit forms check it, and the server checks it on create, when a trip is turned on, and when these details change.
+- The admin forms group the packing checklist, pickup points, and jump-off in a "Packing & assembly" section. A new trip starts with an empty checklist.
+- The "Open for booking" switch in the admin list shows an error when it fails. Before, the error was only logged.
+- The trip edit page shows an error when the server saves nothing. Before, it went back to the trip page as if the save worked.
+
+### Technical Changes
+- Migration `20261224180000_seats_for_paid_bookings_only` recounts `DepartureBatch.bookedSlots` and status.
+- Migration `20261224200000_trip_jump_off` adds `Adventure.jumpOff` (JSONB, default `{}`).
+- `src/shared/lib/seats.ts` (`holdsSeats`). `lockBooking` and `changeBooking` in `src/backend/data/prisma/bookings.ts`.
+
+### Related Decisions
+- [ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md)
+
 ## [Unreleased] - working tree on 2026-12-18 (not committed)
 
 Source: `git status` and the source files. These changes are not committed. See [KI-21](../debugging/known-issues.md#ki-21).

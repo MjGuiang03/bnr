@@ -64,7 +64,10 @@ Indexes: `User_pkey` (`id`), `User_email_key` UNIQUE (`email`).
 | `difficulty` | TEXT | No | `'Moderate'` | `Easy`, `Moderate`, or `Hard` (TypeScript type) |
 | `location` | TEXT | No | | Destination as free text |
 | `includes` | TEXT[] | Yes | `[]` | Inclusions |
-| `requirements` | TEXT[] | Yes | `[]` | Things to bring |
+| `requirements` | TEXT[] | Yes | `[]` | Things to bring ("Packing checklist" in the admin forms). Also the checklist on the trip prep page. An open trip needs at least one. |
+| `drivers` | JSONB | No | `[]` | `[{ name, phone, vehicle? }]`. Staff only: the RPC handler removes it for other users. |
+| `pickupPoints` | JSONB | No | `[]` | `[{ place, time?, notes? }]`. Shown to travelers on the trip page, the voucher, and the trip prep page. An open trip needs at least one. |
+| `jumpOff` | JSONB | No | `{}` | `{ place?, time?, notes? }`, the trailhead. Shown to travelers on the trip prep page. `{}` means not set. An open trip needs `place`. Migration `20261224200000_trip_jump_off`. |
 | `featured` | BOOLEAN | No | `false` | |
 | `active` | BOOLEAN | No | `true` | `false` hides it from travelers |
 | `coordinatorId` | TEXT | No | | User ID of the coordinator. **No foreign key.** |
@@ -83,7 +86,7 @@ Indexes: `User_pkey` (`id`), `User_email_key` UNIQUE (`email`).
 | `coordinatorId` | TEXT | No | | **No foreign key.** |
 | `coordinatorName` | TEXT | No | | Copy of the name |
 | `maxCapacity` | INTEGER | No | | Seat limit |
-| `bookedSlots` | INTEGER | No | `0` | Seats taken. Changed only by booking and cancellation. |
+| `bookedSlots` | INTEGER | No | `0` | Seats taken by paid-for bookings (`holdsSeats`, ADR-029). Changed only through booking status and payment changes. |
 | `price` | INTEGER | No | | Price for one joiner on this date |
 | `status` | TEXT | No | `'open'` | `open`, `almost_full`, `sold_out`, `completed`, `cancelled` |
 | `createdAt`, `updatedAt` | TIMESTAMP(3) | No | | |
@@ -243,6 +246,7 @@ One row only, with `id = 'default'`. `getSystemConfig` makes the row if it does 
 | `gcashName`, `gcashNumber`, `mayaName`, `mayaNumber` | TEXT | No | See schema | E-wallet accounts |
 | `bdoAccountName`, `bdoAccountNumber`, `bpiAccountName`, `bpiAccountNumber` | TEXT | No | See schema | Bank accounts |
 | `gcashQrUrl`, `mayaQrUrl`, `bdoQrUrl`, `bpiQrUrl` | TEXT | Yes | | QR images for the payment page |
+| `enabledPaymentMethods` | TEXT[] | No | `{gcash}` | Channels shown on the payment page |
 | `depositPercentage` | INTEGER | No | `50` | Deposit percent of the booking total |
 | `cancellationPolicy` | TEXT | No | `''` | Policy text |
 | `updatedAt` | TIMESTAMP(3) | No | Prisma | |

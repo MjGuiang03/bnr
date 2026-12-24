@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree, Schibsted_Grotesk } from "next/font/google";
 import MobileShell from "@/frontend/components/layout/MobileShell";
+import { Toaster } from "sonner";
 import "@/app/globals.css";
 
 // Headings and figures: Schibsted Grotesk, a sturdy grotesk with some character.
@@ -40,6 +41,15 @@ export default function RootLayout({
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <body className="font-sans antialiased bg-sand text-ink">
         <MobileShell>{children}</MobileShell>
+        {/* Short confirmations (saved trip, payment verified). On phones it sits above the tab bar. */}
+        <Toaster
+          position="bottom-center"
+          richColors
+          closeButton
+          duration={3500}
+          mobileOffset={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom, 0px))" }}
+          toastOptions={{ className: "font-sans" }}
+        />
       </body>
     </html>
   );

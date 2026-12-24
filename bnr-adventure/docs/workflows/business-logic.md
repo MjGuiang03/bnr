@@ -31,11 +31,13 @@ This document collects the business rules that the code applies. Each rule gives
 
 | Rule | Source |
 |---|---|
-| One joiner takes one seat. | `createBooking` |
-| A booking with a batch is refused if seats left < joiners. | Same |
-| A booking is refused for a batch with status `completed` or `cancelled`. | Same |
+| One joiner takes one seat. | `holdsSeats` (`src/shared/lib/seats.ts`) |
+| A booking takes its seats only when it is paid for: receipt sent, payment verified, or staff confirmed it. Unpaid, rejected and cancelled bookings hold none. [ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md) | `changeBooking` |
+| A booking with a batch is refused if seats left < joiners. It does not take seats. | `createBooking` |
+| A receipt is refused (409) if the departure no longer has room for the booking. | `createPaymentReceipt` |
+| A booking is refused for a batch with status `completed` or `cancelled`. | `createBooking` |
 | A booking without a batch does not take or check seats. | Same |
-| Cancellation gives back the seats. | `updateBookingStatus` |
+| Cancellation and receipt rejection give back the seats the booking held. | `changeBooking` |
 | `bookedSlots` cannot be set through the API. | `createDepartureBatch`, `updateDepartureBatch` |
 | Status `almost_full` at 80% or more. `sold_out` at 100%. | `batchStatus` |
 | Joiner limit for each booking: the trip's "Seats per departure" (`Adventure.maxParticipants`). The browser also limits to the seats left. [ADR-028](../decisions/records/ADR-028-joiner-limit-from-trip-seats.md) | `src/app/api/bookings/route.ts`, `src/frontend/components/bookings/BookingForm.tsx` |
@@ -71,9 +73,7 @@ stateDiagram-v2
 | Staff can set any of the 4 statuses. The code has no transition check. | `PUT /api/bookings/:id`, RPC |
 | The owner can set only `cancelled`. | Same |
 | The owner cannot cancel when `paymentStatus = verified`. Reason in code: refund or transfer goes through support. | Same |
-| A change from `cancelled` to another status does **not** take the seats again. | `updateBookingStatus` |
-
-> **CAUTION:** If staff change a cancelled booking back to `pending` or `confirmed`, the seats are not counted. The batch can then have more joiners than `bookedSlots` shows. See [KI-26](../debugging/known-issues.md#ki-26).
+| A change from `cancelled` to another status takes the seats again if the booking is paid for or staff confirm it. It fails if too few seats are left. | `updateBookingStatus` |
 
 ## Payment
 

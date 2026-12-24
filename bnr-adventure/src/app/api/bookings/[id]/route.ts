@@ -21,6 +21,16 @@ export async function PUT(request: NextRequest, props: { params: Promise<{ id: s
   if (!isStaff(r.session) && r.booking.paymentStatus === 'verified') {
     return deny('Paid bookings are cancelled through support so we can arrange a refund or transfer.');
   }
-  if (await updateBookingStatus(params.id, status)) await bookingStatusChanged(r.booking, status, r.session);
+  try {
+    if (await updateBookingStatus(params.id, status)) await bookingStatusChanged(r.booking, status, r.session);
+  } catch (error: any) {
+    // Messages thrown on purpose (not enough seats to reactivate) are safe to show; database errors are not.
+    const known = error?.message && !String(error?.name || '').startsWith('Prisma');
+    if (!known) console.error('Booking status change failed:', error);
+    return NextResponse.json(
+      { error: known ? error.message : 'We couldn’t change the booking. Try again.' },
+      { status: known ? 409 : 500 }
+    );
+  }
   return NextResponse.json({ success: true });
 }

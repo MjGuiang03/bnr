@@ -67,8 +67,7 @@ sequenceDiagram
   API->>API: requireUser, validate (1–30 names)
   API->>D: createBooking(session.id, ...)
   D->>DB: SELECT Adventure, SELECT DepartureBatch
-  D->>D: Check active, closed, seats
-  D->>DB: UPDATE DepartureBatch (bookedSlots, status)
+  D->>D: Check active, closed, seats left (no seats taken)
   D->>DB: INSERT Booking (pending, unpaid, price = unit x count)
   D-->>API: Booking
   API-->>P: 201 Booking
@@ -78,7 +77,7 @@ sequenceDiagram
 | Item | Value |
 |---|---|
 | Validation | See [booking management](../modules/booking-management.md#8-validation-rules) |
-| Result | Booking `pending`, `unpaid`. Seats taken. |
+| Result | Booking `pending`, `unpaid`. No seats taken: they are taken when the receipt is sent ([ADR-029](../decisions/records/ADR-029-seats-taken-at-payment.md)). |
 | Errors | 400, 401, 404, 409 (sold out, closed, no longer available), 500 |
 
 ## W5. Payment submission
@@ -89,8 +88,8 @@ sequenceDiagram
 | User action | Selects a method and deposit or full. Pays outside the platform. Types the reference number. Uploads a screenshot. Submits. |
 | Frontend | Resizes the image (max 1600 px, JPEG). `POST /api/media/presign` with folder `receipts`. `PUT` to the private R2 bucket. Fallback: data URL. Then `POST /api/bookings/:id/payment` with `r2Key`. |
 | Backend | `requireOwnBooking`. Validates. Refuses if already verified. `createPaymentReceipt`. |
-| Database | `INSERT PaymentReceipt`. `UPDATE Booking SET paymentStatus = 'payment_submitted'`. `INSERT Notification` for each admin. |
-| Result | Page shows a success state. Voucher shows "Payment under review". |
+| Database | One transaction: lock the booking, `INSERT PaymentReceipt`, `UPDATE DepartureBatch` (take the seats if the booking holds none yet), `UPDATE Booking SET paymentStatus = 'payment_submitted'`. Then `INSERT Notification` for each admin. |
+| Result | Page shows a success state. Voucher shows "Payment under review". The booking holds its seats. |
 | Errors | 400, 401, 403, 409, 413, 500 |
 
 ## W6. Payment verification (admin)
@@ -106,7 +105,7 @@ flowchart TD
   G --> H[Notify traveler:<br/>Payment verified, slot confirmed]
   D -- No --> I[Admin types a reason]
   I --> J[RPC updatePaymentReceiptStatus id, rejected, reason]
-  J --> K[Booking paymentStatus rejected]
+  J --> K[Booking paymentStatus rejected<br/>seats given back]
   K --> L[Notify traveler:<br/>Payment needs another look<br/>link to payment page]
   L --> M[Traveler uploads a new receipt: W5]
   E --> N[Audit log Verified payment]
@@ -123,7 +122,7 @@ The comparison with the bank or e-wallet record happens outside the application.
 | User action | Staff selects "cancel". A confirm dialog shows. |
 | Frontend | RPC `updateBookingStatus(id, 'cancelled')` |
 | Backend | `ownBooking`. Owner rules. `updateBookingStatus` transaction. Audit log for staff. |
-| Database | `SELECT Booking`. If it had a batch and was not cancelled: `UPDATE DepartureBatch` (seats back, status again). `UPDATE Booking SET status = 'cancelled'`. |
+| Database | Lock the booking. If it held seats: `UPDATE DepartureBatch` (seats back, status again). `UPDATE Booking SET status = 'cancelled'`. |
 | Result | Booking cancelled. Seats free. |
 | Errors | 403 for an owner when the booking is verified |
 

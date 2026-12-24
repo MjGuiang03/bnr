@@ -179,7 +179,7 @@ export const bookingCreated = event('bookingCreated', async (b: BookingInfo, tra
       to: [b.userId],
       type: 'booking',
       title: 'Booking received',
-      message: `Your slot for ${b.adventureTitle}${onDate(b.date)} is on hold. Upload your payment so we can confirm it.`,
+      message: `Your booking for ${b.adventureTitle}${onDate(b.date)} is saved. Seats go to joiners who pay first, so upload your payment to secure yours.`,
       linkUrl: `/bookings/${b.id}/payment`,
       dedupeKey: `booking-created:${b.id}`,
       email: 'optional',
@@ -244,13 +244,50 @@ export const bookingStatusChanged = event('bookingStatusChanged', async (before:
 
 /** A traveler sent a payment receipt. */
 export const receiptSubmitted = event('receiptSubmitted', async (r: PaymentReceipt, travelerName: string) => {
+  await notifyMany([
+    {
+      to: [r.userId],
+      type: 'payment',
+      title: 'Receipt received',
+      message: `Thanks! We got your ${peso(r.amount)} payment for ${r.adventureTitle}. We’ll check it and confirm your slot within 24 hours.`,
+      linkUrl: `/bookings/${r.bookingId}`,
+      dedupeKey: `receipt-received:${r.id}`,
+      email: 'optional',
+      topic: 'bookingUpdates',
+    },
+    {
+      to: (await adminIds()).filter((id) => id !== r.userId),
+      type: 'payment',
+      title: 'Payment receipt to review',
+      message: `${travelerName} sent ${peso(r.amount)} via ${String(r.paymentMethod).toUpperCase()} for ${r.adventureTitle}${r.referenceNumber ? ` (ref ${r.referenceNumber})` : ''}.`,
+      linkUrl: '/admin/bookings?tab=review',
+      dedupeKey: `receipt:${r.id}`,
+    },
+  ]);
+});
+
+/** A traveler signed the waiver for a booking. In-app only. */
+export const waiverSigned = event('waiverSigned', async (b: BookingInfo) => {
   await notify({
-    to: (await adminIds()).filter((id) => id !== r.userId),
-    type: 'payment',
-    title: 'Payment receipt to review',
-    message: `${travelerName} sent ${peso(r.amount)} via ${String(r.paymentMethod).toUpperCase()} for ${r.adventureTitle} (ref ${r.referenceNumber}).`,
-    linkUrl: '/admin/bookings?tab=review',
-    dedupeKey: `receipt:${r.id}`,
+    to: [b.userId],
+    type: 'booking',
+    title: 'Waiver signed',
+    message: `You’re all set for ${b.adventureTitle}${onDate(b.date)}. Your coordinator will check you in at pickup.`,
+    linkUrl: `/bookings/${b.id}`,
+    dedupeKey: `waiver-signed:${b.id}`,
+    topic: 'bookingUpdates',
+  });
+});
+
+/** A traveler posted a review. In-app only. */
+export const reviewPosted = event('reviewPosted', async (r: { id: string; userId: string; adventureTitle: string }) => {
+  await notify({
+    to: [r.userId],
+    type: 'booking',
+    title: 'Thanks for your review',
+    message: `We got your Summit Logbook entry for ${r.adventureTitle}. Our team reads every one and uses it to improve our trips.`,
+    linkUrl: '/my-bookings',
+    dedupeKey: `review-posted:${r.id}`,
   });
 });
 
@@ -261,7 +298,7 @@ export const paymentReviewed = event('paymentReviewed', async (r: PaymentReceipt
       to: [r.userId],
       type: 'payment',
       title: 'Payment verified, slot confirmed',
-      message: `Your payment for ${r.adventureTitle} (ref ${r.referenceNumber}) is verified. See you on the trail.`,
+      message: `Your payment for ${r.adventureTitle}${r.referenceNumber ? ` (ref ${r.referenceNumber})` : ''} is verified. See you on the trail.`,
       linkUrl: `/bookings/${r.bookingId}`,
       dedupeKey: `receipt-verified:${r.id}`,
       email: 'always',
@@ -343,13 +380,24 @@ export const announcementPublished = event('announcementPublished', async (a: An
 export const supportTicketCreated = event(
   'supportTicketCreated',
   async (t: { id: string; userId: string; userName: string; subject: string }) => {
-    await notify({
-      to: (await adminIds()).filter((id) => id !== t.userId),
-      type: 'support',
-      title: 'New support inquiry',
-      message: `${t.userName}: ${t.subject}`,
-      dedupeKey: `support-created:${t.id}`,
-    });
+    await notifyMany([
+      {
+        to: [t.userId],
+        type: 'support',
+        title: 'We got your message',
+        message: `Thanks for reaching out about “${t.subject}”. Our team will reply soon.`,
+        linkUrl: '/support',
+        dedupeKey: `support-received:${t.id}`,
+        email: 'optional',
+      },
+      {
+        to: (await adminIds()).filter((id) => id !== t.userId),
+        type: 'support',
+        title: 'New support inquiry',
+        message: `${t.userName}: ${t.subject}`,
+        dedupeKey: `support-created:${t.id}`,
+      },
+    ]);
   }
 );
 

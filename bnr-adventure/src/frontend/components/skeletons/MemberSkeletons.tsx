@@ -153,35 +153,45 @@ export function HomeSkeleton() {
 
 function BookingCardSkeleton() {
   return (
-    <div className="bg-white rounded-2xl border border-forest/10 p-5 sm:p-6 phone:p-4 shadow-sm">
-      <div className="flex items-start gap-4 sm:gap-5">
-        {/* Date tile */}
-        <div className="w-14 sm:w-16 shrink-0 rounded-xl bg-sand border border-forest/10 py-2 flex flex-col items-center gap-1.5">
-          <Skeleton className="h-2.5 w-7" />
-          <Skeleton className="h-6 w-8" />
-          <Skeleton className="h-2.5 w-6" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-3 phone:flex-col-reverse phone:gap-1.5">
-            <Skeleton className="h-6 w-3/5 phone:w-4/5" />
-            <Skeleton className="h-5 w-24 rounded-full shrink-0" />
-          </div>
-          <Skeleton className="mt-2 h-3 w-2/3" />
-          <div className="mt-4 pt-3 phone:mt-3 border-t border-forest/10 flex items-end justify-between gap-3">
-            <Skeleton className="h-6 w-24" />
-            <Skeleton className="h-4 w-24" />
-          </div>
-        </div>
+    <div className="flex items-center gap-4 px-5 py-4 phone:px-4">
+      <div className="w-14 shrink-0 rounded-xl bg-sand border border-forest/10 py-2 flex flex-col items-center gap-1.5">
+        <Skeleton className="h-2.5 w-7" />
+        <Skeleton className="h-6 w-8" />
+        <Skeleton className="h-2.5 w-6" />
       </div>
+      <div className="flex-1 min-w-0 space-y-2">
+        <Skeleton className="h-5 w-3/5 phone:w-4/5" />
+        <Skeleton className="h-3 w-2/5" />
+        <Skeleton className="h-4 w-64 max-w-full" />
+      </div>
+      <Skeleton className="h-8 w-28 rounded-full shrink-0 phone:hidden" />
     </div>
   );
 }
 
-/** The booking cards list on /my-bookings. */
+/** The booking rows on /my-bookings; the first one open, as the page opens the next trip. */
 export function BookingCardsSkeleton({ count = 3 }: { count?: number }) {
   return (
-    <SkeletonRegion label="Loading your bookings" className="space-y-4">
-      {repeat(count, (i) => <BookingCardSkeleton key={i} />)}
+    <SkeletonRegion
+      label="Loading your bookings"
+      className="block overflow-hidden rounded-2xl border border-forest/10 bg-white shadow-sm"
+    >
+      {/* The label span comes first, so the rows get their own divided wrapper. */}
+      <div className="divide-y divide-forest/10">
+      <div>
+        <BookingCardSkeleton />
+        <div className="grid gap-6 px-5 pb-6 pt-1 sm:pl-[5.75rem] md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] phone:px-4">
+          <div className="space-y-3">
+            {repeat(4, (i) => <Skeleton key={i} className="h-11" />)}
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-32 rounded-xl phone:h-28" />
+            <Skeleton className="h-24" />
+          </div>
+        </div>
+      </div>
+      {repeat(count - 1, (i) => <BookingCardSkeleton key={i} />)}
+      </div>
     </SkeletonRegion>
   );
 }
@@ -189,22 +199,14 @@ export function BookingCardsSkeleton({ count = 3 }: { count?: number }) {
 export function MyBookingsSkeleton() {
   return (
     <MemberShellSkeleton label="Loading your bookings">
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 phone:px-4 phone:py-4 phone:space-y-6">
-        <div className="bg-forest rounded-2xl p-6 sm:p-8 phone:hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-2.5">
-              <Skeleton tone="dark" className="h-3 w-40" />
-              <Skeleton tone="dark" className="h-9 w-56" />
-              <Skeleton tone="dark" className="h-4 w-52" />
-            </div>
-            <Skeleton tone="dark" className="h-10 w-40 rounded-full" />
-          </div>
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 phone:px-4 phone:py-4">
+        <div className="grid gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+          <Skeleton className="h-9 w-48 phone:hidden" />
+          <Skeleton className="h-10 w-80 max-w-full rounded-full md:row-span-2 phone:w-full" />
+          <Skeleton className="h-4 w-64 max-w-full" />
         </div>
-        <div className="flex gap-1 bg-white rounded-2xl p-1 border border-forest/10 w-fit shadow-sm phone:grid phone:w-full phone:grid-cols-3">
-          {repeat(3, (i) => <Skeleton key={i} className="h-8 w-28 rounded-xl phone:w-full" />)}
-        </div>
-        <div className="space-y-4">
-          {repeat(3, (i) => <BookingCardSkeleton key={i} />)}
+        <div className="mt-6 phone:mt-4">
+          <BookingCardsSkeleton />
         </div>
       </main>
     </MemberShellSkeleton>
