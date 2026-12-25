@@ -28,6 +28,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Dialog from '@/frontend/components/ui/Dialog';
+import ConnectionNotice from '@/frontend/components/ui/ConnectionNotice';
+import { registerOfflinePage } from '@/frontend/lib/offlinePage';
 import { logout } from '@/frontend/data/client';
 import { useUnreadCount } from '@/frontend/hooks/useUnreadCount';
 import { useCachedProfile } from '@/frontend/hooks/useSession';
@@ -194,8 +196,12 @@ export default function MobileShell({ children }: { children: ReactNode }) {
   const iconClass = (active: boolean) =>
     `grid h-7 w-14 place-items-center rounded-full transition-colors ${active ? 'bg-forest text-white' : ''}`;
 
+  // Installs the service worker that shows /offline.html when a page can't load without a connection.
+  useEffect(() => registerOfflinePage(), []);
+
   return (
     <div className="app" data-bar={screen.bar || undefined} data-tabs={screen.tabs || undefined}>
+      {!inAdmin && <ConnectionNotice />}
       {screen.bar && (
         <header className="app-topbar hidden phone:flex sticky top-0 z-40 items-center gap-1 bg-forest px-2 text-white">
           {screen.parent ? (

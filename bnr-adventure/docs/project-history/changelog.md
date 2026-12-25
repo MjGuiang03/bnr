@@ -30,6 +30,9 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - `useSavedTrips`: the saved trips of the signed-in user, shared by every adventure card.
 - `src/backend/data/publicPages.ts`: the reads of the server-rendered public pages, through the server cache ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
 - Metadata for each trip page (title, description, and the cover photo for link previews) and for Explore.
+- Time limit on reads: an RPC read (`get…`, `list…`) gives up after 20 s, and the session check after 15 s. The page then shows "This is taking too long. Check your connection and try again." with its retry button, and SWR retries. Writes have no limit, because a write that is cut off may still have been saved, and a receipt upload can take minutes on a slow connection.
+- `ConnectionNotice`: public and member pages say when the connection drops ("You're offline. You can still read this page, but changes won't save until you reconnect.") and when it returns. Admin pages keep `OfflineBanner`. Both use `useConnectionNotice` in `src/frontend/hooks/useOnline.ts`.
+- Offline page: `public/sw.js` is installed for every visitor (production only, `src/frontend/lib/offlinePage.ts`). When a page can't load without a connection it shows `public/offline.html`, which reloads the page by itself once the connection returns. The worker saves nothing else, so pages and data always come from the network.
 
 ### Changed
 - Receipt lists no longer carry the receipt image. Each receipt's `receiptUrl` is `/api/media/receipt?id=<id>`, so an inline receipt (up to 5 MB) loads only when someone opens it.

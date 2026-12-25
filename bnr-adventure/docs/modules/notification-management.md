@@ -29,7 +29,7 @@ Users get notifications on three channels:
 | `src/backend/services/email.ts` | `notificationEmail` template, `sendEmails` (Resend batch endpoint), `escapeHtml` |
 | `src/backend/services/push.ts` | `sendPushes` (web-push with VAPID keys), removes devices the push service reports gone |
 | `src/backend/data/prisma/pushSubscriptions.ts` | `createPushSubscription` (upsert by endpoint, max 10 devices per user), `deletePushSubscription` |
-| `public/sw.js` | Service worker: shows the push, opens the link on click, tells open tabs to refresh the bell |
+| `public/sw.js` | Service worker, installed for every visitor: shows the push, opens the link on click, tells open tabs to refresh the bell. It also shows `public/offline.html` when a page can't load without a connection |
 | `src/frontend/lib/push.ts` | `pushSupport`, `pushState`, `enablePush`, `disablePush` for this device |
 | `src/app/manifest.ts` | Web app manifest. iPhone and iPad need it (from the Home Screen) for push. |
 | `src/app/api/cron/reminders/route.ts` | Daily cron entry point. Needs `CRON_SECRET`. |

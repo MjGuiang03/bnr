@@ -26,6 +26,8 @@
 | Page shows old profile data | `bnr-current-user` is old | Log out and log in. Or remove the key. |
 | A list shows old rows for a moment | SWR shows the cached result first, then refreshes it | Expected. A full page reload clears the cache. |
 | A page shows "You're offline" | `navigator.onLine` is false, or `fetch` failed with a `TypeError` | Examine the network. See `src/frontend/lib/friendlyError.ts`. |
+| A page shows "This is taking too long" | An RPC read took more than 20 s (`READ_TIMEOUT_MS` in `src/frontend/data/rpc.ts`) | Examine the connection, then the server and database response times. |
+| The "You're offline" page (`offline.html`) shows while online | The server could not be reached at all; the service worker shows it only when the page request fails | Examine the server. In the browser, DevTools > Application > Service workers shows `sw.js`. |
 | Hover styles do not show on a touch device | Expected. `hoverOnlyWhenSupported` is on. | None |
 | Layout is different below 768 px | Expected. `phone` screen and `MobileShell`. | Test at both widths. |
 

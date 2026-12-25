@@ -204,7 +204,7 @@ The middleware lets only `ADMIN` users open these pages.
 
 | Folder | Files |
 |---|---|
-| `ui/` | `Dialog.tsx` (modal, bottom sheet on phones), `useConfirm.tsx` (replaces `window.confirm`), `DragScroll.tsx` (drag/wheel/swipe strip), `Pagination.tsx` (the one pager, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput.tsx` (search box with a clear button; Escape clears) |
+| `ui/` | `Dialog.tsx` (modal, bottom sheet on phones), `useConfirm.tsx` (replaces `window.confirm`), `DragScroll.tsx` (drag/wheel/swipe strip), `Pagination.tsx` (the one pager, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput.tsx` (search box with a clear button; Escape clears), `ConnectionNotice.tsx` (offline and back-online notice on public and member pages) |
 | `layout/` | `MobileShell.tsx` (phone shell: top bar, bottom tabs, "More" sheet), `AppHeader.tsx`, `AppSidebar.tsx`, `Footer.tsx` |
 | `auth/` | `AuthModal.tsx` (login/registration panel), `AuthCard.tsx` (frame for password pages), `EmailVerifyNotice.tsx` |
 | `adventures/` | `AdventureCard.tsx`, `AdventureCardMedia.tsx`, `CardCover.tsx`, `CardRow.tsx`, `AdventureGallery.tsx` |
@@ -226,13 +226,14 @@ The middleware lets only `ADMIN` users open these pages.
 | `useUrlSearch.ts` | The query string, read without `useSearchParams`, for links that open something once (`?booking=`, `?addDates=`, `?book=`, `?category=`). |
 | `usePhone.ts` | `usePhone`, `isPhone`, `prefersReducedMotion`. |
 | `useSheetDrag.ts` | Drag to close a bottom sheet. |
-| `useOnline.ts` | Browser online status. |
+| `useOnline.ts` | `useOnline` (browser online status) and `useConnectionNotice` (online, plus a few seconds of "back online"). |
 
 ### `frontend/lib/`
 
 | File | Purpose |
 |---|---|
 | `friendlyError.ts` | Changes errors into safe messages. |
+| `offlinePage.ts` | Installs `public/sw.js` for every visitor (production only), which shows `public/offline.html` when a page can't load. |
 | `images.ts` | `canOptimize(src)`: true when `next/image` may resize the link (hosts in `images.remotePatterns`). |
 | `idempotencyKey.ts` | Random key per form submit so retries do not duplicate bookings or receipts. |
 

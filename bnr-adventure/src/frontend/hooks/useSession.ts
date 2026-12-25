@@ -8,6 +8,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
 import type { User } from '@/shared/types';
 import { PROFILE_KEY, setCurrentUser } from '@/frontend/data/client';
+import { timeoutSignal } from '@/frontend/data/rpc';
 
 export const SESSION_KEY = '/api/auth/me';
 
@@ -39,7 +40,8 @@ export function useCachedProfile(): User | null | undefined {
 }
 
 async function fetchSession(): Promise<User | null> {
-  const res = await fetch(SESSION_KEY, { credentials: 'same-origin', cache: 'no-store' });
+  // Gives up after 15 s on a stalled connection; the stored profile keeps the page usable meanwhile.
+  const res = await fetch(SESSION_KEY, { credentials: 'same-origin', cache: 'no-store', signal: timeoutSignal(15_000) });
   if (res.status === 401) {
     setCurrentUser(null);
     return null;

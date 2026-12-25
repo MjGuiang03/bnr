@@ -4,6 +4,9 @@
 
 export const OFFLINE_MESSAGE = 'You’re offline. Check your connection and try again.';
 
+/** A read that gave up because the connection is too slow (RpcError status 408, see rpc.ts). */
+export const SLOW_MESSAGE = 'This is taking too long. Check your connection and try again.';
+
 export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 /** fetch() rejects with a TypeError when the network is down or the server can't be reached. */
@@ -23,6 +26,7 @@ export function ruleOrFriendlyError(err: unknown, fallback: string): string {
 export function friendlyError(err: unknown, fallback: string): string {
   if (isOffline() || isNetworkFailure(err)) return OFFLINE_MESSAGE;
   const status = (err as { status?: unknown } | null)?.status;
+  if (status === 408) return SLOW_MESSAGE;
   if (status === 401 || status === 403) return 'Your session has ended. Sign in again to continue.';
   if (status === 409) return 'That clashes with existing data. Check the details and try again.';
   return fallback;

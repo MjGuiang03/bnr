@@ -40,6 +40,7 @@ import type {
   BookingView,
   BookingPrep,
 } from '@/shared/types';
+import { SLOW_MESSAGE } from '@/frontend/lib/friendlyError';
 
 export class RpcError extends Error {
   constructor(message: string, public status: number) {
@@ -47,17 +48,42 @@ export class RpcError extends Error {
   }
 }
 
+/**
+ * How long a read (get… or list…) may take before it gives up. On a stalled connection the page then
+ * shows an error with a retry button instead of a spinner that never stops, and SWR retries it.
+ * Writes have no limit: a write that is cut off may still have been saved on the server, and a large
+ * receipt upload can take minutes on a slow phone connection.
+ */
+export const READ_TIMEOUT_MS = 20_000;
+
+const isTimeout = (err: unknown) => err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError');
+const tooSlow = () => new RpcError(SLOW_MESSAGE, 408);
+
+/** An AbortSignal that fires after `ms`, or undefined in a browser too old to make one. */
+export const timeoutSignal = (ms: number) =>
+  typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;
+
 export async function rpc<T>(fn: string, ...args: unknown[]): Promise<T> {
-  const res = await fetch('/api/rpc', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
-    body: JSON.stringify({ fn, args }),
-  });
+  const read = /^(get|list)/.test(fn);
+  let res: Response;
+  try {
+    res = await fetch('/api/rpc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ fn, args }),
+      signal: read ? timeoutSignal(READ_TIMEOUT_MS) : undefined,
+    });
+  } catch (err) {
+    if (isTimeout(err)) throw tooSlow();
+    throw err;
+  }
   let body: any = null;
   try {
     body = await res.json();
-  } catch {
+  } catch (err) {
+    // The limit can also run out while the answer is still arriving.
+    if (isTimeout(err)) throw tooSlow();
     /* empty or non-JSON body */
   }
   if (!res.ok) {
