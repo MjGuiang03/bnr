@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
   if (sent) {
     return (
       <AuthCard title="Check your email" subtitle={`If ${email} has an account, we sent a link to reset your password. It expires in 1 hour.`}>
-        <Link href="/login" className={buttonClass}>Back to log in</Link>
+        <Link href="/?auth=login" className={buttonClass}>Back to log in</Link>
       </AuthCard>
     );
   }

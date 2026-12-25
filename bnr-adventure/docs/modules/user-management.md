@@ -15,11 +15,11 @@ This module keeps user profiles and roles. Users edit their own profile. Admins 
 
 | File | Content |
 |---|---|
-| `src/app/(member)/profile/page.tsx` | Profile summary, booking counts |
-| `src/app/(member)/settings/page.tsx` | Edit name, change password |
-| `src/app/admin/users/page.tsx` | User list, role filter, role change, new account form |
+| `src/app/(member)/(shell)/profile/page.tsx` | Profile summary, booking counts (from the cached `getMyBookingsView`) |
+| `src/app/(member)/(shell)/settings/page.tsx` | Edit name, change password, notification switches, download or delete the account |
+| `src/app/admin/users/page.tsx` | User list (25 a page from the server, search by name or email), role filter with counts, role change, new account form |
 | `src/app/api/admin/users/route.ts` | `GET`, `POST`, `PUT` |
-| `src/backend/data/prisma/` | `getAllUsers`, `getUserById`, `getUserByEmail`, `createUser`, `updateUser`, `updateUserRole`, `getUserStats` |
+| `src/backend/data/prisma/` | `getAllUsers`, `listUsers`, `getUserById`, `getUserByEmail`, `createUser`, `updateUser`, `updateUserRole`, `getUserStats` |
 
 ## 4. Important functions
 
@@ -41,7 +41,7 @@ Table `User`. See [database schema](../database/database-schema.md#table-user).
 | GET | `/api/admin/users` | Admin | List users without passwords |
 | POST | `/api/admin/users` | Admin | Make an account with a role |
 | PUT | `/api/admin/users` | Admin | Change a role |
-| RPC | `getAllUsers` | Staff | List users |
+| RPC | `listUsers` | Admin | One page of users, with the count of each role |
 | RPC | `getUserById` | Self or staff | One user |
 | RPC | `updateUser` | Self or admin | Edit profile |
 | RPC | `updateUserRole` | Admin | Change a role, with audit log |
@@ -65,7 +65,7 @@ Table `User`. See [database schema](../database/database-schema.md#table-user).
 - Only admins make staff accounts. Registration always makes `USER`.
 - `POST /api/admin/users` writes an audit log `Created account`.
 - RPC `updateUserRole` writes an audit log `Changed user role`. `PUT /api/admin/users` does not. See [KI-24](../debugging/known-issues.md#ki-24).
-- The admin users page uses `getAllUsers` and `updateUserRole` (RPC) and `POST /api/admin/users`.
+- The admin users page uses `listUsers` and `updateUserRole` (RPC) and `POST /api/admin/users`. A role change shows at once. If the server refuses it, the old role comes back and an error message shows.
 
 ## 10. Error handling
 

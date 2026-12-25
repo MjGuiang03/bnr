@@ -1,6 +1,6 @@
 # Business logic
 
-This document collects the business rules that the code applies. Each rule gives its source. All rules are for database mode, unless the rule says a different mode.
+This document collects the business rules that the code applies. Each rule gives its source.
 
 ## Roles and access
 
@@ -41,14 +41,14 @@ This document collects the business rules that the code applies. Each rule gives
 | `bookedSlots` cannot be set through the API. | `createDepartureBatch`, `updateDepartureBatch` |
 | Status `almost_full` at 80% or more. `sold_out` at 100%. | `batchStatus` |
 | Joiner limit for each booking: the trip's "Seats per departure" (`Adventure.maxParticipants`). The browser also limits to the seats left. [ADR-028](../decisions/records/ADR-028-joiner-limit-from-trip-seats.md) | `src/app/api/bookings/route.ts`, `src/frontend/components/bookings/BookingForm.tsx` |
-| New adventure dates make batches with seats = `maxParticipants`. | `src/app/admin/adventures/page.tsx` |
+| New adventure dates make batches with seats = `maxParticipants`. If a date fails to save, the trip is kept and the page names the dates to add again. | `src/app/admin/adventures/page.tsx` |
 
 ## Scheduling
 
 | Rule | Source |
 |---|---|
-| The booking form shows batches with departure date today or later, and status not `cancelled` or `completed`. | `BookingForm.tsx` |
-| Without batches, the form asks for a date. The earliest date is tomorrow. | `BookingForm.tsx` |
+| The booking form shows batches with departure date today or later (Philippine date), and status not `cancelled` or `completed`. | `BookingForm.tsx`, `getBookableDepartures` |
+| Without batches, the form asks for a date. The earliest date is tomorrow (Philippine date). | `BookingForm.tsx` |
 | The booking `date` is the batch departure date when a batch is used. | `createBooking` |
 | No check for overlap between bookings or trips of the same user. | Not found in code |
 
@@ -96,10 +96,10 @@ stateDiagram-v2
 
 | Rule | Source |
 |---|---|
-| Announcements to `all` or `users` make one notification with `userId = 'all'`. | `createAnnouncement` |
+| An announcement is copied to the inbox of each targeted user. | `createAnnouncement` |
 | A new support ticket notifies each admin. | `createSupportTicket` |
 | Payment events notify admins or the traveler. | Payment functions |
-| A user sees own notifications and `all` notifications. Max 200. | `getAllNotifications` |
+| A user sees only their own notifications, 25 a page, newest first. | `listNotifications` |
 
 ## Reviews
 

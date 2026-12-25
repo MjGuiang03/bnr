@@ -17,7 +17,7 @@ Use option 2.
 
 - The booking form allows up to `maxParticipants` joiners. For a chosen departure, it allows the lower of `maxParticipants` and the seats left.
 - `POST /api/bookings` refuses more than `maxParticipants` names with HTTP 400 "Book up to N joiners at a time." For a departure, `createBooking` also checks the seats left.
-- Browser-storage mode only: if the server does not know the trip, the limit is 100 (the highest value of the admin form's seat field).
+- Browser-storage mode only: if the server does not know the trip, the limit is 100 (the highest value of the admin form's seat field). Browser-storage mode was removed on 2026-12-24 ([ADR-032](ADR-032-database-only.md)).
 - The Admin → Settings field and the column `SystemConfig.maxJoinersPerBooking` are removed. That column was never in a deployed migration.
 
 ## Rationale

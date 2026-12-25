@@ -2,7 +2,7 @@
 
 import { AdminSettingsSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Save,
   CheckCircle2,
@@ -11,13 +11,14 @@ import {
   Phone,
   QrCode,
 } from 'lucide-react';
-import { getSystemConfig, updateSystemConfig, createAuditLog } from '@/frontend/data/client';
+import { updateSystemConfig } from '@/frontend/data/client';
+import { useRpc } from '@/frontend/data/hooks';
+import LoadError from '@/frontend/components/admin/LoadError';
 import { SystemConfig, PaymentMethod } from '@/shared/types';
 import { systemConfigSchema, MAX_DATA_IMAGE_CHARS } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import FieldError from '@/frontend/components/ui/FieldError';
-import { ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
-import { USE_DATABASE } from '@/shared/config/features';
+import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import { nameChars, phoneChars, digitChars } from '@/frontend/lib/inputFilters';
 
 const QR_FIELDS: { field: keyof SystemConfig; label: string }[] = [
@@ -35,26 +36,37 @@ const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
 ];
 
 export default function AdminPlatformSettingsPage() {
-  const [config, setConfig] = useState<SystemConfig | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The form starts from this visit's read, not from the cache: a cached copy can be older than another
+  // admin's save, and saving it would undo their change. Not read again on focus: the form keeps its own draft.
+  const { data: saved, error, isValidating, mutate } = useRpc('getSystemConfig', [], { revalidateOnFocus: false });
+  const [started, setStarted] = useState(false);
+  if (!started && saved && !isValidating) setStarted(true);
+
+  if (!started || !saved) {
+    if (!error || isValidating) return <AdminSettingsSkeleton />;
+    return (
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 phone:px-4 phone:py-3 font-manrope">
+        <LoadError message={friendlyError(error, 'We couldn’t load the settings.')} onRetry={() => void mutate()} retrying={isValidating} />
+      </main>
+    );
+  }
+  // The saved settings go into the cache, for the next visit and the other pages that read them.
+  return <SettingsForm initial={saved} onSaved={(updated) => void mutate(updated, { revalidate: false })} />;
+}
+
+function SettingsForm({ initial, onSaved }: { initial: SystemConfig; onSaved: (updated: SystemConfig) => void }) {
+  const [config, setConfig] = useState<SystemConfig>(initial);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const v = useFormValidation(systemConfigSchema, config ?? {});
-
-  useEffect(() => {
-    getSystemConfig()
-      .then(setConfig)
-      .finally(() => setLoading(false));
-  }, []);
+  const v = useFormValidation(systemConfigSchema, config);
 
   const handleChange = (field: keyof SystemConfig, value: string | number) => {
-    setConfig((prev) => (prev ? { ...prev, [field]: value } : prev));
+    setConfig((prev) => ({ ...prev, [field]: value }));
   };
 
   const toggleMethod = (id: PaymentMethod) => {
     setConfig((prev) => {
-      if (!prev) return prev;
       const current = prev.enabledPaymentMethods ?? ['gcash'];
       const next = current.includes(id) ? current.filter((m) => m !== id) : [...current, id];
       return { ...prev, enabledPaymentMethods: next };
@@ -111,7 +123,6 @@ export default function AdminPlatformSettingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!config) return;
     setSaveError(null);
     if (!v.submit()) {
       setSaveError('Some settings need fixing. Check the fields marked in red.');
@@ -122,21 +133,9 @@ export default function AdminPlatformSettingsPage() {
     try {
       const updated = await updateSystemConfig(config);
       setConfig(updated);
+      onSaved(updated);
 
-      // With the database, the server writes the audit entry. Browser-storage mode keeps it locally.
-      if (!USE_DATABASE) {
-        const rawUser = localStorage.getItem('bnr-current-user');
-        const actor = rawUser ? JSON.parse(rawUser) : { id: 'admin', name: 'Admin User', role: 'ADMIN' };
-        await createAuditLog({
-          actorId: actor.id,
-          actorName: actor.name,
-          actorRole: actor.role,
-          action: 'Updated Platform Configuration',
-          category: 'settings',
-          targetId: 'system-config',
-          details: `Updated payment rails, hotline (${updated.emergencyHotline}), and deposit percentage (${updated.depositPercentage}%).`,
-        });
-      }
+      // The server writes the audit entry (updateSystemConfig in src/app/api/rpc/route.ts).
 
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 4000);
@@ -146,8 +145,6 @@ export default function AdminPlatformSettingsPage() {
       setSaving(false);
     }
   };
-
-  if (loading || !config) return <AdminSettingsSkeleton />;
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
@@ -443,7 +440,9 @@ export default function AdminPlatformSettingsPage() {
                     <p className="text-sm font-medium text-forest">{label}</p>
                     <div className="aspect-square rounded-xl border-2 border-dashed border-forest/20 bg-white grid place-items-center overflow-hidden">
                       {url ? (
-                        <img src={url} alt={`${label} QR code`} className="w-full h-full object-contain p-2" />
+                        // A plain img: without R2 the QR is an inline data: link, which next/image cannot optimize.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={url} alt={`${label} QR code`} loading="lazy" decoding="async" className="w-full h-full object-contain p-2" />
                       ) : (
                         <QrCode className="w-10 h-10 text-forest/25" />
                       )}

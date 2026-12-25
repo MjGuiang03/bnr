@@ -42,8 +42,8 @@ Exception: `/api/media/presign` and `DELETE /api/media` return `error.message` o
 
 | Layer | Behavior |
 |---|---|
-| `rpc()` in `src/frontend/data/rpc.ts` | Throws `RpcError(message, status)`. On 401, clears the cached profile. |
-| `friendlyError(err, fallback)` | Offline or network failure: offline message. 401 or 403: `Your session has ended. Sign in again to continue.` 409: conflict message. Other: `fallback`. |
+| `rpc()` in `src/frontend/data/rpc.ts` | Throws `RpcError(message, status)`. On 401, clears the cached profile. A read (`get…`, `list…`) that takes longer than 20 s (`READ_TIMEOUT_MS`) throws `RpcError` with status 408 and the slow-connection message. Writes have no time limit. |
+| `friendlyError(err, fallback)` | Offline or network failure: offline message. 408: `This is taking too long. Check your connection and try again.` 401 or 403: `Your session has ended. Sign in again to continue.` 409: conflict message. Other: `fallback`. |
 | `LoadError` component | Shows a retry state for a page that could not load. |
 | `src/app/error.tsx` | Next.js error boundary for page errors. |
 | `src/app/not-found.tsx` | 404 page. |

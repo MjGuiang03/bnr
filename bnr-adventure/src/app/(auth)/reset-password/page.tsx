@@ -52,7 +52,7 @@ export default function ResetPasswordPage() {
   if (done) {
     return (
       <AuthCard title="Password changed" subtitle="You can now log in with your new password.">
-        <Link href="/login" className={buttonClass}>Log in</Link>
+        <Link href="/?auth=login" className={buttonClass}>Log in</Link>
       </AuthCard>
     );
   }

@@ -9,7 +9,6 @@ Each problem has an entry in [known issues](../debugging/known-issues.md).
 | Priority | Problem | KI |
 |---|---|---|
 | 1 | Commit the working tree, including migrations | KI-21 |
-| 1 | Reviews saved two times in database mode | KI-25 |
 | 1 | Reactivated cancelled booking does not take seats | KI-26 |
 | 2 | Possible overbooking under parallel requests | KI-15 |
 | 2 | RPC skips REST validation | KI-07 |
@@ -31,7 +30,6 @@ Each problem has an entry in [known issues](../debugging/known-issues.md).
 
 | Item | Description |
 |---|---|
-| Two data implementations | Every data function exists in `src/shared/localStore/` and `src/backend/data/prisma/`. They differ. Recommendation (2026-12-18): remove browser-storage mode and use database mode only. Waiting for the developer (ADR-002). |
 | REST and RPC overlap | Bookings, payments, waivers, and reviews have both paths with different rules. |
 | Validation by hand | Each route validates in its own way. No shared schema. |
 | `any` types | Many `any` casts in the data facades and pages. |
@@ -43,7 +41,6 @@ Each problem has an entry in [known issues](../debugging/known-issues.md).
 - Move all input validation into `src/backend/data/prisma/`, or use a schema library in one place. (`zod` is already declared.)
 - Read the role from the database for admin actions, or add a session version.
 - Add rate limits for login, register, forgot-password, and send-verification.
-- Remove the plain-text password branch from the login route in database mode.
 - Limit `images.remotePatterns` to known hosts.
 - Move old receipts from the public bucket to the private bucket (ADR-026 covers new receipts only).
 - Return only general messages from the media routes.
@@ -61,7 +58,7 @@ Each problem has an entry in [known issues](../debugging/known-issues.md).
 
 - Reports and the dashboard load all bookings into the browser. Add server-side summary queries when the data grows.
 - Add indexes for frequent filters: `DepartureBatch.adventureId`, `PaymentReceipt.bookingId`, `PaymentReceipt.status`, `Review.adventureId`. Measure first.
-- Use the in-memory cache (`src/shared/lib/cache.ts`) or HTTP caching for public reads in database mode. It is used only in browser-storage mode now.
+- Cache public reads (trips, videos, settings) on the server.
 
 ## F. Recommendations: features
 

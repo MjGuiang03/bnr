@@ -15,12 +15,13 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 
 | File | Content |
 |---|---|
-| `src/frontend/components/bookings/BookingForm.tsx` | Step 1 form: departure, joiner count, names. Calls `POST /api/bookings`. |
-| `src/app/(public)/adventures/[id]/page.tsx` | Opens the booking modal. `?book=1` opens it on load. |
-| `src/app/(public)/book/[id]/page.tsx` | Old URL. Redirects to `/adventures/:id?book=1`. |
-| `src/app/(member)/bookings/[id]/page.tsx` | Voucher and status |
-| `src/app/(member)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form |
-| `src/app/admin/bookings/page.tsx` | Admin booking list and payment review |
+| `src/frontend/components/bookings/BookingForm.tsx` | Step 1 form: departure, joiner count, names. Calls `POST /api/bookings`. Loads when the booking modal first opens. Shows the departures the page read on the server, then asks for them again. |
+| `src/app/(public)/adventures/[id]/TripBooking.tsx` | Opens the booking modal. `?book=1` opens it on load. |
+| (no file) `/book/:id` | Old URL. `next.config.js` redirects it to `/adventures/:id?book=1`. |
+| `src/app/(member)/bookings/[id]/page.tsx` | Voucher and status. One read: `getBookingView`. |
+| `src/app/(member)/(shell)/my-bookings/page.tsx` | Upcoming bookings, trip history, review form, 25 a page per tab. One read: `getMyBookingsView`. |
+| `src/frontend/data/bookingCache.ts` | After a payment or a waiver, updates the cached booking on `/my-bookings`, the voucher and the prep page |
+| `src/app/admin/bookings/page.tsx` | Admin booking list and payment review. One page at a time from the server (`listBookings`); the dialog loads `getBookingDetail`. |
 | `src/app/admin/page.tsx` | Dashboard with status change |
 | `src/app/api/bookings/route.ts` | `GET`, `POST` |
 | `src/app/api/bookings/[id]/route.ts` | `GET`, `PUT` |
@@ -47,8 +48,9 @@ A booking is a reservation by one user for one adventure, for one or more joiner
 | GET | `/api/bookings?userId=<id>` | Self or staff |
 | GET | `/api/bookings/:id` | Owner or staff |
 | PUT | `/api/bookings/:id` | Owner (cancel only) or staff |
-| RPC | `getBookingById`, `getBookingsByUser` | Owner or staff |
-| RPC | `getAllBookings` | Staff |
+| RPC | `getBookingById`, `getBookingsByUser`, `getBookingView`, `getBookingPrep` | Owner or staff |
+| RPC | `getMyBookingsView` | User (own bookings only) |
+| RPC | `listBookings`, `getBookingDetail` | Admin |
 | RPC | `updateBookingStatus` | Owner (cancel only) or staff. Staff changes are audited. |
 
 Details: [API reference](../api/api-reference.md#bookings).
@@ -66,7 +68,7 @@ Details: [API reference](../api/api-reference.md#bookings).
 }
 ```
 
-The browser also sends `userId`, `adventureTitle`, `participantCount`, and `price`. The server ignores them in database mode. It uses the session user and calculates the price.
+The browser also sends `userId`, `adventureTitle`, `participantCount`, and `price`. The server ignores them. It uses the session user and calculates the price.
 
 Response `201`: the `Booking` object.
 
@@ -143,7 +145,6 @@ A booking is "completed" in `my-bookings` if `status = completed`, or if `status
 
 ## 12. Known limitations
 
-- Browser-storage mode uses a different `createBooking`. It sets `confirmed` at once, ignores capacity, and does not set `paymentStatus`. [KI-01](../debugging/known-issues.md#ki-01)
 - No booking delete function.
 - No notification to the traveler when the booking is made. Only payment events make notifications.
 - `completed` is not set automatically.

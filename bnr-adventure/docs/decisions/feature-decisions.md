@@ -11,6 +11,7 @@
 | [ADR-021](records/ADR-021-upload-size-limits.md) | 100 MB video, 10 MB image | Accepted |
 | [ADR-025](records/ADR-025-admin-configurable-joiner-limit.md) | Admin sets the joiner limit in Settings | Superseded by ADR-028 |
 | [ADR-028](records/ADR-028-joiner-limit-from-trip-seats.md) | Joiner limit = the trip's "Seats per departure" | Accepted |
+| [ADR-034](records/ADR-034-hybrid-pagination-one-pager.md) | Server paging for the big lists, browser paging for the rest, one pager design | Accepted |
 
 ## Business rules with no record
 

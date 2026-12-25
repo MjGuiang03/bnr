@@ -1,17 +1,22 @@
 # Data flow
 
-## Database mode (`NEXT_PUBLIC_USE_DATABASE=true`)
+## Pages and the database
 
 ```mermaid
 flowchart LR
   subgraph Browser
     Page --> DBTS[src/frontend/data/client.ts]
+    Page --> HOOKS[src/frontend/data/hooks.ts<br/>SWR cache in memory]
+    HOOKS --> DBTS
     DBTS --> REM[src/frontend/data/rpc.ts]
     Page --> F[fetch REST]
     REM --> CACHE[(localStorage<br/>bnr-current-user<br/>display only)]
   end
   REM -->|POST /api/rpc| RPC[api/rpc/route.ts]
   F -->|/api/bookings, /api/auth, ...| REST[REST routes]
+  SPAGE[Public pages /, /adventures,<br/>/adventures/:id<br/>rendered on the server] --> PUB[src/backend/data/publicPages.ts]
+  PUB --> CACHED[src/backend/data/cached.ts<br/>Next.js data cache]
+  CACHED --> DATA
   RPC --> DATA[src/backend/data/index.ts]
   REST --> DATA
   DATA --> PRISMA[src/backend/data/prisma/]
@@ -20,65 +25,38 @@ flowchart LR
 
 - One source of truth: PostgreSQL.
 - The browser keeps only the user profile in `localStorage` (`bnr-current-user`). It is for display. The server never trusts it.
+- SWR keeps the results of reads in memory for the open tab. It shows them at once and refreshes them in the background. Logout and any 401 response clear it ([ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)).
 - The cookie `bnr-token` carries the identity on each request.
-
-## Browser-storage mode (`NEXT_PUBLIC_USE_DATABASE=false`)
-
-```mermaid
-flowchart LR
-  subgraph Browser
-    Page --> DBTS[src/frontend/data/client.ts]
-    DBTS --> LOCB[src/shared/localStore/index.ts<br/>in the browser]
-    LOCB --> LS[(localStorage<br/>bnr-* keys)]
-    Page --> F[fetch REST]
-  end
-  F -->|/api/auth, /api/bookings, ...| REST[REST routes]
-  REST --> DATA[src/backend/data/index.ts]
-  DATA --> LOCS[src/shared/localStore/index.ts<br/>on the server]
-  LOCS --> MEM[(Server memory<br/>globalThis.__bnrMemoryStore)]
-```
-
-There are **two copies** of the data:
-
-| Copy | Location | Lifetime | Who writes it |
-|---|---|---|---|
-| Browser copy | `localStorage` of each browser | Until the user clears the browser | Pages through `src/frontend/data/client.ts` |
-| Server copy | `globalThis.__bnrMemoryStore` in the Node.js process | Until the server restarts. Each server instance has its own copy. | REST routes through `src/backend/data/index.ts` |
-
-The two copies start from the same demo data in `src/shared/localStore/index.ts`. After that, they change separately.
-
-### How pages keep the copies close
-
-Some pages write to both copies:
-
-| Page | Browser write | Server write |
-|---|---|---|
-| `BookingForm.tsx` | `upsertBookingLocal`, `updateDepartureBatch` (seats) | `POST /api/bookings` |
-| Payment page | `createPaymentReceipt` (local) | `POST /api/bookings/:id/payment` |
-| My bookings (review) | `createReview` (local) | `POST /api/reviews` |
-
-### Effects
-
-- Login and registration use the server copy. A user made by registration exists only in server memory. After a server restart, the user cannot log in.
-- The admin pages read the browser copy. An admin in a different browser does not see the data.
-- The server's `createBooking` in `db.local.ts` sets `status = 'confirmed'` at once. It does not check seats.
-
-See [KI-01](../debugging/known-issues.md#ki-01).
-
-> **WARNING:** Do not use browser-storage mode for real users. Access control in this mode is in the browser only.
+- The public pages `/`, `/adventures` and `/adventures/:id` read on the server, through the server cache, and are sent as HTML. The HTML is kept and made again at most every 5 minutes, or at once when a write drops a cache tag ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
 
 ## Data that each page reads
 
 | Page | Data |
 |---|---|
-| `/` | Adventures (active), landing videos |
-| `/home` | Adventures, all departure batches |
-| `/adventures/:id` | One adventure, its adventure videos, its batches (in the booking form) |
-| `/bookings/:id/payment` | Booking, adventure, system config |
-| `/my-bookings` | Own bookings, all reviews |
-| `/notifications` | Own and `all` notifications |
-| `/admin` | Adventures, bookings, users, announcements, receipts, batches |
-| `/admin/reports` | Adventures, bookings, users, batches |
+| `/` | Adventures (active), landing videos, read on the server |
+| `/adventures` | Adventures (active), read on the server |
+| `/home` | `getAllAdventures(true)`, `getAllDepartureBatches` (both cached on the server) |
+| `/adventures/:id` | One adventure, its adventure videos and its bookable batches, read on the server. The booking form asks for the batches again (`getDepartureBatchesByAdventure`). A closed trip: `getAdventureById` and `getAllVideos` in the browser (staff preview). |
+| `/bookings/:id`, `/bookings/:id/payment` | `getBookingView(id)`: the booking, its trip, its departure, the emergency hotline. The payment form also reads `getSystemConfig` and, for a booking that holds no seats yet, `getDepartureBatchById` |
+| `/bookings/:id/prep` | `getBookingPrep(id)`: `getBookingView` plus the waiver |
+| `/my-bookings`, `/profile` | `getMyBookingsView`: own bookings, own reviews, the photo and location of each booked trip, the seats of departures with unpaid bookings |
+| `/saved` | `getAllAdventures(true)`, `getSavedAdventureIds` (shared with the adventure cards) |
+| `/support` | `getSystemConfig`, `getAllSupportTickets(userId)` |
+| `/notifications`, `/admin/notifications` | `listNotifications({ type, page })`: 25 of the user's own notifications, the count of each type, the unread count |
+| `/admin` | `getDashboardSummary`: counts, revenue, attention items, the next 8 departures, 6 recent bookings, 4 trips, 3 announcements |
+| `/admin/reports` | `getReportsSummary(range)`; `exportBookingsCsv(range)` on Export |
+| `/admin/bookings` | `listBookings({ tab, q, page })`: 25 rows, tab counts, verified revenue; `getBookingDetail(id)` when a booking opens |
+| `/admin/users` | `listUsers({ role, q, page })`: 25 users, the count of each role |
+| `/admin/adventures` | `getAllAdventures(false)`, `getAllDepartureBatches`, `getStaffOptions` (id, name and role of admins and coordinators) |
+| `/admin/adventures/:id` | `getAdventureAdminView(id)`: the trip, its departures, its bookings with contacts |
+| `/admin/adventures/:id/edit` | `getAdventureById(id)`, shared with the trip page |
+| `/admin/coordinators` | `getAllDepartureBatches` (shared with `/admin/adventures`), then `getDepartureManifest(batchId)` for the chosen departure |
+| `/admin/videos` | `getAllVideos()`; `getAdventureOptions()` when the add form opens |
+| `/admin/announcements` | `getAllAnnouncements()`, paged in the browser |
+| `/admin/feedback` | `getAllReviews()`, paged in the browser |
+| `/admin/support` | `getAllSupportTickets()`, paged in the browser |
+| `/admin/settings` | `getSystemConfig()`, read again each time the page opens |
+| `/admin/audit-logs` | `listAuditLogs({ category, q, page })`: 25 entries; `exportAuditLogsCsv({ category, q })` on Export |
 
 ## Data copied between records
 

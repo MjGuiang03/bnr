@@ -29,18 +29,19 @@ Users get notifications on three channels:
 | `src/backend/services/email.ts` | `notificationEmail` template, `sendEmails` (Resend batch endpoint), `escapeHtml` |
 | `src/backend/services/push.ts` | `sendPushes` (web-push with VAPID keys), removes devices the push service reports gone |
 | `src/backend/data/prisma/pushSubscriptions.ts` | `createPushSubscription` (upsert by endpoint, max 10 devices per user), `deletePushSubscription` |
-| `public/sw.js` | Service worker: shows the push, opens the link on click, tells open tabs to refresh the bell |
+| `public/sw.js` | Service worker, installed for every visitor: shows the push, opens the link on click, tells open tabs to refresh the bell. It also shows `public/offline.html` when a page can't load without a connection |
 | `src/frontend/lib/push.ts` | `pushSupport`, `pushState`, `enablePush`, `disablePush` for this device |
 | `src/app/manifest.ts` | Web app manifest. iPhone and iPad need it (from the Home Screen) for push. |
 | `src/app/api/cron/reminders/route.ts` | Daily cron entry point. Needs `CRON_SECRET`. |
 | `vercel.json` | Runs the cron at `0 0 * * *` (08:00 Manila time) |
-| `src/backend/data/prisma/notifications.ts` | `getAllNotifications`, `getNotificationById`, `markNotificationAsRead`, `markAllNotificationsAsRead`, `getUnreadNotificationCount` |
+| `src/backend/data/prisma/notifications.ts` | `listNotifications`, `getNotificationById`, `markNotificationAsRead`, `markAllNotificationsAsRead`, `getUnreadNotificationCount` |
 | `src/backend/data/prisma/users.ts` | `updateNotificationPrefs` |
 | `src/frontend/hooks/useUnreadCount.ts` | Shared unread count for the bells; `notificationsChanged()` refreshes them |
-| `src/app/(member)/notifications/page.tsx` | List, filter by type, mark read, mark all read |
-| `src/app/(member)/settings/page.tsx` | Notification switches, saved on change |
+| `src/frontend/components/notifications/NotificationCenter.tsx` | List (25 a page from the server), filter by type with counts, mark read, mark all read. Read marks show at once. |
+| `src/app/(member)/(shell)/notifications/page.tsx`, `src/app/admin/notifications/page.tsx` | Show `NotificationCenter` for the signed-in user |
+| `src/app/(member)/(shell)/settings/page.tsx` | Notification switches, saved on change. A switch moves at once and goes back if the save fails. |
 | `src/frontend/components/layout/AppHeader.tsx`, `MobileShell.tsx`, `src/app/admin/layout.tsx` | Bell with unread count |
-| `src/app/admin/announcements/page.tsx` | Publish and delete announcements |
+| `src/app/admin/announcements/page.tsx` | Publish and delete announcements, 25 a page |
 
 ## 4. Notification sources
 
@@ -78,7 +79,7 @@ Announcement targets: `all` → every role, `users` → `USER`, `coordinators` �
 
 | RPC function | Access | Behavior |
 |---|---|---|
-| `getAllNotifications` | User | Own rows. An admin with no `userId` argument gets all rows. Max 200. |
+| `listNotifications` | User | One page (25) of own rows, newest first, with the count of each type and of unread rows |
 | `markNotificationAsRead` | User | Own rows only |
 | `markAllNotificationsAsRead` | User | Own unread rows |
 | `getUnreadNotificationCount` | User | Count of own unread rows |
@@ -103,8 +104,7 @@ Announcement targets: `all` → every role, `users` → `USER`, `coordinators` �
 - **Emails:** One template (`notificationEmail`). All text is HTML-escaped. Sent with Resend's batch endpoint, 100 per request. Without `RESEND_API_KEY` or `EMAIL_FROM`, each email is written to the server console.
 - **Departure move:** Updating `departureDate` also updates `Booking.date` for bookings on that departure, so pages and reminders use the new date.
 - **Clean-up:** The daily cron deletes read notifications older than 90 days.
-- **Unread count:** The bells poll every 60 seconds while the tab is visible, refresh on window focus, and refresh right after marking read. Bells on one page share one request.
-- **Browser-storage mode:** `notify` does nothing. `src/shared/localStore` keeps its own demo notifications.
+- **Unread count:** The bells poll every 60 seconds while the tab is visible, refresh on window focus, and refresh right after marking read. Bells on one page share one request (SWR), and the count stays cached when the user moves to another page.
 
 ## 8. Error handling
 

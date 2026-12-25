@@ -1,7 +1,53 @@
-// Service worker for web push notifications. Registered by src/frontend/lib/push.ts when a user turns
-// push on in Settings. The server sends { title, body, url, tag } (src/backend/services/push.ts).
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+// Service worker for every visitor (registered by src/frontend/lib/offlinePage.ts). It does two things:
+// - Offline page: when a whole page can't load because there is no connection, it shows
+//   /offline.html instead of the browser's error. Nothing else is cached: pages, data and files
+//   always come from the network, so nobody is ever shown an old copy.
+// - Web push: src/frontend/lib/push.ts subscribes when a user turns push on in Settings. The server
+//   sends { title, body, url, tag } (src/backend/services/push.ts).
+
+// Change the version when offline.html changes, so installed workers fetch the new copy.
+const OFFLINE_CACHE = 'bnr-offline-v1';
+const OFFLINE_URL = '/offline.html';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(OFFLINE_CACHE);
+      await cache.add(new Request(OFFLINE_URL, { cache: 'reload' }));
+      await self.skipWaiting();
+    })()
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      // Remove the offline page saved by older versions of this worker.
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('bnr-offline-') && k !== OFFLINE_CACHE).map((k) => caches.delete(k)));
+      // Lets page requests start while the worker wakes up, so pages don't load slower with it.
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
+      await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  // Only whole-page loads. Data, scripts, images and API calls are left to the browser as usual.
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(
+    (async () => {
+      try {
+        const preloaded = await event.preloadResponse;
+        if (preloaded) return preloaded;
+        return await fetch(event.request);
+      } catch {
+        // No connection (an answer from the server, even an error page, is passed through above).
+        return (await caches.match(OFFLINE_URL)) || Response.error();
+      }
+    })()
+  );
+});
 
 self.addEventListener('push', (event) => {
   let data = {};

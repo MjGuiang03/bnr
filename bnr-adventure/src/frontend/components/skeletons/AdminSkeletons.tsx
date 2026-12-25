@@ -115,56 +115,6 @@ export function AdminContentSkeleton() {
   );
 }
 
-export function AdminShellSkeleton() {
-  return (
-    <div className="min-h-screen bg-sand flex flex-col font-manrope">
-      <header className="sticky top-0 z-40 bg-forest h-12 flex items-center px-4 sm:px-6 border-b border-white/10 phone:hidden">
-        <div className="w-full flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Skeleton tone="dark" className="w-7 h-7 rounded-full" />
-            <Skeleton tone="dark" className="h-4 w-24" />
-          </div>
-          <div className="flex items-center gap-3">
-            <Skeleton tone="dark" className="h-7 w-28 rounded-full hidden sm:block" />
-            <Skeleton tone="dark" className="h-7 w-24 rounded-full" />
-            <Skeleton tone="dark" className="h-7 w-20 rounded-full" />
-          </div>
-        </div>
-      </header>
-      <div className="flex flex-1">
-        <aside className="hidden lg:flex sticky top-12 h-[calc(100dvh-3rem)] w-56 shrink-0 bg-forest-night flex-col justify-between p-3 border-r border-white/10 phone:hidden">
-          <div className="space-y-3">
-            {[4, 3, 4].map((items, s) => (
-              <div key={s} className={s > 0 ? 'pt-2.5 border-t border-white/10' : ''}>
-                <Skeleton tone="dark" className="h-3 w-24 mx-2.5 mb-2" />
-                {repeat(items, (i) => (
-                  <div key={i} className="flex items-center gap-2.5 px-2.5 py-1.5">
-                    <Skeleton tone="dark" className="w-3.5 h-3.5 rounded" />
-                    <Skeleton tone="dark" className="h-3 w-24" />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="pt-2.5 border-t border-white/15 space-y-2 mt-2.5">
-            <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-white/5 border border-white/10">
-              <Skeleton tone="dark" className="w-9 h-9 rounded-full shrink-0" />
-              <div className="flex-1 space-y-1.5">
-                <Skeleton tone="dark" className="h-3 w-20" />
-                <Skeleton tone="dark" className="h-3 w-16" />
-              </div>
-            </div>
-            <Skeleton tone="dark" className="h-8 w-full rounded-xl" />
-          </div>
-        </aside>
-        <div className="flex-1 min-w-0">
-          <AdminContentSkeleton />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ── Dashboard + reports ───────────────────────────────────────────────────── */
 
 /** Rows of the dark "Needs attention" card. */

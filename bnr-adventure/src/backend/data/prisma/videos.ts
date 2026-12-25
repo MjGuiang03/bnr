@@ -1,7 +1,13 @@
 // Videos
 import { prisma } from '@/backend/db/prisma';
 import type { VideoItem } from '@/shared/types';
+import type { Prisma } from '@/generated/prisma/client';
 import { out, pick, VIDEO_FIELDS } from './shared';
+
+// Every read and write returns the trip's title with the video, so a saved row looks like a listed one.
+const withTrip = { adventure: { select: { title: true } } } as const;
+const toVideo = ({ adventure, ...v }: Prisma.VideoGetPayload<{ include: typeof withTrip }>) =>
+  out<VideoItem>({ ...v, adventureTitle: adventure?.title ?? null });
 
 export async function getAllVideos(filters?: {
   placement?: 'landing' | 'adventure';
@@ -16,21 +22,21 @@ export async function getAllVideos(filters?: {
       ...(filters?.placement ? { placement: filters.placement } : {}),
       ...(filters?.adventureId ? { adventureId: filters.adventureId } : {}),
     },
-    include: { adventure: { select: { title: true } } },
+    include: withTrip,
     orderBy: { createdAt: 'desc' },
   });
-  return rows.map(({ adventure, ...v }) => out<VideoItem>({ ...v, adventureTitle: adventure?.title ?? null }));
+  return rows.map(toVideo);
 }
 
 export async function createVideo(videoData: Omit<VideoItem, 'id' | 'createdAt' | 'updatedAt'>): Promise<VideoItem> {
   const data: any = pick<VideoItem>(videoData, VIDEO_FIELDS);
   if (data.placement !== 'adventure') data.adventureId = null;
-  return out<VideoItem>(await prisma.video.create({ data }));
+  return toVideo(await prisma.video.create({ data, include: withTrip }));
 }
 
 export async function updateVideo(id: string, updates: Partial<VideoItem>): Promise<VideoItem | null> {
   try {
-    return out<VideoItem>(await prisma.video.update({ where: { id }, data: pick<VideoItem>(updates, VIDEO_FIELDS) as any }));
+    return toVideo(await prisma.video.update({ where: { id }, data: pick<VideoItem>(updates, VIDEO_FIELDS) as any, include: withTrip }));
   } catch {
     return null;
   }

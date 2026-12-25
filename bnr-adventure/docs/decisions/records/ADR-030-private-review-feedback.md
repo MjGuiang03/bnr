@@ -26,4 +26,4 @@ Private feedback is more honest, and fake reviews cannot mislead customers. The 
 
 ## Consequences
 - Showing reviews publicly later needs a new ADR, and the travelers' consent, because they were told their entries are private.
-- Browser-storage mode does not enforce the review rules.
+- Browser-storage mode does not enforce the review rules. Browser-storage mode was removed on 2026-12-24 ([ADR-032](ADR-032-database-only.md)).

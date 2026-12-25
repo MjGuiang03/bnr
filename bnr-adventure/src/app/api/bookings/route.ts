@@ -3,12 +3,8 @@ import { parseBody } from '@/backend/http/validate';
 import { bookingRequestSchema } from '@/shared/validation';
 import { tooMany, HOUR } from '@/backend/http/rateLimit';
 import { createBooking, getAllBookings, getBookingsByUser, getAdventureById } from '@/backend/data';
-
-// Browser-storage mode only: a trip the server does not know has no seat number, so use the admin form's maximum.
-const FALLBACK_MAX_JOINERS = 100;
 import { requireUser, deny } from '@/backend/auth/guards';
 import { isStaff } from '@/backend/auth/session';
-import { USE_DATABASE } from '@/shared/config/features';
 import { bookingCreated } from '@/backend/services/notify';
 
 export async function GET(request: NextRequest) {
@@ -37,32 +33,19 @@ export async function POST(request: NextRequest) {
   );
   if (limited) return limited;
   try {
-    const body = await request.json().catch(() => ({}));
-    const parsed = parseBody(bookingRequestSchema, body);
+    const parsed = parseBody(bookingRequestSchema, await request.json().catch(() => ({})));
     if ('response' in parsed) return parsed.response;
     const { adventureId, participantNames, date, batchId, idempotencyKey } = parsed.data;
-    // Browser-storage mode only (see below): the browser's copy of the trip.
-    const adventureTitle = typeof body?.adventureTitle === 'string' ? body.adventureTitle.slice(0, 160) : '';
-    const price = Number(body?.price);
     // The booking always belongs to the signed-in user; price is computed on the server.
     const adventure = await getAdventureById(adventureId);
+    if (!adventure) {
+      return NextResponse.json({ error: 'This adventure is no longer available.' }, { status: 404 });
+    }
     // Joiner limit = the seats the admin set on the trip (ADR-028). For a departure,
     // createBooking also checks the seats left on that departure.
-    const maxJoiners = adventure?.maxParticipants || FALLBACK_MAX_JOINERS;
+    const maxJoiners = adventure.maxParticipants || 100;
     if (participantNames.length > maxJoiners) {
       return NextResponse.json({ error: `Book up to ${maxJoiners} joiners at a time.` }, { status: 400 });
-    }
-    if (!adventure) {
-      // Browser-storage mode: trips added after the server started live only in the browser,
-      // so the server's in-memory copy doesn't know them. Accept the browser's trip details there.
-      if (!USE_DATABASE && adventureTitle) {
-        const booking = await createBooking(
-          s.id, adventureId, String(adventureTitle), participantNames.map(String), String(date || ''),
-          Number(price) > 0 ? Number(price) : undefined, batchId || undefined
-        );
-        return NextResponse.json(booking, { status: 201 });
-      }
-      return NextResponse.json({ error: 'This adventure is no longer available.' }, { status: 404 });
     }
     const booking = await createBooking(
       s.id, adventureId, adventure.title, participantNames.map(String), String(date || ''), undefined, batchId || undefined, idempotencyKey

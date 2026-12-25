@@ -2,13 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/backend/auth/guards';
 import { tooMany, HOUR } from '@/backend/http/rateLimit';
 import { prisma } from '@/backend/db/prisma';
-import { USE_DATABASE } from '@/shared/config/features';
 
 // Right of access and data portability (RA 10173): everything stored about the signed-in user, as JSON.
 export async function GET(request: NextRequest) {
   const s = await requireUser(request);
   if (s instanceof NextResponse) return s;
-  if (!USE_DATABASE) return NextResponse.json({ error: 'Data download is not available in demo mode.' }, { status: 400 });
   const limited = await tooMany([{ key: `export:${s.id}`, limit: 5, windowSec: HOUR }]);
   if (limited) return limited;
 

@@ -2,12 +2,13 @@
 
 import { toast } from 'sonner';
 import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+import { Skeleton } from '@/frontend/components/ui/Skeleton';
 
 import FieldError from '@/frontend/components/ui/FieldError';
-import { useState, useEffect, useMemo } from 'react';
+import { memo, useRef, useState } from 'react';
+import { useUrlSearch } from '@/frontend/hooks/useUrlSearch';
 import Link from 'next/link';
 import {
-  Search,
   RefreshCw,
   ExternalLink,
   Mail,
@@ -18,20 +19,25 @@ import {
   Smartphone,
   Building2,
 } from 'lucide-react';
-import {
-  getAllBookings,
-  getAllPaymentReceipts,
-  getAllUsers,
-  getSystemConfig,
-  updateBookingStatus,
-  updatePaymentReceiptStatus,
-} from '@/frontend/data/client';
-import type { Booking, PaymentReceipt, User } from '@/shared/types';
+import { updateBookingStatus, updatePaymentReceiptStatus } from '@/frontend/data/client';
+import { refreshRpc, useRpc } from '@/frontend/data/hooks';
+import type { BookingListRow, BookingTab as Tab, PaymentReceipt } from '@/shared/types';
 import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
 import Dialog from '@/frontend/components/ui/Dialog';
+import Pagination from '@/frontend/components/ui/Pagination';
+import SearchInput from '@/frontend/components/ui/SearchInput';
 import { useConfirm } from '@/frontend/components/ui/useConfirm';
+import { useDebouncedValue } from '@/frontend/hooks/useDebouncedValue';
+import { ROWS_PER_PAGE } from '@/shared/config/pagination';
 
-type Tab = 'review' | 'unpaid' | 'confirmed' | 'cancelled' | 'all';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'review', label: 'To review' },
+  { id: 'unpaid', label: 'Awaiting payment' },
+  { id: 'confirmed', label: 'Confirmed' },
+  { id: 'cancelled', label: 'Cancelled' },
+  { id: 'all', label: 'All' },
+];
+const TAB_IDS = TABS.map((t) => t.id);
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString()}`;
 const shortDate = (iso: string) =>
@@ -57,6 +63,7 @@ const RECEIPT_LABEL: Record<string, { label: string; cls: string }> = {
   verified: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   rejected: { label: 'Rejected', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
 };
+const REJECT_REASONS = ['Reference number not found', 'Amount doesn’t match', 'Screenshot is unreadable', 'Sent to wrong account'];
 
 const Badge = ({ cls, children }: { cls: string; children: React.ReactNode }) => (
   <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${cls}`}>
@@ -64,114 +71,205 @@ const Badge = ({ cls, children }: { cls: string; children: React.ReactNode }) =>
   </span>
 );
 
-export default function AdminBookingsPage() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [receipts, setReceipts] = useState<PaymentReceipt[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [depositPct, setDepositPct] = useState(50);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+/** One table row. Memoized, so typing in the search box or opening a dialog does not re-render the table. */
+const BookingRow = memo(function BookingRow({ b, onOpen }: { b: BookingListRow; onOpen: (id: string) => void }) {
+  const pay = PAYMENT_LABEL[b.paymentStatus || 'unpaid'] || PAYMENT_LABEL.unpaid;
+  const name = b.joinerName || b.leadName;
+  return (
+    <tr
+      onClick={() => onOpen(b.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(b.id))}
+      tabIndex={0}
+      role="button"
+      aria-label={`Open booking for ${name}`}
+      className={`cursor-pointer transition-colors hover:bg-sand/40 focus:bg-sand/40 focus:outline-none ${
+        b.status === 'cancelled' ? 'text-muted' : ''
+      }`}
+    >
+      <td className="px-6 py-2 phone:pr-8">
+        <span className="block font-medium text-forest">{name || 'Unknown joiner'}</span>
+        <span className="block text-muted">{b.joinerEmail || `Account ${b.userId.slice(0, 8)}`}</span>
+      </td>
+      <td className="px-4 py-2 phone:mt-1.5">
+        <span className="block max-w-[16rem] truncate text-forest">{b.adventureTitle}</span>
+        <span className="block text-muted">{departure(b.date)}</span>
+      </td>
+      <td data-label="Pax" className="px-4 py-2 text-right tabular-nums">{b.participantCount}</td>
+      <td data-label="Paid / total" className="px-4 py-2 text-right tabular-nums phone:gap-1 phone:before:mr-auto">
+        <span className={b.paid >= (b.price || 0) && b.paid > 0 ? 'text-forest' : ''}>{peso(b.paid)}</span>
+        <span className="text-muted"> / {peso(b.price || 0)}</span>
+      </td>
+      <td data-label="Payment" className="px-4 py-2">
+        {b.status === 'cancelled' ? (
+          <Badge cls="bg-sand text-muted border-forest/15">Cancelled</Badge>
+        ) : (
+          <Badge cls={pay.cls}>{pay.label}</Badge>
+        )}
+      </td>
+      <td data-label="Booked" className="px-4 py-2 text-muted tabular-nums">{shortDate(b.createdAt)}</td>
+      <td className="px-4 py-2 text-muted phone:absolute phone:right-4 phone:top-5">
+        <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+      </td>
+    </tr>
+  );
+});
 
-  const [tab, setTab] = useState<Tab>('all');
-  const [search, setSearch] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+/** The rejection form keeps its own state, so typing a reason re-renders only this dialog. */
+function RejectDialog({
+  receipt,
+  joinerName,
+  onClose,
+  onRejected,
+}: {
+  receipt: PaymentReceipt | null;
+  joinerName?: string;
+  onClose: () => void;
+  onRejected: () => Promise<unknown>;
+}) {
+  const [reason, setReason] = useState('');
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setReason('');
+    setTried(false);
+    setError(null);
+    onClose();
+  };
+
+  const reject = async () => {
+    if (!receipt) return;
+    if (!reason.trim()) {
+      setTried(true);
+      document.getElementById('reject-reason')?.focus();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await updatePaymentReceiptStatus(receipt.id, 'rejected', reason.trim());
+      close();
+      await onRejected();
+      toast('Payment rejected', {
+        description: `${peso(receipt.amount)} from ${joinerName || 'the joiner'}. They’ve been asked to upload a new receipt.`,
+      });
+    } catch (e) {
+      setError(friendlyError(e, 'We couldn’t reject that payment. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const missing = tried && !reason.trim();
+  return (
+    <Dialog
+      open={!!receipt}
+      onClose={close}
+      title="Reject payment"
+      description="The joiner sees this reason and can upload a new receipt."
+      size="sm"
+      dismissible={!reason.trim()}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={close} className="rounded-full border border-forest/20 px-4 py-2.5 text-sm font-medium">
+            Back
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={reject}
+            className="rounded-full bg-rose-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-800 disabled:opacity-40 transition-colors"
+          >
+            Reject payment
+          </button>
+        </div>
+      }
+    >
+      {error && (
+        <p role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          {error}
+        </p>
+      )}
+      <div className="mb-3 flex flex-wrap gap-2">
+        {REJECT_REASONS.map((r) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => setReason(r)}
+            className={`rounded-full border px-3 py-1.5 text-sm ${reason === r ? 'border-forest bg-forest text-white' : 'border-forest/20 bg-white'}`}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      <label htmlFor="reject-reason" className="mb-1.5 block text-sm font-medium">Reason</label>
+      <textarea
+        id="reject-reason"
+        rows={3}
+        placeholder="Pick one above or write your own"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        aria-invalid={missing ? true : undefined}
+        aria-describedby={missing ? 'reject-reason-error' : undefined}
+        className="w-full rounded-2xl border border-forest/20 bg-white p-3 text-base focus:outline-none focus:ring-2 focus:ring-forest/30"
+      />
+      <FieldError id="reject-reason-error" message={missing ? 'Add a reason so the joiner knows what to fix.' : undefined} />
+    </Dialog>
+  );
+}
+
+export default function AdminBookingsPage() {
+  // ?tab=review and ?booking=<id> let other admin pages link straight in. Read once, without an effect:
+  // the server render has no URL (null), so rows are asked for only once it is known.
+  const search = useUrlSearch();
+  const params = search === null ? null : new URLSearchParams(search);
+  const urlTab = params?.get('tab') as Tab | null | undefined;
+  const linkedTab = urlTab && TAB_IDS.includes(urlTab) ? urlTab : null;
+
+  // Without a tab in the URL or a click, the server opens "To review" while receipts wait ('auto').
+  const [pickedTab, setPickedTab] = useState<Tab | null>(null);
+  const tabArg: Tab | 'auto' = pickedTab ?? linkedTab ?? 'auto';
+  const [searchText, setSearchText] = useState('');
+  const q = useDebouncedValue(searchText.trim(), 300);
+
+  // A new tab or search starts again at page 1 (no effect needed: the page belongs to its filter).
+  const filterKey = `${tabArg}|${q}`;
+  const [paging, setPaging] = useState({ key: filterKey, page: 1 });
+  const page = paging.key === filterKey ? paging.page : 1;
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const list = useRpc(params ? 'listBookings' : null, [{ tab: tabArg, q, page }], { keepPreviousData: true });
+  const data = list.data;
+  const shownTab: Tab = pickedTab ?? linkedTab ?? data?.tab ?? 'all';
+  const counts = data?.counts ?? { review: 0, unpaid: 0, confirmed: 0, cancelled: 0, all: 0 };
+  const loadError = list.error ? friendlyError(list.error, 'We couldn’t load bookings. Refresh to try again.') : null;
+  // Rows of the last answer stay on screen, dimmed, while the next tab, page or search loads.
+  const stale = list.isLoading && !!data;
+
+  // A page past the end (rows were removed) moves back to the last page.
+  if (data && !list.isLoading && data.page === page && page > 1 && data.rows.length === 0 && data.total > 0) {
+    setPaging({ key: filterKey, page: Math.ceil(data.total / data.pageSize) });
+  }
+
+  // The open booking: a click, or ?booking=<id> until the dialog is closed.
+  const [openPick, setOpenPick] = useState<string | null | undefined>(undefined);
+  const openId = openPick === undefined ? (params?.get('booking') ?? null) : openPick;
+  const detail = useRpc(openId ? 'getBookingDetail' : null, [openId ?? '']);
+  const info = detail.data ?? null;
+  const open = info?.booking ?? null;
+  const openRow = data?.rows.find((b) => b.id === openId);
 
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [viewingSlip, setViewingSlip] = useState<PaymentReceipt | null>(null);
   const [rejecting, setRejecting] = useState<PaymentReceipt | null>(null);
-  const [rejectionReason, setRejectionReason] = useState('');
   const { confirm, confirmDialog } = useConfirm();
 
-  const load = async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [b, r, u, cfg] = await Promise.all([
-        getAllBookings(),
-        getAllPaymentReceipts(),
-        getAllUsers().catch(() => [] as User[]),
-        getSystemConfig().catch(() => null),
-      ]);
-      setBookings(b);
-      setReceipts(r);
-      setUsers(u);
-      if (cfg?.depositPercentage) setDepositPct(cfg.depositPercentage);
-      return { b, r };
-    } catch (e) {
-      console.error(e);
-      setLoadError(friendlyError(e, 'We couldn’t load bookings. Refresh to try again.'));
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  };
+  const pickTab = (t: Tab) => setPickedTab(t);
 
-  useEffect(() => {
-    // ?tab=review and ?booking=<id> let other admin pages link straight in.
-    const params = new URLSearchParams(window.location.search);
-    load().then((data) => {
-      const wanted = params.get('tab') as Tab | null;
-      if (wanted && ['review', 'unpaid', 'confirmed', 'cancelled', 'all'].includes(wanted)) setTab(wanted);
-      else if (data?.r.some((x) => x.status === 'submitted')) setTab('review');
-      const id = params.get('booking');
-      if (id) setOpenId(id);
-    });
-  }, []);
-
-  const userById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
-  const receiptsByBooking = useMemo(() => {
-    const m = new Map<string, PaymentReceipt[]>();
-    for (const r of receipts) m.set(r.bookingId, [...(m.get(r.bookingId) || []), r]);
-    m.forEach((list) => list.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)));
-    return m;
-  }, [receipts]);
-
-  const paidFor = (bookingId: string) =>
-    (receiptsByBooking.get(bookingId) || []).filter((r) => r.status === 'verified').reduce((s, r) => s + r.amount, 0);
-
-  const inTab = (b: Booking, t: Tab) => {
-    if (t === 'all') return true;
-    if (t === 'review') return b.paymentStatus === 'payment_submitted';
-    if (t === 'unpaid') return b.status !== 'cancelled' && b.status !== 'confirmed' && b.paymentStatus !== 'payment_submitted';
-    if (t === 'confirmed') return b.status === 'confirmed' || b.status === 'completed';
-    return b.status === 'cancelled';
-  };
-
-  const counts = useMemo(() => {
-    const c: Record<Tab, number> = { review: 0, unpaid: 0, confirmed: 0, cancelled: 0, all: bookings.length };
-    for (const b of bookings) (['review', 'unpaid', 'confirmed', 'cancelled'] as Tab[]).forEach((t) => inTab(b, t) && c[t]++);
-    return c;
-  }, [bookings]);
-
-  const revenue = receipts.filter((r) => r.status === 'verified').reduce((s, r) => s + r.amount, 0);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return bookings
-      .filter((b) => inTab(b, tab))
-      .filter((b) => {
-        if (!q) return true;
-        const u = userById.get(b.userId);
-        const refs = (receiptsByBooking.get(b.id) || []).map((r) => r.referenceNumber).join(' ');
-        return [b.id, b.adventureTitle, b.participantNames.join(' '), u?.name, u?.email, u?.phone, refs]
-          .filter(Boolean)
-          .some((s) => String(s).toLowerCase().includes(q));
-      })
-      .sort((a, b) => {
-        // Oldest receipt first when reviewing; newest booking first elsewhere.
-        if (tab === 'review') {
-          const ra = receiptsByBooking.get(a.id)?.[0]?.submittedAt || '';
-          const rb = receiptsByBooking.get(b.id)?.[0]?.submittedAt || '';
-          return ra.localeCompare(rb);
-        }
-        return b.createdAt.localeCompare(a.createdAt);
-      });
-  }, [bookings, tab, search, userById, receiptsByBooking]);
-
-  const open = bookings.find((b) => b.id === openId) || null;
-  const openUser = open ? userById.get(open.userId) : undefined;
-  const openReceipts = open ? receiptsByBooking.get(open.id) || [] : [];
+  /** After an approve, reject or cancel: the open booking and the list (rows and tab counts) again. */
+  const afterChange = () => Promise.all([detail.mutate(), refreshRpc('listBookings')]);
+  const refresh = () => void Promise.all([list.mutate(), openId ? detail.mutate() : null]);
 
   // --- Actions ---
 
@@ -180,9 +278,9 @@ export default function AdminBookingsPage() {
     setActionError(null);
     try {
       await updatePaymentReceiptStatus(r.id, 'verified');
-      await load();
+      await afterChange();
       toast.success('Payment verified', {
-        description: `${peso(r.amount)} from ${userById.get(r.userId)?.name || 'the joiner'} · ${r.adventureTitle}. They’ve been notified.`,
+        description: `${peso(r.amount)} from ${info?.joiner?.name || 'the joiner'} · ${r.adventureTitle}. They’ve been notified.`,
       });
     } catch (e: any) {
       // Keep the server's reason (e.g. not enough seats to reactivate a cancelled booking).
@@ -192,48 +290,23 @@ export default function AdminBookingsPage() {
     }
   };
 
-  const [rejectTried, setRejectTried] = useState(false);
-  const reject = async () => {
-    if (!rejecting) return;
-    if (!rejectionReason.trim()) {
-      setRejectTried(true);
-      document.getElementById('reject-reason')?.focus();
-      return;
-    }
-    setBusy(rejecting.id);
-    setActionError(null);
-    try {
-      const rejected = rejecting;
-      await updatePaymentReceiptStatus(rejected.id, 'rejected', rejectionReason.trim());
-      setRejecting(null);
-      setRejectionReason('');
-      await load();
-      toast('Payment rejected', {
-        description: `${peso(rejected.amount)} from ${userById.get(rejected.userId)?.name || 'the joiner'}. They’ve been asked to upload a new receipt.`,
-      });
-    } catch (e: any) {
-      setActionError(friendlyError(e, 'We couldn’t reject that payment. Try again.'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const cancelBooking = async (b: Booking) => {
-    const paid = paidFor(b.id);
+  const cancelBooking = async () => {
+    if (!open || !info) return;
+    const paid = info.paid;
     const ok = await confirm({
       title: 'Cancel this booking?',
-      message: `${b.adventureTitle} for ${b.participantCount} joiner${b.participantCount === 1 ? '' : 's'}. Their seats go back on sale.${
+      message: `${open.adventureTitle} for ${open.participantCount} joiner${open.participantCount === 1 ? '' : 's'}. Their seats go back on sale.${
         paid ? ` They already paid ${peso(paid)}; arrange the refund or transfer separately.` : ''
       }`,
       confirmLabel: 'Cancel booking',
       danger: true,
     });
     if (!ok) return;
-    setBusy(b.id);
+    setBusy(open.id);
     setActionError(null);
     try {
-      await updateBookingStatus(b.id, 'cancelled');
-      await load();
+      await updateBookingStatus(open.id, 'cancelled');
+      await afterChange();
     } catch (e: any) {
       setActionError(friendlyError(e, 'We couldn’t cancel that booking. Try again.'));
     } finally {
@@ -241,13 +314,8 @@ export default function AdminBookingsPage() {
     }
   };
 
-  const TABS: { id: Tab; label: string }[] = [
-    { id: 'review', label: 'To review' },
-    { id: 'unpaid', label: 'Awaiting payment' },
-    { id: 'confirmed', label: 'Confirmed' },
-    { id: 'cancelled', label: 'Cancelled' },
-    { id: 'all', label: 'All' },
-  ];
+  const title = open?.adventureTitle ?? openRow?.adventureTitle ?? 'Booking';
+  const headline = open ?? openRow;
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
@@ -260,10 +328,10 @@ export default function AdminBookingsPage() {
           </p>
         </div>
         <button
-          onClick={() => load()}
+          onClick={refresh}
           className="inline-flex items-center gap-2 self-start rounded-full border border-forest/20 bg-white px-4 py-2 text-sm font-medium text-forest hover:bg-forest/5 transition-colors sm:self-auto"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.5} />
+          <RefreshCw className={`h-4 w-4 ${list.isValidating ? 'animate-spin' : ''}`} strokeWidth={1.5} />
           Refresh
         </button>
       </div>
@@ -274,7 +342,7 @@ export default function AdminBookingsPage() {
           { label: 'Receipts to review', value: counts.review, tone: counts.review ? 'text-clay-deep' : 'text-forest', t: 'review' as Tab },
           { label: 'Awaiting payment', value: counts.unpaid, tone: 'text-forest', t: 'unpaid' as Tab },
           { label: 'Confirmed bookings', value: counts.confirmed, tone: 'text-forest', t: 'confirmed' as Tab },
-          { label: 'Verified revenue', value: peso(revenue), tone: 'text-forest', t: null },
+          { label: 'Verified revenue', value: peso(data?.revenue ?? 0), tone: 'text-forest', t: null },
         ].map((k) => {
           const body = (
             <>
@@ -285,9 +353,9 @@ export default function AdminBookingsPage() {
           return k.t ? (
             <button
               key={k.label}
-              onClick={() => setTab(k.t!)}
+              onClick={() => pickTab(k.t!)}
               className={`rounded-2xl border bg-white px-4 py-3 phone:px-3.5 phone:py-3 text-left transition-colors hover:border-forest/30 ${
-                tab === k.t ? 'border-forest/40' : 'border-forest/10'
+                shownTab === k.t ? 'border-forest/40' : 'border-forest/10'
               }`}
             >
               {body}
@@ -312,36 +380,37 @@ export default function AdminBookingsPage() {
           {TABS.map(({ id, label }) => (
             <button
               key={id}
-              onClick={() => setTab(id)}
+              onClick={() => pickTab(id)}
+              aria-pressed={shownTab === id}
               className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-                tab === id ? 'bg-forest text-white' : 'text-muted hover:text-forest'
+                shownTab === id ? 'bg-forest text-white' : 'text-muted hover:text-forest'
               }`}
             >
               {label} <span className="tabular-nums opacity-70">{counts[id]}</span>
             </button>
           ))}
         </div>
-        <div className="relative w-full lg:max-w-sm">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" strokeWidth={1.5} />
-          <input
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
-            placeholder="Search name, email, trip, reference number"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-forest/15 bg-white py-2.5 pl-10 pr-4 text-sm text-forest placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-forest/30"
-          />
-        </div>
+        <SearchInput
+          value={searchText}
+          onChange={setSearchText}
+          label="Search bookings"
+          placeholder="Search name, email, trip, reference number"
+          className="w-full lg:max-w-sm"
+        />
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-forest/10 bg-white">
-        {loading && !bookings.length ? (
+      <div
+        ref={tableRef}
+        tabIndex={-1}
+        aria-busy={stale}
+        className={`overflow-hidden rounded-2xl border border-forest/10 bg-white transition-opacity focus:outline-none ${stale ? 'opacity-60' : ''}`}
+      >
+        {!data ? (
           <TableSkeleton label="Loading bookings" columns={['w-32', 'w-40', 'w-8', 'w-24', 'w-20', 'w-16', 'w-4']} headClassName="border-b border-forest/10 bg-sand/60" />
-        ) : filtered.length === 0 ? (
+        ) : data.rows.length === 0 ? (
           <div className="p-16 text-center text-sm text-muted">
-            {search ? 'No bookings match that search.' : tab === 'review' ? 'No receipts waiting. You’re all caught up.' : 'No bookings here yet.'}
+            {q ? 'No bookings match that search.' : shownTab === 'review' ? 'No receipts waiting. You’re all caught up.' : 'No bookings here yet.'}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -358,61 +427,31 @@ export default function AdminBookingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-forest/5">
-                {filtered.map((b) => {
-                  const u = userById.get(b.userId);
-                  const pay = PAYMENT_LABEL[b.paymentStatus || 'unpaid'] || PAYMENT_LABEL.unpaid;
-                  const paid = paidFor(b.id);
-                  return (
-                    <tr
-                      key={b.id}
-                      onClick={() => setOpenId(b.id)}
-                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpenId(b.id))}
-                      tabIndex={0}
-                      role="button"
-                      aria-label={`Open booking for ${u?.name || b.participantNames[0]}`}
-                      className={`cursor-pointer transition-colors hover:bg-sand/40 focus:bg-sand/40 focus:outline-none ${
-                        b.status === 'cancelled' ? 'text-muted' : ''
-                      }`}
-                    >
-                      <td className="px-6 py-2 phone:pr-8">
-                        <span className="block font-medium text-forest">{u?.name || b.participantNames[0] || 'Unknown joiner'}</span>
-                        <span className="block text-muted">{u?.email || `Account ${b.userId.slice(0, 8)}`}</span>
-                      </td>
-                      <td className="px-4 py-2 phone:mt-1.5">
-                        <span className="block max-w-[16rem] truncate text-forest">{b.adventureTitle}</span>
-                        <span className="block text-muted">{departure(b.date)}</span>
-                      </td>
-                      <td data-label="Pax" className="px-4 py-2 text-right tabular-nums">{b.participantCount}</td>
-                      <td data-label="Paid / total" className="px-4 py-2 text-right tabular-nums phone:gap-1 phone:before:mr-auto">
-                        <span className={paid >= (b.price || 0) && paid > 0 ? 'text-forest' : ''}>{peso(paid)}</span>
-                        <span className="text-muted"> / {peso(b.price || 0)}</span>
-                      </td>
-                      <td data-label="Payment" className="px-4 py-2">
-                        {b.status === 'cancelled' ? (
-                          <Badge cls="bg-sand text-muted border-forest/15">Cancelled</Badge>
-                        ) : (
-                          <Badge cls={pay.cls}>{pay.label}</Badge>
-                        )}
-                      </td>
-                      <td data-label="Booked" className="px-4 py-2 text-muted tabular-nums">{shortDate(b.createdAt)}</td>
-                      <td className="px-4 py-2 text-muted phone:absolute phone:right-4 phone:top-5">
-                        <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {data.rows.map((b) => (
+                  <BookingRow key={b.id} b={b} onOpen={setOpenPick} />
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </div>
+      {data && (
+        <Pagination
+          page={page}
+          pageSize={ROWS_PER_PAGE}
+          total={data.total}
+          onPageChange={(p) => setPaging({ key: filterKey, page: p })}
+          listRef={tableRef}
+          noun="bookings"
+        />
+      )}
 
       {/* Booking detail */}
       <Dialog
-        open={!!open && !viewingSlip && !rejecting}
-        onClose={() => setOpenId(null)}
-        title={open ? open.adventureTitle : 'Booking'}
-        description={open ? `${departure(open.date)} · ${BOOKING_LABEL[open.status] || open.status} · booking ${open.id}` : undefined}
+        open={!!openId && !viewingSlip && !rejecting}
+        onClose={() => setOpenPick(null)}
+        title={title}
+        description={headline ? `${departure(headline.date)} · ${BOOKING_LABEL[headline.status] || headline.status} · booking ${headline.id}` : undefined}
         size="lg"
         footer={
           open ? (
@@ -421,7 +460,7 @@ export default function AdminBookingsPage() {
                 <button
                   type="button"
                   disabled={busy === open.id}
-                  onClick={() => cancelBooking(open)}
+                  onClick={cancelBooking}
                   className="rounded-full border border-rose-200 px-4 py-2.5 text-sm font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-50 transition-colors"
                 >
                   Cancel booking
@@ -441,24 +480,38 @@ export default function AdminBookingsPage() {
           ) : undefined
         }
       >
-        {open && (
+        {!info ? (
+          detail.error ? (
+            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+              {friendlyError(detail.error, 'We couldn’t load this booking. Try again.')}
+            </p>
+          ) : detail.data === null ? (
+            <p className="text-sm text-muted">This booking no longer exists.</p>
+          ) : (
+            <div className="space-y-4" aria-busy="true" aria-label="Loading booking">
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-2xl" />
+            </div>
+          )
+        ) : open && (
           <div className="space-y-6">
             {/* Joiner */}
             <section>
               <h3 className="text-sm font-medium text-muted">Joiner</h3>
               <div className="mt-2 rounded-2xl border border-forest/10 bg-white p-4">
-                <p className="font-display text-lg font-medium text-forest">{openUser?.name || open.participantNames[0]}</p>
+                <p className="font-display text-lg font-medium text-forest">{info.joiner?.name || open.participantNames[0]}</p>
                 <div className="mt-2 flex flex-col gap-1.5 text-sm">
-                  {openUser?.email && (
-                    <a href={`mailto:${openUser.email}`} className="inline-flex items-center gap-2 text-forest hover:underline">
+                  {info.joiner?.email && (
+                    <a href={`mailto:${info.joiner.email}`} className="inline-flex items-center gap-2 text-forest hover:underline">
                       <Mail className="h-4 w-4 text-muted" strokeWidth={1.5} />
-                      {openUser.email}
+                      {info.joiner.email}
                     </a>
                   )}
-                  {openUser?.phone ? (
-                    <a href={`tel:${openUser.phone}`} className="inline-flex items-center gap-2 text-forest hover:underline">
+                  {info.joiner?.phone ? (
+                    <a href={`tel:${info.joiner.phone}`} className="inline-flex items-center gap-2 text-forest hover:underline">
                       <Phone className="h-4 w-4 text-muted" strokeWidth={1.5} />
-                      {openUser.phone}
+                      {info.joiner.phone}
                     </a>
                   ) : (
                     <span className="inline-flex items-center gap-2 text-muted">
@@ -466,14 +519,14 @@ export default function AdminBookingsPage() {
                       No phone on file
                     </span>
                   )}
-                  {openUser?.emergencyContact && (
+                  {info.joiner?.emergencyContact && (
                     <span className="inline-flex items-center gap-2 text-forest">
                       <ShieldAlert className="h-4 w-4 text-muted" strokeWidth={1.5} />
-                      Emergency: {openUser.emergencyContact}
+                      Emergency: {info.joiner.emergencyContact}
                     </span>
                   )}
-                  {openUser?.createdAt && <span className="text-muted">Member since {shortDate(openUser.createdAt)}</span>}
-                  {!openUser && <span className="text-muted">Account details aren’t available for this booking</span>}
+                  {info.joiner?.createdAt && <span className="text-muted">Member since {shortDate(info.joiner.createdAt)}</span>}
+                  {!info.joiner && <span className="text-muted">Account details aren’t available for this booking</span>}
                 </div>
               </div>
             </section>
@@ -484,9 +537,9 @@ export default function AdminBookingsPage() {
               <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   ['Total', peso(open.price || 0)],
-                  [`Deposit (${depositPct}%)`, peso(((open.price || 0) * depositPct) / 100)],
-                  ['Paid', peso(paidFor(open.id))],
-                  ['Balance', peso(Math.max(0, (open.price || 0) - paidFor(open.id)))],
+                  [`Deposit (${info.depositPercentage}%)`, peso(((open.price || 0) * info.depositPercentage) / 100)],
+                  ['Paid', peso(info.paid)],
+                  ['Balance', peso(Math.max(0, (open.price || 0) - info.paid))],
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-xl border border-forest/10 bg-white p-3">
                     <dt className="text-sm text-muted">{k}</dt>
@@ -509,13 +562,13 @@ export default function AdminBookingsPage() {
             {/* Payments */}
             <section>
               <h3 className="text-sm font-medium text-muted">Payments</h3>
-              {openReceipts.length === 0 ? (
+              {info.receipts.length === 0 ? (
                 <p className="mt-2 rounded-xl border border-dashed border-forest/20 p-4 text-sm text-muted">
                   No receipt uploaded yet.
                 </p>
               ) : (
                 <ul className="mt-2 space-y-3">
-                  {openReceipts.map((r) => {
+                  {info.receipts.map((r) => {
                     const st = RECEIPT_LABEL[r.status];
                     return (
                       <li key={r.id} className="flex gap-4 phone:gap-3 rounded-2xl border border-forest/10 bg-white p-3">
@@ -525,7 +578,8 @@ export default function AdminBookingsPage() {
                           className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-forest/15 bg-sand"
                           title="View receipt"
                         >
-                          <img src={r.receiptUrl} alt="Payment receipt" className="h-full w-full object-cover" />
+                          {/* The image loads only now, through an access check (/api/media/receipt). */}
+                          <img src={r.receiptUrl} alt="Payment receipt" width={80} height={80} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                         </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -590,64 +644,18 @@ export default function AdminBookingsPage() {
       >
         {viewingSlip && (
           <a href={viewingSlip.receiptUrl} target="_blank" rel="noreferrer" className="grid place-items-center overflow-hidden rounded-2xl border border-forest/15 bg-forest-night">
-            <img src={viewingSlip.receiptUrl} alt="Payment receipt uploaded by joiner" className="max-h-[70dvh] w-auto object-contain" />
+            <img src={viewingSlip.receiptUrl} alt="Payment receipt uploaded by joiner" decoding="async" className="max-h-[70dvh] w-auto object-contain" />
           </a>
         )}
       </Dialog>
 
       {/* Rejection reason */}
-      <Dialog
-        open={!!rejecting}
-        onClose={() => { setRejecting(null); setRejectionReason(''); setRejectTried(false); }}
-        title="Reject payment"
-        description="The joiner sees this reason and can upload a new receipt."
-        size="sm"
-        dismissible={!rejectionReason.trim()}
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => { setRejecting(null); setRejectionReason(''); setRejectTried(false); }}
-              className="rounded-full border border-forest/20 px-4 py-2.5 text-sm font-medium"
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={busy === rejecting?.id}
-              onClick={reject}
-              className="rounded-full bg-rose-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-800 disabled:opacity-40 transition-colors"
-            >
-              Reject payment
-            </button>
-          </div>
-        }
-      >
-        <div className="mb-3 flex flex-wrap gap-2">
-          {['Reference number not found', 'Amount doesn’t match', 'Screenshot is unreadable', 'Sent to wrong account'].map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRejectionReason(r)}
-              className={`rounded-full border px-3 py-1.5 text-sm ${rejectionReason === r ? 'border-forest bg-forest text-white' : 'border-forest/20 bg-white'}`}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-        <label htmlFor="reject-reason" className="mb-1.5 block text-sm font-medium">Reason</label>
-        <textarea
-          id="reject-reason"
-          rows={3}
-          placeholder="Pick one above or write your own"
-          value={rejectionReason}
-          onChange={(e) => setRejectionReason(e.target.value)}
-          aria-invalid={rejectTried && !rejectionReason.trim() ? true : undefined}
-          aria-describedby={rejectTried && !rejectionReason.trim() ? 'reject-reason-error' : undefined}
-          className="w-full rounded-2xl border border-forest/20 bg-white p-3 text-base focus:outline-none focus:ring-2 focus:ring-forest/30"
-        />
-        <FieldError id="reject-reason-error" message={rejectTried && !rejectionReason.trim() ? 'Add a reason so the joiner knows what to fix.' : undefined} />
-      </Dialog>
+      <RejectDialog
+        receipt={rejecting}
+        joinerName={info?.joiner?.name}
+        onClose={() => setRejecting(null)}
+        onRejected={afterChange}
+      />
 
       {confirmDialog}
     </main>

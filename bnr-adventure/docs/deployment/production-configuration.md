@@ -6,7 +6,6 @@ Variable descriptions are in [environment setup](../development/environment-setu
 
 | Variable | Production value |
 |---|---|
-| `NEXT_PUBLIC_USE_DATABASE` | `true` |
 | `DATABASE_URL` | Production connection string. Use a pooled connection if the host runs many server instances (for example serverless). |
 | `DIRECT_URL` | Direct (not pooled) production connection string, for migrations |
 | `JWT_SECRET` | New random value, 32+ characters. Not the development value. |
@@ -24,13 +23,13 @@ Variable descriptions are in [environment setup](../development/environment-setu
 | `CRON_SECRET` | Long random string. Needed for the daily reminders in `vercel.json` |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | The same pair as local `.env`. Never change after launch. |
 | `VAPID_SUBJECT` | `mailto:` your real support address |
-| `NEXT_PUBLIC_ENABLE_ADMIN_TODO` | `true` or `false`, as the owner prefers |
 
 ## Variables to remove after setup
 
 | Variable | Reason |
 |---|---|
 | `SEED_ADMIN_PASSWORD` | Needed only one time for the seed |
+| `NEXT_PUBLIC_ENABLE_ADMIN_TODO` | No longer read (removed on 2026-12-25 with `AdminTodo`) |
 
 ## Security settings in the code
 
@@ -78,11 +77,10 @@ After deployment, set these in **Admin → Platform settings**:
 
 ## Checklist
 
-1. `NEXT_PUBLIC_USE_DATABASE=true` before the build.
-2. `JWT_SECRET` is new and strong.
-3. Migrations are applied.
-4. Admin password is changed.
-5. Payment accounts are real values.
-6. R2 upload and display work.
+1. `JWT_SECRET` is new and strong.
+2. Migrations are applied.
+3. Admin password is changed.
+4. Payment accounts are real values.
+5. R2 upload and display work.
 7. HTTPS works.
 8. `.env` is not in the repository.

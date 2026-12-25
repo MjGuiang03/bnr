@@ -34,6 +34,7 @@ This document lists all REST endpoints in `src/app/api/`. Verified against the r
 | POST | `/api/reviews` | User | `src/app/api/reviews/route.ts` |
 | POST | `/api/media/presign` | User (non-admin: `receipts` only) | `src/app/api/media/presign/route.ts` |
 | GET | `/api/media/private?key=` | Staff, or the traveler who uploaded the receipt | `src/app/api/media/private/route.ts` |
+| GET | `/api/media/receipt?id=` | Staff, or the traveler whose booking it is | `src/app/api/media/receipt/route.ts` |
 | DELETE | `/api/media?key=` | Admin | `src/app/api/media/route.ts` |
 | GET | `/api/admin/users` | Admin | `src/app/api/admin/users/route.ts` |
 | POST | `/api/admin/users` | Admin | `src/app/api/admin/users/route.ts` |
@@ -95,13 +96,11 @@ Makes a booking for the logged-in user.
 |---|---|
 | Access | User |
 | Body | `adventureId` (string, required), `participantNames` (string[], 1 to the trip's `maxParticipants`, required), `date` (string) or `batchId` (string), one is required |
-| Ignored in database mode | `userId`, `adventureTitle`, `price`, `participantCount` |
+| Ignored | `userId`, `adventureTitle`, `price`, `participantCount` |
 | Response 201 | `Booking` |
 | Errors | 400 validation, 401, 404 `This adventure is no longer available.`, 409 business rule message, 500 |
 
 409 messages come from `createBooking`: `This adventure is no longer available.`, `That departure no longer exists.`, `That departure is closed.`, `Only N slots left on this departure.`, `This departure is sold out.`
-
-Browser-storage mode: if the server does not know the adventure, and `adventureTitle` is given, the server makes the booking with the browser's title and price.
 
 ### GET `/api/bookings/:id`
 
@@ -211,6 +210,18 @@ Opens a payment receipt from the private bucket.
 | Headers | `Cache-Control: private, no-store` |
 | Errors | 401 `Log in to view this file.`, 403 `Not allowed.`, 404 `File not found.`, 503 private bucket not set, 500 |
 
+### GET `/api/media/receipt?id=<receiptId>`
+
+Opens one payment receipt image. Every receipt that the API returns has `receiptUrl` set to this path, so lists never carry the image.
+
+| Item | Value |
+|---|---|
+| Access | Staff: all receipts. Other users: receipts of their own bookings. |
+| Query | `id` (required, receipt ID) |
+| Response 302 | Private bucket: redirect to a signed R2 link that expires after 60 seconds (`Cache-Control: private, no-store`). Older public or `/api/media/private` links: redirect to that link. |
+| Response 200 | Inline receipt: the image bytes, with its `Content-Type`, `Cache-Control: private, max-age=3600`, `X-Content-Type-Options: nosniff`. |
+| Errors | 401 `Log in to view this file.`, 403 `Not allowed.`, 404 `File not found.`, 503 private bucket not set, 500 |
+
 ### DELETE `/api/media?key=<key>`
 
 | Item | Value |
@@ -252,4 +263,4 @@ Opens a payment receipt from the private bucket.
 
 ## Middleware
 
-`src/proxy.ts` runs only for `/admin/:path*` pages. It does not run for `/api/*`. Each API route checks access itself.
+`src/proxy.ts` runs only for `/`, the `/admin/:path*` pages and the member pages. It does not run for `/api/*`. Each API route checks access itself.

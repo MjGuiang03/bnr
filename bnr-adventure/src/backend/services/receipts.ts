@@ -8,6 +8,12 @@ export const receiptKeyPrefix = (userId: string) => `receipts/${userId}/`;
 /** Same-origin path that checks access, then redirects to a short-lived signed link. */
 export const privateReceiptViewUrl = (key: string) => `/api/media/private?key=${encodeURIComponent(key)}`;
 
+/**
+ * The receiptUrl that pages get for every receipt. Receipt queries never load the stored image
+ * (an inline one can be several MB); src/app/api/media/receipt/route.ts checks access and serves it.
+ */
+export const receiptViewUrl = (receiptId: string) => `/api/media/receipt?id=${encodeURIComponent(receiptId)}`;
+
 /** A key is well formed when it is under receipts/<id>/ and has no path tricks. */
 export function isReceiptKey(key: unknown): key is string {
   return typeof key === 'string' && /^receipts\/[A-Za-z0-9_-]+\/[a-z0-9.\-_]+$/.test(key) && !key.includes('..');

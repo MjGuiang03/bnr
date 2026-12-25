@@ -16,10 +16,12 @@ This module is the nearest thing to an itinerary in the application. It does not
 
 | File | Content |
 |---|---|
-| `src/app/admin/adventures/page.tsx` | Create, status change, and delete of batches. Auto-create when an adventure is made. |
-| `src/frontend/components/bookings/BookingForm.tsx` | Shows future batches that are not `cancelled` or `completed` |
-| `src/app/(member)/home/page.tsx` | Reads all batches for the home page |
-| `src/app/admin/coordinators/page.tsx` | Joiner list for each batch |
+| `src/app/admin/adventures/page.tsx` | Create batches; auto-create when an adventure is made. A date that fails to save stays in the form; the saved ones go into the list at once. |
+| `src/app/admin/adventures/[id]/page.tsx` | Status change and delete of batches, in the joiner dialog of each date |
+| `src/frontend/components/bookings/BookingForm.tsx` | Shows batches from today (Philippine date) that are not `cancelled` or `completed` |
+| `src/backend/data/publicPages.ts` | `getBookableDepartures`: the same list, read on the server for the trip page |
+| `src/app/(member)/(shell)/home/page.tsx` | Reads all batches for the home page |
+| `src/app/admin/coordinators/page.tsx` | Joiner list for each batch (`getDepartureManifest`) |
 | `src/backend/data/prisma/` | `getAllDepartureBatches`, `getDepartureBatchById`, `getDepartureBatchesByAdventure`, `createDepartureBatch`, `updateDepartureBatch`, `deleteDepartureBatch`, `batchStatus` |
 
 ## 4. Important functions

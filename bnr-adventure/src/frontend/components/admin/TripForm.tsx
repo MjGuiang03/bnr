@@ -2,68 +2,13 @@
 
 import { FormEvent, KeyboardEvent, ReactNode, useState } from 'react';
 import { MapPin, Minus, Plus, X, AlertTriangle } from 'lucide-react';
-import { User } from '@/shared/types';
+import type { StaffOption } from '@/shared/types';
+import { emptyTripDraft, tripDuration, type Difficulty, type TripDraft } from './tripDraft';
 
 import { adventureSchema, withPublishRules } from '@/shared/validation';
 import { useFormValidation } from '@/frontend/hooks/useFormValidation';
 import { DriverFields, MeetupFields } from './TripLogisticsFields';
-import type { JumpOff, PickupPoint, TripDriver } from '@/shared/types';
 import FieldError from '@/frontend/components/ui/FieldError';
-type Difficulty = 'Easy' | 'Moderate' | 'Hard';
-
-export interface TripDraft {
-  title: string;
-  description: string;
-  category: string;
-  difficulty: Difficulty;
-  price: number | '';
-  durationKind: 'day' | 'overnight';
-  hoursMin: number;
-  hoursMax: number;
-  days: number;
-  maxParticipants: number;
-  location: string;
-  coordinatorId: string;
-  includes: string[];
-  requirements: string[];
-  drivers: TripDriver[];
-  pickupPoints: PickupPoint[];
-  jumpOff: JumpOff;
-  active: boolean;
-  featured: boolean;
-}
-
-export const emptyTripDraft = (coordinatorId = ''): TripDraft => ({
-  title: '',
-  description: '',
-  category: 'Hiking',
-  difficulty: 'Moderate',
-  price: '',
-  durationKind: 'day',
-  hoursMin: 4,
-  hoursMax: 6,
-  days: 2,
-  maxParticipants: 15,
-  location: '',
-  coordinatorId,
-  includes: ['Accredited guide', 'DENR permits', 'Environmental fees'],
-  // The admin writes the packing checklist for each trip (quick-add suggestions help).
-  requirements: [],
-  drivers: [],
-  pickupPoints: [],
-  jumpOff: {},
-  active: true,
-  featured: false,
-});
-
-/** "4–6 hrs" / "5 hrs" for day trips, "2D/1N" for overnights, plus the length in minutes. */
-export function tripDuration(d: Pick<TripDraft, 'durationKind' | 'hoursMin' | 'hoursMax' | 'days'>) {
-  if (d.durationKind === 'overnight') {
-    return { label: `${d.days}D/${d.days - 1}N`, minutes: d.days * 24 * 60 };
-  }
-  const label = d.hoursMin === d.hoursMax ? `${d.hoursMax} hrs` : `${d.hoursMin}–${d.hoursMax} hrs`;
-  return { label, minutes: d.hoursMax * 60 };
-}
 
 const BASE_CATEGORIES = ['Hiking', 'Caving', 'Camping', 'Waterfalls', 'Community'];
 
@@ -80,7 +25,7 @@ const inputCls =
   'h-11 w-full rounded-xl border border-forest/20 bg-white px-3 text-sm text-forest placeholder:text-muted/70 transition-colors focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/15';
 
 interface Props {
-  coordinators: User[];
+  coordinators: StaffOption[];
   /** Locations already used by other trips, offered as suggestions. */
   knownLocations: string[];
   /** Extra categories already in use, merged with the defaults. */

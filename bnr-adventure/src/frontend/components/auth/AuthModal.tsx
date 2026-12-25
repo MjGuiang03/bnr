@@ -16,6 +16,7 @@ import PasswordChecklist from '@/frontend/components/ui/PasswordChecklist';
 import PasswordMatch from '@/frontend/components/ui/PasswordMatch';
 import OtpStep from '@/frontend/components/auth/OtpStep';
 import Logo from '@/frontend/components/ui/Logo';
+import { setCurrentUser } from '@/frontend/data/client';
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -121,7 +122,7 @@ export default function AuthModal({
         throw new Error(data.error || 'Authentication failed');
       }
 
-      localStorage.setItem('bnr-current-user', JSON.stringify(data.user));
+      setCurrentUser(data.user);
       if (onSuccess) onSuccess(data.user);
       onClose();
     } catch (err: any) {

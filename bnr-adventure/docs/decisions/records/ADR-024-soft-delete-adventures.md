@@ -34,7 +34,7 @@ The developer chose "soft delete" on 2026-12-18. The [decisions list](../README.
 ## Disadvantages and Trade-offs
 - The admin pages have no restore button. Restore needs a database change.
 - Every new list query for trips, departures or videos must filter on `deletedAt`.
-- Browser-storage mode still removes the trip from browser storage (hard delete). That mode is for demos only.
+- Browser-storage mode still removes the trip from browser storage (hard delete). That mode is for demos only. Browser-storage mode was removed on 2026-12-24 ([ADR-032](ADR-032-database-only.md)).
 
 ## Consequences
 - Run migration `20261218120000_soft_delete_adventures` before you deploy this code.

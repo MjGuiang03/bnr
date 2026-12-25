@@ -2,73 +2,18 @@ import type { ReactNode } from 'react';
 import { Skeleton, SkeletonRegion, SkeletonText, repeat } from '@/frontend/components/ui/Skeleton';
 
 /*
- * Skeletons for the signed-in member pages. Class names copy the real pages
- * (AppHeader, AppSidebar, each page's <main>) so the swap to real content does not shift.
+ * Skeletons for the signed-in member pages. Class names copy each page's <main>, so the swap to
+ * real content does not shift.
  */
 
-/* ── Shell: AppHeader + AppSidebar ─────────────────────────────────────────── */
+/* ── Page body ─────────────────────────────────────────────────────────────── */
 
-function HeaderSkeleton() {
-  return (
-    <header className="sticky top-0 z-40 bg-forest border-b border-white/10 shadow-sm h-16 flex items-center px-4 sm:px-6 phone:hidden">
-      <div className="w-full flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <Skeleton tone="dark" className="w-9 h-9 rounded-full" />
-          <Skeleton tone="dark" className="h-4 w-28" />
-        </div>
-        <div className="flex items-center gap-2.5">
-          <Skeleton tone="dark" className="w-8 h-8 rounded-full" />
-          <Skeleton tone="dark" className="w-8 h-8 rounded-full" />
-          <Skeleton tone="dark" className="h-8 w-24 rounded-full" />
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function SidebarSkeleton() {
-  return (
-    <aside className="hidden lg:flex sticky top-16 h-[calc(100dvh-4rem)] w-56 shrink-0 bg-forest-night flex-col justify-between p-3 border-r border-white/10 phone:hidden">
-      <div className="space-y-3">
-        {[2, 2, 4].map((items, s) => (
-          <div key={s} className={s > 0 ? 'pt-2.5 border-t border-white/10' : ''}>
-            <Skeleton tone="dark" className="h-3 w-24 mx-2.5 mb-2" />
-            <div className="space-y-0.5">
-              {repeat(items, (i) => (
-                <div key={i} className="flex items-center gap-2.5 px-2.5 py-1.5">
-                  <Skeleton tone="dark" className="w-3.5 h-3.5 rounded" />
-                  <Skeleton tone="dark" className="h-3 w-24" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="pt-2.5 border-t border-white/15 space-y-2 mt-2.5">
-        <div className="flex items-center gap-3 px-2 py-2">
-          <Skeleton tone="dark" className="w-9 h-9 rounded-full shrink-0" />
-          <div className="flex-1 space-y-1.5">
-            <Skeleton tone="dark" className="h-3 w-20" />
-            <Skeleton tone="dark" className="h-3 w-28" />
-          </div>
-        </div>
-        <Skeleton tone="dark" className="h-8 w-full rounded-xl" />
-      </div>
-    </aside>
-  );
-}
-
-/** Header + sidebar around a page body. Used while the signed-in user is still loading. */
+/**
+ * Wraps a page body while it loads. The member layout, src/app/(member)/(shell)/layout.tsx, already
+ * shows the real header and sidebar, so only the page's own part is drawn here.
+ */
 export function MemberShellSkeleton({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <SkeletonRegion label={label} className="min-h-screen bg-sand flex flex-col font-manrope">
-      <HeaderSkeleton />
-      <div className="flex flex-1">
-        <SidebarSkeleton />
-        <div className="flex-1 min-w-0">{children}</div>
-      </div>
-    </SkeletonRegion>
-  );
+  return <SkeletonRegion label={label}>{children}</SkeletonRegion>;
 }
 
 /* ── Home: rows of tall trip cards ─────────────────────────────────────────── */

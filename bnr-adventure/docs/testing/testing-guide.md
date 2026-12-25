@@ -28,17 +28,9 @@ Verified on 2026-12-18 by a file search and by reading `package.json`.
 ### Set up a test environment
 
 1. Use a separate PostgreSQL database for tests. Do not use production.
-2. Set `NEXT_PUBLIC_USE_DATABASE=true`.
-3. Run `npx prisma migrate deploy` and `npx prisma db seed`.
-4. Make three test accounts: one `USER`, one `COORDINATOR`, one `ADMIN`. Use `/register` for the user. Use `/admin/users` for the others.
-5. Use two browsers (or one normal and one private window) to test two users at the same time.
-
-### Test the two data modes
-
-Test changes to data functions in both modes:
-
-1. Database mode: the main test.
-2. Browser-storage mode: make sure that the page still opens and the flow completes.
+2. Run `npx prisma migrate deploy` and `npx prisma db seed`.
+3. Make three test accounts: one `USER`, one `COORDINATOR`, one `ADMIN`. Use `/register` for the user. Use `/admin/users` for the others.
+4. Use two browsers (or one normal and one private window) to test two users at the same time.
 
 ### Test on a phone width
 
@@ -54,7 +46,7 @@ Example with `curl` (the cookie value is a placeholder):
 curl -i -X POST http://localhost:3000/api/rpc \
   -H "Content-Type: application/json" \
   -H "Cookie: bnr-token=<token from your browser>" \
-  -d '{"fn":"getAllBookings","args":[]}'
+  -d '{"fn":"getStaffOptions","args":[]}'
 ```
 
 Expected result for a `USER` session: `403` with `Staff access required.`

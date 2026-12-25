@@ -20,13 +20,12 @@ This guide gives the general procedure for a Next.js application with Prisma. Th
 
 ## Production requirements
 
-1. Database mode: `NEXT_PUBLIC_USE_DATABASE=true`.
-2. A PostgreSQL database with all migrations applied.
-3. `JWT_SECRET` with 32+ random characters, different from development.
-4. Cloudflare R2 set, so receipts are not stored as data URLs.
-5. HTTPS. The session cookie is `secure` in production.
+1. A PostgreSQL database with all migrations applied (`DATABASE_URL`, `DIRECT_URL`).
+2. `JWT_SECRET` with 32+ random characters, different from development.
+3. Cloudflare R2 set, so receipts are not stored as data URLs.
+4. HTTPS. The session cookie is `secure` in production.
 
-> **WARNING:** Do not deploy browser-storage mode for real users. Access control in that mode is in the browser only, and demo accounts with known passwords exist. See [KI-20](../debugging/known-issues.md#ki-20).
+> **NOTE:** `NEXT_PUBLIC_USE_DATABASE` is no longer read ([ADR-032](../decisions/records/ADR-032-database-only.md)). Remove it from the Vercel project.
 
 ## Procedure: first deployment
 

@@ -9,7 +9,8 @@ const csp = [
   // 'wasm-unsafe-eval' lets the receipt OCR engine compile its WebAssembly; it does not allow JS eval.
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://images.unsplash.com https://*.r2.dev",
+  // *.r2.cloudflarestorage.com: payment receipts open through a short-lived signed link to the private bucket.
+  "img-src 'self' data: blob: https://images.unsplash.com https://*.r2.dev https://*.r2.cloudflarestorage.com",
   // Trip and landing videos may be pasted links to any https host.
   "media-src 'self' blob: https:",
   "font-src 'self'",
@@ -56,6 +57,20 @@ const nextConfig = {
   },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
+  },
+  // Old URLs. Answered before any page or function runs (307, so nothing is cached for good).
+  async redirects() {
+    return [
+      // Payments live on the merged "Bookings & payments" page (ADR-017). Old links land on the review tab.
+      { source: '/admin/payments', destination: '/admin/bookings?tab=review', permanent: false },
+      // Login and sign-up are a side panel on the landing page. The query passes through, so
+      // /login?next=/my-bookings opens the panel and goes there after logging in (the landing page
+      // checks `next` with safeNext before using it).
+      { source: '/login', destination: '/?auth=login', permanent: false },
+      { source: '/register', destination: '/?auth=signup', permanent: false },
+      // Booking happens in a dialog on the trip page. Old /book links land there with it open.
+      { source: '/book/:id', destination: '/adventures/:id?book=1', permanent: false },
+    ];
   },
 }
 

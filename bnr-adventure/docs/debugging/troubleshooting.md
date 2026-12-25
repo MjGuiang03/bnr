@@ -23,22 +23,23 @@ Each entry gives the problem, symptoms, possible cause, related files, steps to 
 | Solution | Log out and log in again. Make sure that the database role is `ADMIN`. |
 | Verification | `/admin` opens. |
 
-## Admin page sends me to `/login`
+## Admin page opens the login panel
 
 | Item | Value |
 |---|---|
+| Symptoms | `/admin` goes to `/?auth=login&next=/admin`. |
 | Possible cause | No `bnr-token` cookie, expired JWT, or a different `JWT_SECRET` than the one that signed the cookie. |
 | Solution | Log in again. |
 
-## Data disappears after a server restart
+## Public page shows old trip data
 
 | Item | Value |
 |---|---|
-| Symptoms | New users cannot log in. Bookings are missing on the server. |
-| Possible cause | Browser-storage mode. Server data is in memory. |
-| Files | `src/shared/localStore/index.ts`, `src/shared/config/features.ts` |
-| Solution | Use database mode. See [installation guide](../development/installation-guide.md#procedure-b-database-mode). |
-| Verification | Restart the server. Data stays. |
+| Symptoms | `/`, `/adventures` or a trip page shows a trip as it was before a change. |
+| Possible cause | The data was changed outside the application (Prisma Studio, SQL), so no cache tag was dropped. The pages are made again every 5 minutes, but from the same cached data. |
+| Files | `src/backend/data/cached.ts`, `src/backend/data/publicPages.ts` |
+| Solution | Save the trip once in the admin pages (this drops the `adventures` tag), or deploy again. |
+| Verification | The page shows the change on the next load. |
 
 ## Change to `NEXT_PUBLIC_*` has no effect
 
@@ -107,7 +108,7 @@ Each entry gives the problem, symptoms, possible cause, related files, steps to 
 
 | Item | Value |
 |---|---|
-| Possible causes | `NEXT_PUBLIC_ENABLE_EMAIL_AUTH` is not `true`. `USE_DATABASE` is not `true`. `RESEND_API_KEY` or `EMAIL_FROM` is empty. The sender domain is not verified in Resend. |
+| Possible causes | `NEXT_PUBLIC_ENABLE_EMAIL_AUTH` is not `true`. `RESEND_API_KEY` or `EMAIL_FROM` is empty. The sender domain is not verified in Resend. |
 | Files | `src/shared/config/features.ts`, `src/backend/services/email.ts` |
 | Solution | Read the server log. `[email not configured]` means the email was printed, not sent. Correct the variables. |
 | Verification | The email arrives. The link opens `/reset-password`. |
@@ -140,7 +141,8 @@ Each entry gives the problem, symptoms, possible cause, related files, steps to 
 
 | Item | Value |
 |---|---|
-| Cause | [KI-25](known-issues.md#ki-25) |
+| Cause | [KI-25](known-issues.md#ki-25), fixed. Reviews saved before the fix can exist two times. |
+| Solution | Find them with the duplicate-review query in the [debugging guide](debugging-guide.md#data-consistency-checks). Delete the extra row. |
 
 ## Announcement stays unread
 

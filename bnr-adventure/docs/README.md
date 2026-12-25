@@ -137,8 +137,6 @@ These documents use ASD-STE100 Simplified Technical English. The rules are:
 | Receipt | Proof of payment that a traveler uploads. Table `PaymentReceipt`. |
 | Waiver | A signed liability and emergency-contact form for a booking. Table `BookingWaiver`. |
 | Advisory | An announcement. The admin UI calls it "announcement"; audit logs call it "advisory". |
-| Database mode | `NEXT_PUBLIC_USE_DATABASE=true`. Data is in PostgreSQL. |
-| Browser-storage mode | `NEXT_PUBLIC_USE_DATABASE=false`. Data is in `localStorage` and in server memory. |
 | RPC | The single endpoint `POST /api/rpc`. The browser calls data functions through it. |
 | R2 | Cloudflare R2 object storage for videos and images. |
 

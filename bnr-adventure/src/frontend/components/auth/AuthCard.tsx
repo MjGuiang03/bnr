@@ -11,7 +11,7 @@ export default function AuthCard({ title, subtitle, children }: { title: string;
             <Logo size={32} />
             <span className="font-display text-lg font-semibold text-forest tracking-tight">Biyahe ni Ray</span>
           </Link>
-          <Link href="/login" className="text-xs font-semibold text-muted hover:text-forest transition-colors">
+          <Link href="/?auth=login" className="text-xs font-semibold text-muted hover:text-forest transition-colors">
             Log in
           </Link>
         </div>

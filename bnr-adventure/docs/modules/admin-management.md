@@ -33,12 +33,11 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 
 | File | Content |
 |---|---|
-| `src/app/admin/layout.tsx` | Layout, menu, top bar. Calls `GET /api/auth/me` for the profile. |
+| `src/app/admin/layout.tsx` | Layout, menu, top bar. Renders at once from the cached profile; `useSession` confirms it with `GET /api/auth/me`. |
 | `src/app/admin/page.tsx` | Dashboard |
 | `src/app/admin/reports/page.tsx` | Reports |
 | `src/app/admin/audit-logs/page.tsx` | Audit logs |
 | `src/app/admin/settings/page.tsx` | Platform settings |
-| `src/frontend/components/admin/AdminTodo.tsx` | Optional "Needs attention" list |
 | `src/frontend/components/admin/ColumnChart.tsx` | Revenue bar chart |
 | `src/frontend/components/admin/LoadError.tsx`, `OfflineBanner.tsx` | Error and offline states |
 | `src/shared/lib/revenue.ts` | Revenue calculations |
@@ -46,18 +45,16 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 
 ## 5. Dashboard (`/admin`)
 
-- Calls `initializeSampleData()` first. In database mode this function does nothing (`if (USE_DATABASE) return`).
-- Reads adventures, bookings, users, announcements, receipts, and departures.
+- One request: `getDashboardSummary` works out every number on the server (`src/backend/data/prisma/reports.ts`) and returns only what the page shows (a few kilobytes). Before, the page loaded six whole tables.
 - Shows paid revenue, month-to-date revenue against the same days of last month (`monthToDate`), and a booking status split.
 - "Needs attention" items: payment slips to verify, bookings awaiting payment, departures in the next 7 days, joiners without a signed waiver.
 - Seat bars for the next departures. Amber marks a departure in the next 7 days that is less than half full (code comment).
-- Lets the admin change a booking status (`pending`, `confirmed`, `cancelled`).
-
-`AdminTodo` is a second, optional list. It shows only when `NEXT_PUBLIC_ENABLE_ADMIN_TODO=true`.
+- Lets the admin change a booking status (`pending`, `confirmed`, `cancelled`). After a change, the page asks for the summary again.
 
 ## 6. Reports (`/admin/reports`)
 
-- Period filter by the date when the booking was made.
+- Period filter by the date when the booking was made. `getReportsSummary(range)` works out the figures on the server. While another period loads, the last figures stay on screen, dimmed.
+- Export CSV calls `exportBookingsCsv(range)`, so the file is made only when the admin asks for it. A text field that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps do not run it as a formula.
 - Monthly revenue for 6 or 12 months, up to this month. The current month has a hatched bar, because it is not complete (code comment).
 - Figures by route (adventure), by category, and by coordinator (from assigned departures).
 
@@ -72,13 +69,15 @@ Source: `adminNavSections` in `src/app/admin/layout.tsx`.
 | `monthlyRevenue(bookings, n)` | Paid revenue for each of the last `n` months |
 | `monthToDate(bookings)` | This month from day 1 to today, against the same days of last month |
 
+Months and days are calendar days in the Philippines (`phParts` in `src/shared/lib/tripDate.ts`), whatever the time zone of the server or the admin's device.
+
 > **CAUTION:** `booking.price` is already the total for all joiners. Do not multiply it by the joiner count. Code comment in `src/shared/lib/revenue.ts`.
 
 Revenue is the booking total of paid bookings. It is not the sum of verified receipts. A booking with only a verified deposit counts as its full total.
 
 ## 8. Audit logs (`/admin/audit-logs`)
 
-`getAllAuditLogs` returns the newest 500 rows. Access: admin.
+`listAuditLogs({ category, q, page })` returns 25 entries a page, newest first, so every entry can be reached (the old list stopped at the newest 500). The category filter and the search (actor, action, details, target ID) run on the server. Export CSV calls `exportAuditLogsCsv({ category, q })`: the matching entries, newest first, at most 10,000 rows. A text field that starts with `=`, `+`, `-` or `@` gets a leading `'`. Access: admin.
 
 Events that write an audit log:
 
@@ -92,9 +91,10 @@ Events that write an audit log:
 | `Checked in joiner`, `Undid check-in` | `booking` | RPC `toggleBookingCheckIn` |
 | `Verified payment`, `Rejected payment` | `payment` | RPC `updatePaymentReceiptStatus` |
 | `Scheduled departure`, `Deleted departure` | `schedule` | RPC |
-| `Updated Platform Configuration` | `settings` | Settings page calls RPC `createAuditLog` after save |
+| `Updated departure` | `schedule` | RPC `updateDepartureBatch` |
+| `Updated Platform Configuration` | `settings` | RPC `updateSystemConfig` |
 
-Not audited: `updateDepartureBatch`, `deleteAnnouncement`, `updateSystemConfig` (server side), video changes, `resolveSupportTicket`, `PUT /api/admin/users`. [KI-24](../debugging/known-issues.md#ki-24)
+Not audited: `deleteAnnouncement`, video changes, `resolveSupportTicket`, `PUT /api/admin/users`, `PUT /api/bookings/:id`. [KI-24](../debugging/known-issues.md#ki-24)
 
 RPC audit writes use `.catch(() => {})`. A failed audit write does not stop the action.
 
@@ -109,6 +109,8 @@ Fields: see table `SystemConfig` in [database schema](../database/database-schem
 - Cancellation policy text.
 
 `getSystemConfig` is public, because the payment and support pages need it. `updateSystemConfig` is admin only.
+
+The page reads `getSystemConfig` each time it opens and starts the form only from that read, not from the browser cache. A cached copy can be older than another admin's save, and saving it would undo their change. After a save, the page puts the returned settings in the cache.
 
 ## 10. Error handling
 

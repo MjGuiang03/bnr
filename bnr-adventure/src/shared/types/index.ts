@@ -257,3 +257,5 @@ export interface VideoItem {
 // What joiners see: the admin's text, or hours for older trips without one.
 export const durationText = (a: Pick<Adventure, 'duration' | 'durationLabel'>) =>
   a.durationLabel?.trim() || `${Math.round(a.duration / 60)} hrs`;
+
+export * from './views';

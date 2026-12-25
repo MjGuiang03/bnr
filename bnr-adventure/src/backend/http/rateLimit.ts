@@ -1,8 +1,6 @@
-// Fixed-window rate limiting for API routes.
-// Database mode: counters live in the RateLimit table, so every server instance shares them.
-// Browser-storage mode: counters live in this server's memory (good enough for local testing).
+// Fixed-window rate limiting for API routes. Counters live in the RateLimit table,
+// so every server instance shares them.
 import { NextRequest, NextResponse } from 'next/server';
-import { USE_DATABASE } from '@/shared/config/features';
 import { prisma } from '@/backend/db/prisma';
 
 export interface Rule {
@@ -27,26 +25,6 @@ export function clientIp(req: NextRequest): string {
   const last = req.headers.get('x-forwarded-for')?.split(',').pop()?.trim();
   return last || 'unknown';
 }
-
-// --- In-memory store (browser-storage mode) ---
-
-const globalForLimits = globalThis as unknown as { __bnrRateLimits?: Map<string, { count: number; resetAt: number }> };
-const memory = globalForLimits.__bnrRateLimits ?? new Map<string, { count: number; resetAt: number }>();
-globalForLimits.__bnrRateLimits = memory;
-
-function hitMemory(key: string, windowSec: number): { count: number; resetAt: number } {
-  const now = Date.now();
-  const entry = memory.get(key);
-  if (!entry || entry.resetAt <= now) {
-    const fresh = { count: 1, resetAt: now + windowSec * 1000 };
-    memory.set(key, fresh);
-    return fresh;
-  }
-  entry.count += 1;
-  return entry;
-}
-
-// --- Database store ---
 
 async function hitDatabase(key: string, windowSec: number): Promise<{ count: number; resetAt: number }> {
   // One statement: start a new window if the old one ended, otherwise add one. Safe under concurrency.
@@ -75,9 +53,7 @@ export async function tooMany(rules: Rule[], message = 'Too many attempts. Wait 
   try {
     let retryAfterSec = 0;
     for (const rule of rules) {
-      const { count, resetAt } = USE_DATABASE
-        ? await hitDatabase(rule.key, rule.windowSec)
-        : hitMemory(rule.key, rule.windowSec);
+      const { count, resetAt } = await hitDatabase(rule.key, rule.windowSec);
       if (count > rule.limit) {
         retryAfterSec = Math.max(retryAfterSec, Math.ceil((resetAt - Date.now()) / 1000));
       }

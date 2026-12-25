@@ -6,7 +6,7 @@ Each workflow gives the start point and the user action. It then gives the front
 
 | Step | Description |
 |---|---|
-| Start | `/register` page or `AuthModal` |
+| Start | The sign-up panel (`AuthModal`) on the landing page. `/register` opens it. |
 | User action | Types name, email, password, and optional phone and emergency contact. Clicks the submit button. |
 | Frontend | `fetch('/api/auth/register')`. On success, caches the profile in `localStorage` and goes to the next page. |
 | Backend | `src/app/api/auth/register/route.ts`: validates, checks email, calls `createUser`, sets the cookie. Sends a verification email if email auth is on. |
@@ -19,7 +19,7 @@ Each workflow gives the start point and the user action. It then gives the front
 
 ```mermaid
 flowchart TD
-  A[User opens /login] --> B[Types email and password]
+  A[User opens the login panel<br/>/?auth=login or /login] --> B[Types email and password]
   B --> C[POST /api/auth/login]
   C --> D{Valid?}
   D -- No --> E[401 Email or password is incorrect.]
@@ -28,11 +28,11 @@ flowchart TD
   G --> H{role = ADMIN?}
   H -- Yes --> I[/admin]
   H -- No --> J[/home or next URL]
-  J --> K[useAppAuth on member pages]
-  K --> L[GET /api/auth/me]
+  J --> K[Member shell layout: useMemberGuard]
+  K --> L[GET /api/auth/me<br/>shared, at most once a minute]
   L --> M{200?}
   M -- Yes --> N[Show page]
-  M -- No --> O[Clear cache<br/>redirect /login?next=...]
+  M -- No --> O[Clear cache, remove a dead cookie<br/>redirect /?auth=login&next=...]
 ```
 
 ## W3. Adventure creation and publication
@@ -61,7 +61,7 @@ sequenceDiagram
   participant DB as PostgreSQL
 
   T->>P: Open "Book now" (?book=1)
-  P->>P: Load batches (RPC getDepartureBatchesByAdventure)
+  P->>P: Show the batches from the page, ask again (RPC getDepartureBatchesByAdventure)
   T->>P: Select departure, joiners, names
   P->>API: {adventureId, participantNames, date, batchId}
   API->>API: requireUser, validate (1–30 names)
@@ -89,7 +89,7 @@ sequenceDiagram
 | Frontend | Resizes the image (max 1600 px, JPEG). `POST /api/media/presign` with folder `receipts`. `PUT` to the private R2 bucket. Fallback: data URL. Then `POST /api/bookings/:id/payment` with `r2Key`. |
 | Backend | `requireOwnBooking`. Validates. Refuses if already verified. `createPaymentReceipt`. |
 | Database | One transaction: lock the booking, `INSERT PaymentReceipt`, `UPDATE DepartureBatch` (take the seats if the booking holds none yet), `UPDATE Booking SET paymentStatus = 'payment_submitted'`. Then `INSERT Notification` for each admin. |
-| Result | Page shows a success state. Voucher shows "Payment under review". The booking holds its seats. |
+| Result | Page shows a success state. The voucher and `/my-bookings` show "Payment under review" at once (cached booking reads updated). The booking holds its seats. |
 | Errors | 400, 401, 403, 409, 413, 500 |
 
 ## W6. Payment verification (admin)
@@ -132,18 +132,18 @@ Refunds and transfers happen outside the application (code message: "through sup
 
 1. The traveler opens `/bookings/:id/prep` and selects the waiver tab.
 2. The traveler types the participant name, emergency contact, phone, relationship, and optional medical data.
-3. The page sends `POST /api/bookings/:id/waiver`.
-4. The server upserts `BookingWaiver` and sets `Booking.waiverSigned = true`.
+3. The page calls RPC `submitWaiver`. The signed waiver shows at once on the prep page, the voucher and `/my-bookings`.
+4. The server upserts `BookingWaiver`, sets `Booking.waiverSigned = true`, and sends the traveler the "Waiver signed" notification.
 5. On the trip day, the admin opens `/admin/coordinators` ("Joiner list").
-6. The admin selects a departure. The page shows each joiner, the waiver state, and the check-in state.
-7. The admin clicks check-in. The page calls RPC `toggleBookingCheckIn`.
+6. The admin selects a departure. The page loads its joiner list (RPC `getDepartureManifest`) and shows each joiner, the waiver state, and the check-in state.
+7. The admin clicks check-in. The button changes at once, and the page calls RPC `toggleBookingCheckIn`. If the call fails, the button goes back and the page shows a message.
 8. The server sets `Booking.checkedIn` and writes an audit log.
 
 ## W9. Announcement
 
 1. The admin opens `/admin/announcements`.
 2. The admin types a title and content, and selects a target and a priority.
-3. The page calls RPC `createAnnouncement`.
+3. The page calls RPC `createAnnouncement`, then adds the saved announcement to the top of its list.
 4. The server saves the announcement with `endDate` = now + 7 days.
 5. If the target is `all` or `users`, the server makes one notification with `userId = 'all'`.
 6. The server writes the audit log `Published advisory`.
@@ -180,5 +180,5 @@ See [media module](../modules/media-management.md#upload-flow).
 1. The admin opens `/admin/settings`.
 2. The admin changes fields or uploads QR images (R2 folder `qr`, or data URL).
 3. The page calls RPC `updateSystemConfig`.
-4. The page then calls RPC `createAuditLog` with action `Updated Platform Configuration`, category `settings`.
+4. The server writes the audit log `Updated Platform Configuration` (category `settings`) and clears the cached settings (tag `config`).
 5. The payment page and the support page read the new values through `getSystemConfig`.

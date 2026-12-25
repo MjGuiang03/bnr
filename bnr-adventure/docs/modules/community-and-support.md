@@ -12,7 +12,8 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 
 | File | Content |
 |---|---|
-| `src/app/(member)/my-bookings/page.tsx` | Review form in the "Trip History" tab. Reads reviews with `getAllReviews`. `handleSubmitLogbook` calls `createReview` **and then** `POST /api/reviews` with the result. |
+| `src/app/(member)/(shell)/my-bookings/page.tsx` | Review form (`LogbookForm`) in the "Trip History" tab. Reads own reviews from `getMyBookingsView`. The form calls `createReview`; the new review shows at once. |
+| `src/app/admin/feedback/page.tsx` | Admin feedback page: summary, table by trip, 25 reviews a page, search, rating and trip filters |
 | `src/app/api/reviews/route.ts` | `GET`, `POST` |
 | `src/backend/data/prisma/` | `getAllReviews`, `createReview` |
 
@@ -22,7 +23,7 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 |---|---|---|
 | GET | `/api/reviews?adventureId=<id>` | Public. Cached: `public, s-maxage=60, stale-while-revalidate=120`. |
 | POST | `/api/reviews` | User |
-| RPC | `getAllReviews` | Public |
+| RPC | `getAllReviews` | User. Admins get every review; a traveler gets only their own. |
 | RPC | `createReview` | User. Sets `userId` and `userName` from the session. |
 
 ### Rules
@@ -35,7 +36,6 @@ A traveler writes a review with a rating (1 to 5) and a comment for a completed 
 
 ### Limitations
 
-- In database mode, each review is saved two times: one time by RPC `createReview`, and one time by `POST /api/reviews`. The second call probably exists to copy the review to the server memory in browser-storage mode. [KI-25](../debugging/known-issues.md#ki-25)
 - No check that the trip happened. No limit of one review for each booking. [KI-18](../debugging/known-issues.md#ki-18)
 - RPC `createReview` does not check the booking owner. [KI-07](../debugging/known-issues.md#ki-07)
 - No page shows reviews to other users. The adventure detail page does not read reviews. Verified by search.
@@ -51,7 +51,8 @@ A user marks adventures to see them later on `/saved`.
 | File | Content |
 |---|---|
 | `src/frontend/components/adventures/AdventureCard.tsx` | Save button |
-| `src/app/(member)/saved/page.tsx` | Saved list |
+| `src/frontend/hooks/useSavedTrips.ts` | Saved trips of the signed-in user, one request shared by all cards. Saving shows at once and is undone on error. |
+| `src/app/(member)/(shell)/saved/page.tsx` | Saved list, 12 a page. Removing a trip shows at once, with Undo. |
 | `src/backend/data/prisma/` | `getSavedAdventureIds`, `toggleSavedAdventure` |
 
 ### API
@@ -63,7 +64,7 @@ A user marks adventures to see them later on `/saved`.
 
 ### Rules
 
-- The IDs are in `User.savedAdventureIds` (array). In browser-storage mode they are in `localStorage` key `bnr-saved-<userId>`.
+- The IDs are in `User.savedAdventureIds` (array).
 - The toggle reads, then writes. Two fast clicks can lose one change. **Not verified.**
 
 ## Part C: Support tickets
@@ -76,7 +77,8 @@ A user sends a question to the organizer. The support page also shows contact de
 
 | File | Content |
 |---|---|
-| `src/app/(member)/support/page.tsx` | Contact details, ticket form, own tickets |
+| `src/app/(member)/(shell)/support/page.tsx` | FAQ search, contact details, ticket form, own tickets (25 a page). A sent inquiry joins the list without a reload. |
+| `src/app/admin/support/page.tsx` | Admin ticket list: 25 a page, search, status filter, mark resolved (shows at once, goes back if the server refuses) |
 | `src/backend/data/prisma/` | `getAllSupportTickets`, `createSupportTicket`, `resolveSupportTicket` |
 
 ### API

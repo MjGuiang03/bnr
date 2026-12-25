@@ -2,7 +2,7 @@
 
 File: `src/app/api/rpc/route.ts`. Browser client: `src/frontend/data/rpc.ts`.
 
-The RPC endpoint is one URL for most data functions. The browser uses it in database mode only. In browser-storage mode, `src/frontend/data/client.ts` calls `src/shared/localStore/index.ts` directly and no RPC call happens.
+The RPC endpoint is one URL for most data functions. Pages and components call it through `src/frontend/data/client.ts`, which re-exports `src/frontend/data/rpc.ts`.
 
 ## Request
 
@@ -65,12 +65,15 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 |---|---|---|---|
 | `getBookingsByUser` | `[userId]` | Self or staff | |
 | `getBookingById` | `[id]` | Owner or staff | |
+| `getBookingView` | `[id]` | Owner or staff | The voucher and payment read: the booking, its trip (also when closed for booking; `drivers` only for staff), its departure and the emergency hotline. Returns `BookingView`. |
+| `getBookingPrep` | `[id]` | Owner or staff | `getBookingView` plus the booking's waiver. Returns `BookingPrep`. |
+| `getMyBookingsView` | `[]` | User | The session user's bookings and reviews, `{ id, imageUrl, location }` of each booked trip, and the seats of the departures of unpaid bookings. Returns `MyBookingsView`. |
 | `updateBookingStatus` | `[id, status]` | Owner (cancel only, not when verified) or staff | Staff change: audit `Set booking <status>` |
 | `createPaymentReceipt` | `[receipt]` | Owner of `receipt.bookingId` or staff | Checks `receiptUrl` and `r2Key` with `resolveReceiptUpload` (403 on a bad value). Sets `userId` to the booking owner. Other fields are not checked. [KI-07](../debugging/known-issues.md#ki-07) |
 | `getPaymentReceiptsByBookingId` | `[bookingId]` | Owner or staff | |
 | `getWaiverByBookingId` | `[bookingId]` | Owner or staff | |
-| `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | No field validation |
-| `getAllNotifications` | `[userId?]` | User | Own rows. Admin with no argument: all rows |
+| `submitWaiver` | `[waiver]` | Owner of `waiver.bookingId` or staff | Fields checked with `waiverSchema`. Sends the traveler the "Waiver signed" notification. |
+| `listNotifications` | `[{ type?, page? }]`; `type` is `all` or a notification type | User | One page (25) of the session user's notifications, newest first, with the count of each type and the unread count. Returns `NotificationList`. |
 | `markNotificationAsRead` | `[id]` | User | Own rows only |
 | `markAllNotificationsAsRead` | `[]` | User | Argument ignored. Uses the session user. |
 | `getUnreadNotificationCount` | `[]` | User | Unread rows of the session user. Used by the bell icons. |
@@ -89,11 +92,10 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 
 | Function | Arguments | Audit |
 |---|---|---|
-| `getAllBookings` | `[]` | |
-| `getAllWaivers` | `[]` | |
+| `getDepartureManifest` | `[batchId]` | The joiner list of one departure: its bookings that are not cancelled (newest first; old bookings without a departure count for every departure of their trip), with the lead's emergency contact and medical notes from the waiver. Returns `DepartureManifest`. |
 | `toggleBookingCheckIn` | `[id, checkedIn]` | `Checked in joiner` / `Undid check-in` |
 | `createAnnouncement` | `[title, content, targetRole, priority]` | `Published advisory` |
-| `getAllUsers` | `[]` | |
+| `getStaffOptions` | `[]` | Admins and coordinators (`id`, `name`, `role`), oldest account first, for the trip leader pickers. Returns `StaffOption[]`. |
 | `getUserById` | `[id]` | (self or staff) |
 | `resolveSupportTicket` | `[id]` | |
 
@@ -106,17 +108,24 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 | `updateAdventure` | `[id, patch]` | `Updated adventure` |
 | `deleteAdventure` | `[id]` | `Deleted adventure` (soft delete, [ADR-024](../decisions/records/ADR-024-soft-delete-adventures.md)) |
 | `deleteAnnouncement` | `[id]` | |
-| `getAllPaymentReceipts` | `[]` | |
 | `getPaymentReceiptById` | `[id]` | |
 | `updatePaymentReceiptStatus` | `[id, status, reason?]` | `Verified payment` / `Rejected payment` |
 | `createDepartureBatch` | `[batch]` | `Scheduled departure` |
 | `updateDepartureBatch` | `[id, patch]` | |
 | `deleteDepartureBatch` | `[id]` | `Deleted departure` |
-| `getAllAuditLogs` | `[]` | |
-| `createAuditLog` | `[log]` | Actor fields from session |
-| `updateSystemConfig` | `[patch]` | |
-| `createVideo` | `[video]` | |
-| `updateVideo` | `[id, patch]` | |
+| `updateSystemConfig` | `[patch]` | `Updated Platform Configuration` |
+| `getDashboardSummary` | `[]` | Every number on `/admin`, worked out on the server. Returns `DashboardSummary`. |
+| `getReportsSummary` | `[range]` (`30d`, `90d`, `year`, `all`) | The figures of `/admin/reports` for one period. Returns `ReportsSummary`. |
+| `exportBookingsCsv` | `[range]` | CSV text of the bookings made in the period. |
+| `listBookings` | `[{ tab, q?, page? }]`; `tab` is `review`, `unpaid`, `confirmed`, `cancelled`, `all` or `auto` | One page (25 rows) of `/admin/bookings`, with the tab counts and the verified revenue. `auto` opens `review` while receipts wait. Returns `BookingList`. |
+| `getBookingDetail` | `[id]` | The booking dialog: booking, joiner contact, receipts (no images), paid amount, deposit percent. Returns `BookingDetail`. |
+| `getAdventureAdminView` | `[id]` | `/admin/adventures/:id` in one read: the trip, its departures (earliest first) and its bookings that are not cancelled, each with the booker's name, email, phone and emergency contact. Returns `AdventureAdminView`. |
+| `getAdventureOptions` | `[]` | Admin. The trip picker of `/admin/videos`: `{ id, title }` of every trip that is not deleted, closed ones too, oldest first. |
+| `listUsers` | `[{ role?, q?, page? }]`; `role` is `All`, `ADMIN`, `COORDINATOR` or `USER` | One page (25) of `/admin/users`, oldest account first, with the count of each role. `q` matches the name or email. No passwords. Returns `UserList`. |
+| `listAuditLogs` | `[{ category?, q?, page? }]`; `category` is `all` or an audit category | One page (25) of the audit log, newest first. `q` matches the actor, action, details or target ID. Every entry can be reached. Returns `AuditLogList`. |
+| `exportAuditLogsCsv` | `[{ category?, q? }]` | CSV text of the matching entries, newest first, at most 10,000 rows. |
+| `createVideo` | `[video]` | Returns the saved video with `adventureTitle`, like `getAllVideos` |
+| `updateVideo` | `[id, patch]` | Returns the saved video with `adventureTitle`, like `getAllVideos` |
 | `deleteVideo` | `[id]` | |
 
 ## Functions that are not in RPC
@@ -125,12 +134,11 @@ The browser client throws `RpcError(message, status)`. On 401 it clears the cach
 
 ## Procedure: add an RPC function
 
-1. Add the function to `src/backend/data/prisma/` and `src/shared/localStore/index.ts`.
-2. Add the name to the export lists in `src/backend/data/index.ts` and `src/frontend/data/client.ts`.
-3. Add a browser wrapper in `src/frontend/data/rpc.ts`: `export const myFn = (...) => rpc<T>('myFn', ...)`.
-4. Add a handler in `handlers` in `src/app/api/rpc/route.ts`.
-5. In the handler, call an access helper first.
-6. Take the user ID from the session, not from `args`.
-7. Add the function to this document.
+1. Add the function to the matching `src/backend/data/prisma/<domain>.ts`. `src/backend/data/prisma/index.ts` and `src/backend/data/index.ts` re-export it.
+2. Add a browser wrapper in `src/frontend/data/rpc.ts`: `export const myFn = (...) => rpc<T>('myFn', ...)`.
+3. Add a handler in `handlers` in `src/app/api/rpc/route.ts`.
+4. In the handler, call an access helper first.
+5. Take the user ID from the session, not from `args`.
+6. Add the function to this document.
 
 > **WARNING:** A handler with no access helper is public. Any visitor can call it.

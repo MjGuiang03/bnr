@@ -7,7 +7,7 @@ import { verifyPassword, hashPassword, BCRYPT_COST } from '@/backend/auth/passwo
 import { prisma } from '@/backend/db/prisma';
 import { setSessionCookie } from '@/backend/auth/session';
 import { passwordFingerprint, forgetAuthState } from '@/backend/auth/currentSession';
-import { USE_DATABASE, EMAIL_AUTH_ENABLED } from '@/shared/config/features';
+import { EMAIL_AUTH_ENABLED } from '@/shared/config/features';
 
 // Compared against when the email has no account, so a wrong email takes as long as a wrong password.
 const DUMMY_HASH = '$2a$12$mv/Ysrgaq4coCKsYBVfpaO6Hsweqhx2Hk23QwzNg0z.6V4fzv9XtO';
@@ -29,11 +29,10 @@ export async function POST(request: NextRequest) {
 
     const user = await getUserForLogin(email);
     const stored: string | undefined = user?.password ?? undefined;
-    // bcrypt hashes start with $2. Plain text only exists for the built-in demo accounts in browser-storage mode,
-    // so it is refused in database mode.
+    // bcrypt hashes start with $2. Anything else (no password set, or plain text) never signs in.
     const isHash = !!stored && stored.startsWith('$2');
     const matches = await verifyPassword(password, isHash ? stored! : DUMMY_HASH);
-    const ok = isHash ? matches : !USE_DATABASE && !!stored && stored === password;
+    const ok = isHash && matches;
     if (!user || !ok) {
       return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
     }
@@ -49,7 +48,7 @@ export async function POST(request: NextRequest) {
     // Older accounts were hashed with a lower cost. Upgrade them now, so every login takes the same time.
     let pvSource = stored;
     // A bcrypt hash looks like $2b$10$..., where 10 is the cost.
-    if (USE_DATABASE && isHash && Number(stored!.slice(4, 6)) < BCRYPT_COST) {
+    if (isHash && Number(stored!.slice(4, 6)) < BCRYPT_COST) {
       const upgraded = await hashPassword(password);
       const saved = await prisma.user.update({ where: { id: user.id }, data: { password: upgraded } }).then(() => true, () => false);
       if (saved) {

@@ -3,6 +3,7 @@ import { updateBookingStatus } from '@/backend/data';
 import { requireOwnBooking, deny } from '@/backend/auth/guards';
 import { isStaff } from '@/backend/auth/session';
 import { bookingStatusChanged } from '@/backend/services/notify';
+import { invalidate } from '@/backend/data/cached';
 
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -22,7 +23,10 @@ export async function PUT(request: NextRequest, props: { params: Promise<{ id: s
     return deny('Paid bookings are cancelled through support so we can arrange a refund or transfer.');
   }
   try {
-    if (await updateBookingStatus(params.id, status)) await bookingStatusChanged(r.booking, status, r.session);
+    if (await updateBookingStatus(params.id, status)) {
+      invalidate('departures'); // cancelling gives seats back; confirming can take them
+      await bookingStatusChanged(r.booking, status, r.session);
+    }
   } catch (error: any) {
     // Messages thrown on purpose (not enough seats to reactivate) are safe to show; database errors are not.
     const known = error?.message && !String(error?.name || '').startsWith('Prisma');

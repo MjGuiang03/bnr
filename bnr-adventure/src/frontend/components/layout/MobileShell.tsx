@@ -28,8 +28,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Dialog from '@/frontend/components/ui/Dialog';
+import ConnectionNotice from '@/frontend/components/ui/ConnectionNotice';
+import { registerOfflinePage } from '@/frontend/lib/offlinePage';
 import { logout } from '@/frontend/data/client';
 import { useUnreadCount } from '@/frontend/hooks/useUnreadCount';
+import { useCachedProfile } from '@/frontend/hooks/useSession';
 import { isPhone, prefersReducedMotion, usePhone } from '@/frontend/hooks/usePhone';
 
 interface Tab {
@@ -42,7 +45,7 @@ const GUEST_TABS: Tab[] = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/adventures', label: 'Explore', icon: Compass },
   { href: '/my-bookings', label: 'Bookings', icon: Calendar },
-  { href: '/login', label: 'Log in', icon: LogIn },
+  { href: '/?auth=login', label: 'Log in', icon: LogIn },
 ];
 
 const MEMBER_TABS: Tab[] = [
@@ -106,9 +109,7 @@ function screenFor(path: string): Screen {
   if (path.startsWith('/admin/adventures/') && path.endsWith('/edit')) return { title: 'Edit trip', parent: path.slice(0, -'/edit'.length), tabs: false, bar: true };
   if (path.startsWith('/admin/adventures/')) return { title: 'Trip details', parent: '/admin/adventures', tabs: false, bar: true };
 
-  if (path === '/login') return { title: 'Log in', parent: '/', tabs: false, bar: true };
-  if (path === '/register') return { title: 'Create account', parent: '/', tabs: false, bar: true };
-  if (path === '/forgot-password' || path === '/reset-password') return { title: 'Reset password', parent: '/login', tabs: false, bar: true };
+  if (path === '/forgot-password' || path === '/reset-password') return { title: 'Reset password', parent: '/?auth=login', tabs: false, bar: true };
 
   if (path.startsWith('/adventures/')) return { title: 'Trip details', parent: '/adventures', tabs: false, bar: true };
   const booking = path.match(/^\/bookings\/([^/]+)(\/payment|\/prep)?$/);
@@ -138,19 +139,7 @@ export default function MobileShell({ children }: { children: ReactNode }) {
   const inAdmin = pathname.startsWith('/admin');
 
   // undefined until the stored profile has been read, so the wrong tabs never flash.
-  const [user, setUser] = useState<{ id: string } | null | undefined>(undefined);
-  useEffect(() => {
-    const read = () => {
-      try {
-        setUser(JSON.parse(localStorage.getItem('bnr-current-user') || 'null'));
-      } catch {
-        setUser(null);
-      }
-    };
-    read();
-    window.addEventListener('storage', read);
-    return () => window.removeEventListener('storage', read);
-  }, [pathname]);
+  const user = useCachedProfile();
 
   const userId = user?.id;
   const onNotifications = pathname === '/notifications' || pathname === '/admin/notifications';
@@ -207,8 +196,12 @@ export default function MobileShell({ children }: { children: ReactNode }) {
   const iconClass = (active: boolean) =>
     `grid h-7 w-14 place-items-center rounded-full transition-colors ${active ? 'bg-forest text-white' : ''}`;
 
+  // Installs the service worker that shows /offline.html when a page can't load without a connection.
+  useEffect(() => registerOfflinePage(), []);
+
   return (
     <div className="app" data-bar={screen.bar || undefined} data-tabs={screen.tabs || undefined}>
+      {!inAdmin && <ConnectionNotice />}
       {screen.bar && (
         <header className="app-topbar hidden phone:flex sticky top-0 z-40 items-center gap-1 bg-forest px-2 text-white">
           {screen.parent ? (

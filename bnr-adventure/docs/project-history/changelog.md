@@ -4,6 +4,117 @@ The project has no version tags and no release process. `package.json` shows `1.
 
 Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Changes, and Related Decisions. An empty section is left out.
 
+## [Unreleased] - branch `perf` on 2026-12-24
+
+### Removed
+- Browser-storage mode: `src/shared/localStore/` (demo data and a browser copy of every data function), `src/shared/lib/cache.ts`, `initializeSampleData`, `upsertBookingLocal` and the `NEXT_PUBLIC_USE_DATABASE` switch. All data is in PostgreSQL.
+- Login no longer accepts a password stored as plain text.
+- The in-memory rate-limit store. Counters are always in the `RateLimit` table.
+- `AdminShellSkeleton`, `HeaderSkeleton` and `SidebarSkeleton`: the admin and member frames now render at once.
+- `src/app/admin/payments/page.tsx`. The old URL `/admin/payments` is a redirect in `next.config.js`, so no function runs for it.
+- RPC functions that returned whole tables and that no page calls any more: `getAllBookings`, `getAllUsers`, `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs`. The data functions `getAllPaymentReceipts`, `getAllWaivers`, `getAllNotifications` and `getAllAuditLogs` went with them; `getAllBookings` and `getAllUsers` stay for `GET /api/bookings` and `GET /api/admin/users`.
+- `src/frontend/components/admin/AdminTodo.tsx` and the `NEXT_PUBLIC_ENABLE_ADMIN_TODO` switch. No page used the component; the dashboard shows the same "Needs attention" items from `getDashboardSummary`.
+- `FeaturedTripsSkeleton`: the landing page is rendered on the server and no longer shows it.
+- `src/app/(auth)/login/page.tsx`, `src/app/(auth)/register/page.tsx` and `src/app/(public)/book/[id]/page.tsx`. `/login`, `/register` and `/book/:id` are redirects in `next.config.js`, so no function runs for them.
+- The infinite scroll of Explore on phones, and the old Explore pager.
+
+### Added
+- Migration `20261225000000_perf_indexes`: indexes for the admin lists (bookings, receipts, users, audit log), inboxes, reviews, support tickets and a trip's departures.
+- `GET /api/media/receipt?id=`: opens one receipt image after an access check.
+- Server cache for public reads (`src/backend/data/cached.ts`, [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md)).
+- SWR in the browser: `DataProvider` in the root layout (`src/frontend/data/swr.tsx`), and `useRpc`, `refreshRpc` and `updateRpc` in `src/frontend/data/hooks.ts`.
+- `useSession` (`src/frontend/hooks/useSession.ts`): one shared session check for every component.
+- Member shell layout `src/app/(member)/(shell)/layout.tsx`: header, sidebar and sign-in check for the seven member pages.
+- Building blocks for lists: `Pagination` (the one pager design, [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md)), `SearchInput`, `useClientList`, `useDebouncedValue`, and the page sizes in `src/shared/config/pagination.ts`.
+- RPC `getMyBookingsView`, `getBookingView` and `getBookingPrep`: one read each for `/my-bookings` and `/profile`, for the voucher and payment pages, and for the prep page.
+- `useSavedTrips`: the saved trips of the signed-in user, shared by every adventure card.
+- `src/backend/data/publicPages.ts`: the reads of the server-rendered public pages, through the server cache ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
+- Metadata for each trip page (title, description, and the cover photo for link previews) and for Explore.
+- Time limit on reads: an RPC read (`get…`, `list…`) gives up after 20 s, and the session check after 15 s. The page then shows "This is taking too long. Check your connection and try again." with its retry button, and SWR retries. Writes have no limit, because a write that is cut off may still have been saved, and a receipt upload can take minutes on a slow connection.
+- `ConnectionNotice`: public and member pages say when the connection drops ("You're offline. You can still read this page, but changes won't save until you reconnect.") and when it returns. Admin pages keep `OfflineBanner`. Both use `useConnectionNotice` in `src/frontend/hooks/useOnline.ts`.
+- Offline page: `public/sw.js` is installed for every visitor (production only, `src/frontend/lib/offlinePage.ts`). When a page can't load without a connection it shows `public/offline.html`, which reloads the page by itself once the connection returns. The worker saves nothing else, so pages and data always come from the network.
+
+### Changed
+- Receipt lists no longer carry the receipt image. Each receipt's `receiptUrl` is `/api/media/receipt?id=<id>`, so an inline receipt (up to 5 MB) loads only when someone opens it.
+- `getSystemConfig` is a plain read. It creates the settings row only the first time, instead of writing on every page load.
+- The Prisma client stops with a clear error when `DATABASE_URL` is not set.
+- README setup is for the database only: Node.js 20.19+, `npx prisma migrate deploy`, `npx prisma db seed`. The demo accounts were removed from the README.
+- `/home`, `/my-bookings`, `/notifications`, `/profile`, `/saved`, `/settings` and `/support` moved into the route group `src/app/(member)/(shell)/`. The URLs are the same. The header, sidebar and sign-in check mount once, so moving between these pages no longer rebuilds them or asks `GET /api/auth/me` again.
+- The admin layout shows the menu and the page at once from the cached profile. Before, it waited for `GET /api/auth/me`. `src/proxy.ts` still blocks non-admins before the page loads.
+- `GET /api/auth/me` runs at most once a minute, shared by every component that needs the session.
+- Adventure cards read the saved trips from one shared request. Before, every card made its own request. Saving or removing a trip shows at once and is undone if the server refuses it. A visitor who is not logged in gets a message, with no request.
+- Logging out, or any 401 response, clears all cached data in the tab. Logging in or out in another tab updates the open tabs.
+- The unread count on the bells uses SWR.
+- `/my-bookings` makes one request (`getMyBookingsView`: own bookings, own reviews, the photo and location of each booked trip, the seats of departures with unpaid bookings) in place of the bookings twice, every review and one request per departure. Each tab shows 25 bookings a page. The payment form loads only when needed, and starts downloading when a booking needs payment. The logbook form keeps its own fields, and a posted review shows at once.
+- `/profile` reads its counts and recent trips from the same cached `getMyBookingsView`, so it makes no request after `/my-bookings`.
+- `/bookings/:id` and `/bookings/:id/payment` share one read, `getBookingView` (booking, trip, departure, emergency hotline). Before, the voucher tried RPC, then REST, then asked for the trip, the departure and the settings one after another. Moving between the voucher and the payment page shows the booking at once.
+- `/bookings/:id/prep` makes one request (`getBookingPrep`) in place of five, and saves a signed waiver once, with RPC `submitWaiver`. Before, it saved the waiver again through `POST /api/bookings/:id/waiver`. A signed waiver shows at once on the voucher and `/my-bookings`.
+- A submitted receipt shows "Payment under review" at once on `/my-bookings`, the voucher and the payment page. The payment form reads the settings and the departure's seats from the shared cache, and its QR images load lazily.
+- `/home` reads trips and departures from the shared cache. Search keeps up with typing, ignores accents and matches every word.
+- `/saved` shares the saved list with the adventure cards and shows 12 trips a page. A removed trip leaves at once and comes back if the server refuses. Trip photos use `next/image`.
+- Member `/settings`: each card (profile, password, notifications, your data) keeps its own fields, so typing in one does not redraw the others. A notification switch moves at once and goes back if the save fails.
+- `/support`: own tickets come from the cache, 25 a page, and a sent inquiry joins the top of the list without a reload. FAQ search ignores accents and matches every word.
+- The Privacy Policy and Terms dialog and its text (`LegalDialog`) load only when a link is pointed at, focused or tapped.
+- `/admin` makes one request, `getDashboardSummary`, in place of six whole tables (bookings, users, receipts, departures, trips, announcements). Changing a booking status asks for the summary again, not for every table.
+- `/admin/reports` asks the server for the figures of one period (`getReportsSummary`). Export CSV asks the server for the file (`exportBookingsCsv`) only when clicked. Changing the period keeps the last figures on screen, dimmed, until the new ones arrive.
+- Dashboard and report months and days are Philippine calendar days. Before, they followed the time zone of the admin's device.
+- In the CSV export, a trip title that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps do not run it as a formula.
+- `/admin/bookings` loads 25 rows at a time from the server (`listBookings`), with the tab counts and the verified revenue, in place of every booking, receipt and user. The search runs on the server, 300 ms after typing stops; the last rows stay on screen, dimmed, until the new ones arrive. The booking dialog loads its own data (`getBookingDetail`). Approve, reject and cancel reload only the open booking and the current page.
+- Receipt images on `/admin/bookings` load only when a booking dialog is open.
+- `/admin/users` loads 25 users at a time from the server (`listUsers`), with the count of each role, in place of every user. The search (name or email) runs on the server, 300 ms after typing stops. A role change shows at once. If the server refuses it, the old role comes back and an error message shows.
+- `/admin/audit-logs` loads 25 entries at a time from the server (`listAuditLogs`). Every entry can be reached; before, the list stopped at the newest 500. Export CSV asks the server for the matching entries (`exportAuditLogsCsv`, at most 10,000 rows).
+- `/notifications` and `/admin/notifications` load 25 notifications at a time (`listNotifications`), with the count of each type and the unread count from the server. Before, the list held the newest 200. Mark as read and mark all as read show at once.
+- `markAllNotificationsAsRead()` in `src/frontend/data/rpc.ts` sends no argument. The server always used the session user.
+- `/admin/adventures` reads the trip leaders with `getStaffOptions` (id, name and role of admins and coordinators) in place of every user. Search and the category filter run in the browser on a deferred query, and the cards show 12 a page with the shared pager. Opening or closing a trip, deleting it and adding dates change only that trip in the cache, in place of reloading every table. Open or closed shows at once and goes back if the server refuses it.
+- The new-trip form (`TripForm`) and the photo fields load only when "Add adventure" is opened. Pointing at or focusing the button starts the download.
+- `/admin/adventures/:id` makes one request (`getAdventureAdminView`) in place of the trip, its departures, every booking and every user. A new date status or a removed date also shows on the admin trip list.
+- `/admin/adventures/:id/edit` opens at once from the trip page (shared cache). A save shows on the trip page and the admin list without reloading them.
+- Trip photos on the admin trip pages use `next/image` (resized, lazy below the fold). The video preview of the media fields loads only its metadata.
+- The upcoming dates on the admin trip pages count from today's date in the Philippines. Before, they used the UTC date.
+- `/admin/announcements`, `/admin/feedback` and `/admin/support` keep their lists in the browser cache and page them 25 at a time. Search on feedback and support stays fast while typing. A published advisory joins the list without a reload. Deleting an advisory and marking a ticket resolved show at once, and go back with a message when the server refuses.
+- `/admin/settings` starts its form from a fresh read each time it opens, and puts the saved settings in the cache. QR previews load lazily.
+- `/admin/videos` keeps its list in the browser cache and pages it 12 at a time. Showing, hiding and removing a video change that card at once, without reloading the list. The add form loads only the id and title of each trip (`getAdventureOptions`), and the tiles download a video only when it is played.
+- `/admin/coordinators` loads the departures list (shared with `/admin/adventures`) and the joiner list of one departure (`getDepartureManifest`), in place of every booking and every waiver. A check-in shows at once; when it fails, for example offline, it goes back and the page says so. The list shows 25 joiners a page with search; printing lists every joiner.
+- `/`, `/adventures` and `/adventures/:id` are rendered on the server and kept as HTML, so the trips are in the first HTML. They are made again at most every 5 minutes, and at once after staff change a trip, a video or a departure. Open trips are made at build time ([ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)).
+- A signed-in user who opens `/` goes to `/home` (an admin to `/admin`) from `src/proxy.ts`, before the page loads. A signed-out visitor of `/admin/*` goes straight to the login panel (`/?auth=login&next=`).
+- The login panel and the booking form load only when first needed. Pointing at or focusing a button that opens them starts the download.
+- Explore uses the shared search box and pager: 12 cards a page on every screen. The search ignores accents and finds the words in any order.
+- The trip page shows the cover photo at once, and the gallery takes over when the page runs. Phones no longer start downloading the video of the wide-screen gallery.
+- The landing photos and the card photos use `next/image`, resized for the screen. The hero photo loads first.
+- The booking form uses the shared session check in place of the stored profile. It shows the departures from the page at once and asks for them again.
+- An unknown trip id answers 404. A closed or deleted trip still shows "Expedition not found" to visitors, and staff can still preview it.
+- Links and redirects that pointed at the old `/login` go straight to the login panel (`/?auth=login&next=`), one redirect fewer: the member and admin sign-in checks, the booking pages, the password pages, the footer and the phone tab bar.
+- `GET /api/auth/me` removes a session cookie that can never work again (bad or expired signature, account deleted, password changed) when it answers 401, so `/` shows the landing page again in that browser. A check that could not run (database down) keeps the cookie.
+- The first row of photos on Explore and `/home` loads first. `/home` asks for photos sized for its 340 px cards.
+- The trip page's thumbnail strip (wide screens) loads 96 px copies through `next/image` in place of the full photos. A trip with 7 photos now downloads about 190 KB of images on load.
+
+### Fixed
+- KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).
+- The voucher and prep pages lost the pickup points, gear list and jump-off once a trip was closed for booking, because the public trip read returns no closed trip. The booking reads now return the trip to its traveler even when it is closed.
+- `/home` counted upcoming dates from the UTC date, so from midnight to 8 a.m. in the Philippines it still listed the previous day's departures. It now uses the date in the Philippines.
+- Adding a trip with dates: when a date failed to save, the form stayed open, and saving again made a second copy of the trip. Now the trip is kept, the dialog closes, and the page names the dates to add again.
+- `/admin/settings`: when the settings failed to load, the page showed its loading skeleton forever. Now it shows the error and a Retry button.
+- Deleting an announcement or a video, and showing or hiding a video, now show a message when the server refuses. Before, the error was not shown.
+- Removing a video deletes its record first and its file second. Before, the file went first, so a failed delete left a video that could not play.
+- `/admin/videos`: with a placement filter that has no videos, the page no longer says that no videos were added.
+- Quick taps on several rows (read marks, role changes, trip open or closed) no longer undo each other on screen while the first one is still saving.
+- Scheduling departures: the save button is disabled while saving, so a double click no longer makes the same dates twice. When some dates fail, the saved ones leave the form, so trying again adds only the rest.
+- Receipt images from the private R2 bucket were blocked by the Content Security Policy: they open through a signed link on `*.r2.cloudflarestorage.com`, which `img-src` did not allow. `next.config.js` now allows it.
+- Prices and the pager's range label on server-rendered pages use one locale (`en-PH`). Before, a browser set to another language could format them differently from the server and cause a hydration mismatch.
+- The booking form compared departure dates with the UTC date, so from midnight to 8:00 in the Philippines it still offered the departures of the day before. The earliest free date could also be today. Both now use the Philippine date.
+
+### Technical Changes
+- `optimistic(apply)` in `src/frontend/data/hooks.ts`: one set of options for optimistic writes. It builds on the data on screen, because SWR hands the optimistic function the last committed data first.
+- `src/frontend/data/bookingCache.ts` (`useBookingView`, `paymentSent`, `waiverSaved`) and `getMyBookingsView` in `src/backend/data/prisma/myBookings.ts`.
+- `setRpc` (write one cached read) and `src/frontend/data/tripCache.ts` (keep the admin trip reads in step after a write).
+- `src/frontend/components/admin/tripDraft.ts` holds the trip draft helpers, so pages can save a trip without loading `TripForm`.
+- `useUrlSearch` (`src/frontend/hooks/useUrlSearch.ts`) and `canOptimize` (`src/frontend/lib/images.ts`) are shared.
+- `CardCover` takes `sizes` and `eager`. `BookingForm` takes `initialDepartures` and keeps its idempotency key in state.
+- A failed database read during `next build` gives an empty public page, so the build finishes; at run time the error is thrown and Next.js keeps the last good page.
+
+### Related Decisions
+- [ADR-032](../decisions/records/ADR-032-database-only.md), [ADR-033](../decisions/records/ADR-033-caching-swr-and-next-data-cache.md), [ADR-034](../decisions/records/ADR-034-hybrid-pagination-one-pager.md), [ADR-035](../decisions/records/ADR-035-server-rendered-public-pages.md)
+
 ## [Unreleased] - branch `upgrade-deps` on 2026-12-24
 
 ### Technical Changes

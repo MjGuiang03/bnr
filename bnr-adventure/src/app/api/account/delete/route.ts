@@ -7,7 +7,6 @@ import { prisma } from '@/backend/db/prisma';
 import { verifyPassword } from '@/backend/auth/password';
 import { clearSessionCookie } from '@/backend/auth/session';
 import { forgetAuthState } from '@/backend/auth/currentSession';
-import { USE_DATABASE } from '@/shared/config/features';
 
 const schema = z.object({
   password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.').max(200),
@@ -18,7 +17,6 @@ const schema = z.object({
 export async function POST(request: NextRequest) {
   const s = await requireUser(request);
   if (s instanceof NextResponse) return s;
-  if (!USE_DATABASE) return NextResponse.json({ error: 'Account deletion is not available in demo mode.' }, { status: 400 });
   const limited = await tooMany([{ key: `delete-account:${s.id}`, limit: 5, windowSec: 15 * MINUTE }]);
   if (limited) return limited;
   const parsed = parseBody(schema, await request.json().catch(() => ({})));

@@ -1,31 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import { WifiOff, Wifi } from 'lucide-react';
-import { useOnline } from '@/frontend/hooks/useOnline';
+import { useConnectionNotice } from '@/frontend/hooks/useOnline';
 
 /**
  * Admin-wide connection notice. While offline it stays pinned under the top bar;
  * when the connection returns it says so for a few seconds and offers a reload.
  */
 export default function OfflineBanner() {
-  const online = useOnline();
-  const wasOffline = useRef(false);
-  const [backOnline, setBackOnline] = useState(false);
-
-  useEffect(() => {
-    if (!online) {
-      wasOffline.current = true;
-      setBackOnline(false);
-      return;
-    }
-    if (wasOffline.current) {
-      wasOffline.current = false;
-      setBackOnline(true);
-      const t = setTimeout(() => setBackOnline(false), 6000);
-      return () => clearTimeout(t);
-    }
-  }, [online]);
+  const { online, backOnline } = useConnectionNotice();
 
   if (online && !backOnline) return null;
 

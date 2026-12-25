@@ -2,12 +2,16 @@
 
 import { TableSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
 
-import { useState, useEffect, useMemo } from 'react';
-import { MessageSquareText, RefreshCw, Search, Star } from 'lucide-react';
-import { getAllReviews } from '@/frontend/data/client';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { MessageSquareText, RefreshCw, Star } from 'lucide-react';
+import { useRpc } from '@/frontend/data/hooks';
 import type { Review } from '@/shared/types';
 import { friendlyError } from '@/frontend/lib/friendlyError';
 import LoadError from '@/frontend/components/admin/LoadError';
+import Pagination from '@/frontend/components/ui/Pagination';
+import SearchInput from '@/frontend/components/ui/SearchInput';
+import { useClientList } from '@/frontend/hooks/useClientList';
+import { ROWS_PER_PAGE } from '@/shared/config/pagination';
 
 // Travelers' Summit Logbook entries. Private: only admins see them (ADR-030).
 // Built to answer "which trips need work, and why?": lowest-rated trips first, then the comments.
@@ -37,30 +41,46 @@ const shortDate = (value: string) => {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+// What the search box looks in.
+const reviewText = (r: Review) => `${r.comment} ${r.userName} ${r.adventureTitle}`;
+
+// One review. Memoized: a new page or filter leaves the rows that stay alone.
+const ReviewRow = memo(function ReviewRow({ r }: { r: Review }) {
+  return (
+    <li className={`px-5 py-4 ${r.rating <= 2 ? 'bg-rose-50/60' : ''}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Stars rating={r.rating} />
+        <span className="font-medium text-forest">{r.adventureTitle}</span>
+        <span className="text-xs text-muted">Trip on {shortDate(r.summitDate)}</span>
+      </div>
+      <p className="mt-2 text-sm text-forest/85 whitespace-pre-line break-words">{r.comment}</p>
+      <p className="mt-2 text-xs text-muted">
+        {r.userName} · written {shortDate(r.createdAt)}
+      </p>
+    </li>
+  );
+});
+
 export default function AdminFeedbackPage() {
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Newest first; kept in the browser cache between visits.
+  const { data, error, mutate } = useRpc('getAllReviews', []);
+  const reviews = useMemo(() => data ?? [], [data]);
+  const loading = !data && !error;
+  const loadError = error ? friendlyError(error, 'We couldn’t load the feedback.') : null;
+  const [refreshing, setRefreshing] = useState(false);
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>('all');
   const [tripFilter, setTripFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
 
   const loadReviews = async () => {
-    setLoading(true);
-    setLoadError(null);
+    setRefreshing(true);
     try {
-      setReviews(await getAllReviews());
-    } catch (e) {
-      console.error(e);
-      setLoadError(friendlyError(e, 'We couldn’t load the feedback.'));
+      await mutate();
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   };
-
-  useEffect(() => {
-    loadReviews();
-  }, []);
 
   // One row per trip, lowest average first: the trips that most need attention lead.
   const trips = useMemo(() => {
@@ -75,20 +95,24 @@ export default function AdminFeedbackPage() {
       .sort((a, b) => a.avg - b.avg || b.list.length - a.list.length);
   }, [reviews]);
 
-  const ratingMatch = ratingFilters.find((f) => f.key === ratingFilter)!.match;
-  const term = searchTerm.trim().toLowerCase();
-  const filtered = reviews.filter(
-    (r) =>
-      ratingMatch(r.rating) &&
-      (tripFilter === 'all' || r.adventureId === tripFilter) &&
-      (!term ||
-        r.comment.toLowerCase().includes(term) ||
-        r.userName.toLowerCase().includes(term) ||
-        r.adventureTitle.toLowerCase().includes(term))
+  // Search (deferred, so typing stays fast), the rating and trip filters, 25 reviews a page.
+  const inFilters = useCallback(
+    (r: Review) =>
+      ratingFilters.find((f) => f.key === ratingFilter)!.match(r.rating) && (tripFilter === 'all' || r.adventureId === tripFilter),
+    [ratingFilter, tripFilter]
   );
+  const list = useClientList(reviews, {
+    query: searchTerm,
+    text: reviewText,
+    filter: inFilters,
+    pageSize: ROWS_PER_PAGE,
+    resetKey: `${ratingFilter}|${tripFilter}`,
+  });
 
-  const lowCount = reviews.filter((r) => r.rating <= 2).length;
-  const overall = average(reviews);
+  const { lowCount, overall } = useMemo(
+    () => ({ lowCount: reviews.filter((r) => r.rating <= 2).length, overall: average(reviews) }),
+    [reviews]
+  );
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:py-3 phone:space-y-4 font-manrope">
@@ -100,16 +124,16 @@ export default function AdminFeedbackPage() {
           </p>
         </div>
         <button
-          onClick={loadReviews}
+          onClick={() => void loadReviews()}
           className="self-start sm:self-auto p-2.5 rounded-full border border-forest/20 bg-white hover:bg-forest/5 text-forest transition-colors"
           title="Refresh feedback"
           aria-label="Refresh feedback"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${loading || refreshing ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
-      {loadError && <LoadError message={loadError} onRetry={loadReviews} retrying={loading} />}
+      {loadError && <LoadError message={loadError} onRetry={() => void loadReviews()} retrying={refreshing} />}
 
       {/* Summary */}
       {!loading && reviews.length > 0 && (
@@ -221,25 +245,22 @@ export default function AdminFeedbackPage() {
               </option>
             ))}
           </select>
-          <div className="relative sm:w-64">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-            <input
-              type="text"
-              placeholder="Search comments, travelers…"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              aria-label="Search feedback"
-              className="w-full pl-10 pr-4 py-2 rounded-2xl border border-forest/15 bg-white text-xs text-forest placeholder-muted focus:outline-none focus:ring-2 focus:ring-forest"
-            />
-          </div>
+          <SearchInput
+            value={searchTerm}
+            onChange={setSearchTerm}
+            label="Search feedback"
+            placeholder="Search comments, travelers…"
+            className="sm:w-64"
+            inputClassName="w-full pl-10 pr-10 py-2 rounded-2xl border border-forest/15 bg-white text-xs text-forest placeholder-muted focus:outline-none focus:ring-2 focus:ring-forest"
+          />
         </div>
       </div>
 
-      {/* Reviews */}
-      <div className="bg-white rounded-2xl border border-forest/10 overflow-hidden">
+      {/* Reviews: 25 a page */}
+      <div ref={listRef} tabIndex={-1} className="bg-white rounded-2xl border border-forest/10 overflow-hidden focus:outline-none">
         {loading ? (
           <TableSkeleton label="Loading feedback" columns={['w-24', 'w-40', 'w-28', 'w-64']} />
-        ) : filtered.length === 0 ? (
+        ) : list.total === 0 ? (
           <div className="p-16 text-center">
             <MessageSquareText className="w-10 h-10 text-forest/30 mx-auto mb-3" />
             <h3 className="font-display text-lg font-medium text-forest">
@@ -252,23 +273,23 @@ export default function AdminFeedbackPage() {
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-forest/5">
-            {filtered.map((r) => (
-              <li key={r.id} className={`px-5 py-4 ${r.rating <= 2 ? 'bg-rose-50/60' : ''}`}>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Stars rating={r.rating} />
-                  <span className="font-medium text-forest">{r.adventureTitle}</span>
-                  <span className="text-xs text-muted">Trip on {shortDate(r.summitDate)}</span>
-                </div>
-                <p className="mt-2 text-sm text-forest/85 whitespace-pre-line break-words">{r.comment}</p>
-                <p className="mt-2 text-xs text-muted">
-                  {r.userName} · written {shortDate(r.createdAt)}
-                </p>
-              </li>
+          <ul className="divide-y divide-forest/5" aria-busy={list.isStale}>
+            {list.rows.map((r) => (
+              <ReviewRow key={r.id} r={r} />
             ))}
           </ul>
         )}
       </div>
+      {!loading && (
+        <Pagination
+          page={list.page}
+          pageSize={list.pageSize}
+          total={list.total}
+          onPageChange={list.setPage}
+          listRef={listRef}
+          noun="reviews"
+        />
+      )}
     </main>
   );
 }

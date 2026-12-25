@@ -1,7 +1,7 @@
 # ADR-002: Two data modes selected by `NEXT_PUBLIC_USE_DATABASE`
 
 - Date: Unknown. Present in the working tree on 2026-12-18. Not in commit `c1bff94`.
-- Status: Accepted
+- Status: Superseded by [ADR-032](ADR-032-database-only.md) on 2026-12-24. Browser-storage mode was removed.
 - Category: Architecture
 
 ## Context

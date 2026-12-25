@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { Adventure } from '@/shared/types';
 import { photosOf } from '@/frontend/components/adventures/AdventureCardMedia';
 import { usePhone } from '@/frontend/hooks/usePhone';
+import { canOptimize } from '@/frontend/lib/images';
 
 type Item = { kind: 'video'; src: string; poster: string } | { kind: 'photo'; src: string };
 
@@ -97,28 +99,33 @@ export default function AdventureGallery({ adventure, overlay }: { adventure: Ad
       {/* Thumbnails */}
       {multi && (
         <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] shrink-0" role="tablist" aria-label="Photos and video">
-          {items.map((it, i) => (
-            <button
-              key={it.src + i}
-              type="button"
-              role="tab"
-              aria-selected={i === active}
-              aria-label={it.kind === 'video' ? 'Video' : `Photo ${adventure.videoUrl ? i : i + 1}`}
-              onClick={() => setActive(i)}
-              className={`relative h-16 w-24 shrink-0 overflow-hidden rounded-xl transition-all ${
-                i === active ? 'ring-2 ring-forest ring-offset-2' : 'opacity-70 hover:opacity-100'
-              }`}
-            >
-              <img src={it.kind === 'video' ? it.poster : it.src} alt="" className="h-full w-full object-cover" />
-              {it.kind === 'video' && (
-                <span className="absolute inset-0 grid place-items-center bg-ink/35 text-white">
-                  <span className="flex items-center gap-1 rounded-full bg-ink/60 px-2 py-0.5 text-2xs font-semibold">
-                    <Play className="w-3 h-3 fill-current" /> Video
+          {items.map((it, i) => {
+            const thumb = it.kind === 'video' ? it.poster : it.src;
+            return (
+              <button
+                key={it.src + i}
+                type="button"
+                role="tab"
+                aria-selected={i === active}
+                aria-label={it.kind === 'video' ? 'Video' : `Photo ${adventure.videoUrl ? i : i + 1}`}
+                onClick={() => setActive(i)}
+                className={`relative h-16 w-24 shrink-0 overflow-hidden rounded-xl transition-all ${
+                  i === active ? 'ring-2 ring-forest ring-offset-2' : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                {/* A 96 px copy, not the full photo. The main view keeps the full address, which the
+                    server-rendered cover in TripGallery already downloaded. */}
+                <Image src={thumb} alt="" fill sizes="96px" unoptimized={!canOptimize(thumb)} className="object-cover" />
+                {it.kind === 'video' && (
+                  <span className="absolute inset-0 grid place-items-center bg-ink/35 text-white">
+                    <span className="flex items-center gap-1 rounded-full bg-ink/60 px-2 py-0.5 text-2xs font-semibold">
+                      <Play className="w-3 h-3 fill-current" /> Video
+                    </span>
                   </span>
-                </span>
-              )}
-            </button>
-          ))}
+                )}
+              </button>
+              );
+          })}
         </div>
       )}
     </div>

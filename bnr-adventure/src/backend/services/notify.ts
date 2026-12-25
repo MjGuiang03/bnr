@@ -6,10 +6,8 @@
 // - Email: per event (`email` below) and the user's email switch.
 // Push and email go out after the response (next/server `after`), so a slow provider never slows a page.
 // A failure here is logged and never undoes or fails the action that caused it.
-// Database mode only. Browser-storage mode keeps its own demo notifications in src/shared/localStore.
 import { after } from 'next/server';
 import { prisma } from '@/backend/db/prisma';
-import { USE_DATABASE } from '@/shared/config/features';
 import type { Announcement, DepartureBatch, NotificationType, PaymentReceipt } from '@/shared/types';
 import { appUrl, notificationEmail, sendEmails, type OutgoingEmail } from './email';
 import { sendPushes, type OutgoingPush } from './push';
@@ -111,7 +109,7 @@ export async function notify(n: NotifyInput): Promise<void> {
 
 /** Sends several notifications; their emails and pushes go out together. Never throws. */
 export async function notifyMany(list: NotifyInput[]): Promise<void> {
-  if (!USE_DATABASE || !list.length) return;
+  if (!list.length) return;
   const out = nothing();
   for (const n of list) {
     try {
@@ -131,10 +129,9 @@ export async function notifyMany(list: NotifyInput[]): Promise<void> {
 
 // --- Helpers ---
 
-/** Wraps an event so it never throws and does nothing in browser-storage mode. */
+/** Wraps an event so it never throws. */
 function event<A extends unknown[]>(name: string, fn: (...args: A) => Promise<void>) {
   return async (...args: A): Promise<void> => {
-    if (!USE_DATABASE) return;
     try {
       await fn(...args);
     } catch (err) {

@@ -1,15 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { canOptimize } from '@/frontend/lib/images';
 
-// Must match images.remotePatterns in next.config.js.
-const OPTIMIZABLE = /^https:\/\/(images\.unsplash\.com|[^/]+\.r2\.dev)\//;
 const FALLBACK_COVER = 'https://images.unsplash.com/photo-1551632811-561732d1e306?w=800&h=600&fit=crop';
 import { Clock, Users, MapPin, ArrowRight, Heart } from 'lucide-react';
 import { Adventure, durationText } from '@/shared/types';
-import { getSavedAdventureIds, toggleSavedAdventure } from '@/frontend/data/client';
+import { useSavedTrips } from '@/frontend/hooks/useSavedTrips';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
@@ -19,35 +17,25 @@ const difficultyStyles: Record<string, string> = {
   Hard: 'bg-rose-50 text-rose-800 border-rose-200',
 };
 
-export default function AdventureCard({ adventure }: { adventure: Adventure }) {
+/** `eager`: the card shows above the fold, so its photo loads at once with high priority. */
+export default function AdventureCard({ adventure, eager = false }: { adventure: Adventure; eager?: boolean }) {
   const router = useRouter();
   const cover = adventure.imageUrl || FALLBACK_COVER;
   const diffClass = difficultyStyles[adventure.difficulty] || 'bg-gray-50 text-gray-800 border-gray-200';
-  const [isSaved, setIsSaved] = useState(false);
-
-  useEffect(() => {
-    try {
-      const rawUser = localStorage.getItem('bnr-current-user');
-      if (rawUser) {
-        const user = JSON.parse(rawUser);
-        getSavedAdventureIds(user.id).then((ids) => {
-          setIsSaved(ids.includes(adventure.id));
-        });
-      }
-    } catch {
-      // ignore
-    }
-  }, [adventure.id]);
+  // One shared request for every card on the page; a save shows at once.
+  const saved = useSavedTrips();
+  const isSaved = saved.isSaved(adventure.id);
 
   const handleToggleSave = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const rawUser = localStorage.getItem('bnr-current-user');
-    const userId = rawUser ? JSON.parse(rawUser).id : 'guest';
+    if (!saved.signedIn) {
+      toast.error('Log in to save trips.');
+      return;
+    }
     try {
-      const updated = await toggleSavedAdventure(userId, adventure.id);
+      const updated = await saved.toggle(adventure.id);
       const nowSaved = updated.includes(adventure.id);
-      setIsSaved(nowSaved);
       if (nowSaved) {
         toast.success('Trip saved', {
           description: adventure.title,
@@ -57,7 +45,7 @@ export default function AdventureCard({ adventure }: { adventure: Adventure }) {
         toast('Removed from saved trips', { description: adventure.title });
       }
     } catch {
-      toast.error(rawUser ? 'We couldn’t save that trip. Try again.' : 'Log in to save trips.');
+      toast.error('We couldn’t save that trip. Try again.');
     }
   };
 
@@ -73,9 +61,11 @@ export default function AdventureCard({ adventure }: { adventure: Adventure }) {
           alt={adventure.title}
           fill
           // Links from other sites skip the optimizer; only hosts in next.config.js remotePatterns can use it.
-          unoptimized={!OPTIMIZABLE.test(cover)}
+          unoptimized={!canOptimize(cover)}
           className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+          loading={eager ? 'eager' : 'lazy'}
+          fetchPriority={eager ? 'high' : undefined}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-60" />
 
@@ -148,7 +138,7 @@ export default function AdventureCard({ adventure }: { adventure: Adventure }) {
               Starting from
             </div>
             <div className="font-display font-semibold text-xl text-forest">
-              ₱{adventure.price.toLocaleString()}
+              ₱{adventure.price.toLocaleString('en-PH')}
             </div>
           </div>
           <div className="w-9 h-9 rounded-full bg-forest flex items-center justify-center text-white group-hover:bg-forest-light  transition-colors shadow-sm">

@@ -21,11 +21,12 @@ This module identifies users and controls access. It covers registration, login,
 | `src/backend/auth/password.ts` | `hashPassword` (bcrypt, cost 10), `verifyPassword`, `hasPermission` (not used) |
 | `src/backend/auth/tokens.ts` | `issueToken`, `consumeToken` |
 | `src/backend/services/email.ts` | `sendEmail`, `verifyEmailMessage`, `resetPasswordMessage`, `appUrl` |
-| `src/proxy.ts` | Guard for `/admin/:path*` |
-| `src/frontend/hooks/useAppAuth.ts` | Session check for member pages |
+| `src/proxy.ts` | Guard for `/admin/:path*`. Sends signed-in users from `/` to `/home` or `/admin` (not when the URL has `?auth=`), and admins from member pages to `/admin`. |
+| `src/frontend/hooks/useSession.ts` | Session in the browser (SWR) |
+| `src/frontend/hooks/useAppAuth.ts` | `useAppAuth`, and `useMemberGuard` (sign-in check of the member shell layout) |
 | `src/frontend/data/rpc.ts` | `setCurrentUser`, `getCurrentUser`, `logout` (profile cache in `localStorage`) |
 | `src/app/api/auth/*/route.ts` | 9 endpoints |
-| `src/app/(auth)/login/page.tsx`, `src/app/(auth)/register/page.tsx`, `src/frontend/components/auth/AuthModal.tsx` | Login and registration UI |
+| `src/frontend/components/auth/AuthModal.tsx`, `src/app/(public)/LandingAuth.tsx` | Login and registration panel on the landing page. `/login` and `/register` are redirects in `next.config.js` to `/?auth=login` and `/?auth=signup`. |
 | `src/app/(auth)/forgot-password/page.tsx`, `src/app/(auth)/reset-password/page.tsx`, `src/frontend/components/auth/AuthCard.tsx` | Password reset UI |
 | `src/frontend/components/auth/EmailVerifyNotice.tsx` | "Confirm your email" notice |
 
@@ -40,7 +41,9 @@ This module identifies users and controls access. It covers registration, login,
 | `secretKey()` | Reads `JWT_SECRET`. Throws if it is missing or shorter than 32 characters. |
 | `issueToken(userId, type)` | Makes 32 random bytes (base64url). Marks older unused tokens of the same type as used. Saves the SHA-256 hash. Returns the raw token. |
 | `consumeToken(raw, type)` | Finds the hash. Rejects unknown, wrong type, used, or expired tokens. Marks it used with a conditional update. Returns the user ID or `null`. |
-| `useAppAuth()` | Shows the cached profile. In database mode, calls `GET /api/auth/me`. On 401, clears the cache and goes to `/login?next=<path>`. |
+| `useSession()` | Shows the cached profile at once, then confirms it with `GET /api/auth/me` through SWR. All components share one request, which runs again at most once a minute. On 401, clears the profile and all cached data. |
+| `useMemberGuard()` | Used by `src/app/(member)/(shell)/layout.tsx`. A signed-out user goes to the login panel, `/?auth=login&next=<path>`. An admin goes to `/admin`. |
+| `checkSession(req)` | `src/backend/auth/currentSession.ts`. The session, and whether the cookie can never work again. `getSession` uses it; `GET /api/auth/me` removes such a cookie, so `src/proxy.ts`, which checks only the signature, stops treating the browser as signed in. |
 
 ## 5. Database dependencies
 
@@ -91,16 +94,17 @@ See [Authentication API](../api/authentication-api.md).
 - A successful password reset also sets `emailVerified`. Code comment: "A reset proves the user controls the inbox."
 - `forgot-password` gives the same answer for all emails. Code comment: this stops a person from finding which emails have accounts.
 - Logout clears the cookie on the server and the profile cache in the browser.
-- Login accepts a password that is stored as plain text if it does not start with `$2`. This is for the demo accounts in browser-storage mode (code comment). See [KI-20](../debugging/known-issues.md#ki-20).
+- Login signs in only when the stored password is a bcrypt hash (starts with `$2`) that matches. A value stored as plain text never signs in ([KI-20](../debugging/known-issues.md#ki-20), fixed).
 
 ## 10. Authorization
 
 | Layer | Rule |
 |---|---|
-| Middleware (`/admin/*`) | No session: redirect to `/login?next=<path>`. Role not `ADMIN`: redirect to `/home`. |
+| Middleware (`/admin/*`) | No session: redirect to `/?auth=login&next=<path>` (the login panel). Role not `ADMIN`: redirect to `/home`. |
+| Middleware (`/`) | Signed-in user: redirect to `/home`, or `/admin` for an admin, unless the URL has `?auth=`. |
 | REST routes | `requireUser`, `requireAdmin`, `requireOwnBooking` |
 | RPC | `needUser`, `needStaff`, `needAdmin`, `selfOrStaff`, `ownBooking`. See [RPC reference](../api/rpc-reference.md). |
-| Browser | `useAppAuth` and page checks. Display only. Not a security control. |
+| Browser | `useMemberGuard`, the admin layout check and page checks. Display only. Not a security control. |
 
 The role is in the JWT. A role change takes effect only after the user logs in again, or after the JWT expires. See [KI-14](../debugging/known-issues.md#ki-14).
 
@@ -126,8 +130,6 @@ The role is in the JWT. A role change takes effect only after the user logs in a
 
 - No rate limit on login or password reset. [KI-19](../debugging/known-issues.md#ki-19)
 - No way to end all sessions of a user. A JWT stays valid until it expires.
-- Password change and email auth routes use Prisma directly. They do not work in browser-storage mode. [KI-12](../debugging/known-issues.md#ki-12)
-- In browser-storage mode, `useAppAuth` trusts the cached profile with no server check.
 
 ## Related decisions
 

@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { newIdempotencyKey } from '@/frontend/lib/idempotencyKey';
 import Link from 'next/link';
 import { Calendar, AlertCircle, Minus, Plus } from 'lucide-react';
-import { getDepartureBatchesByAdventure, upsertBookingLocal, updateDepartureBatch, USE_DATABASE } from '@/frontend/data/client';
+import { useRpc } from '@/frontend/data/hooks';
+import { useSession } from '@/frontend/hooks/useSession';
 import { Adventure, Booking, DepartureBatch } from '@/shared/types';
-import { holdsSeats } from '@/shared/lib/seats';
+import { addDays, todayPH, tripDay } from '@/shared/lib/tripDate';
 import DragScroll from '@/frontend/components/ui/DragScroll';
 
 import { bookingFormSchema } from '@/shared/validation';
@@ -16,43 +17,43 @@ import BookingStepper from './BookingStepper';
 import PaymentForm from './PaymentForm';
 import { nameChars } from '@/frontend/lib/inputFilters';
 
-/** Booking modal on the adventure page: step 1 (trip details), then step 2 (payment) in place. */
-export default function BookingForm({ adventure }: { adventure: Adventure }) {
+/**
+ * Booking modal on the adventure page: step 1 (trip details), then step 2 (payment) in place.
+ * `initialDepartures` are the trip's departures as the page read them on the server, so the dates
+ * show at once; the form asks again when it opens, since seats may have been taken since.
+ */
+export default function BookingForm({
+  adventure,
+  initialDepartures,
+}: {
+  adventure: Adventure;
+  initialDepartures?: DepartureBatch[];
+}) {
   const adventureId = adventure.id;
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  // The app's shared session check; the profile saved at login shows until it answers.
+  const { user: currentUser, loading: sessionLoading } = useSession();
 
   const [date, setDate] = useState('');
-  const [batches, setBatches] = useState<DepartureBatch[]>([]);
+  const departures = useRpc('getDepartureBatchesByAdventure', [adventureId], {
+    fallbackData: initialDepartures,
+    revalidateOnMount: true,
+  });
+  // Departures that can still be booked, earliest first. Dates are days in the Philippines.
+  const today = todayPH();
+  const batches = (departures.data ?? [])
+    .filter((b) => tripDay(b.departureDate) >= today && b.status !== 'cancelled' && b.status !== 'completed')
+    .sort((a, b) => a.departureDate.localeCompare(b.departureDate));
+  const loadingDates = departures.data === undefined && departures.isLoading;
   const [batchId, setBatchId] = useState<string | null>(null);
   const [participantCount, setParticipantCount] = useState(1);
   const [participantNames, setParticipantNames] = useState<string[]>(['']);
   const v = useFormValidation(bookingFormSchema, { date, participantNames });
   const [submitting, setSubmitting] = useState(false);
   // One key per visit to this form; kept across retries after an error.
-  const idempotencyKey = useRef('');
-  if (!idempotencyKey.current) idempotencyKey.current = newIdempotencyKey();
+  const [idempotencyKey] = useState(newIdempotencyKey);
   const [formError, setFormError] = useState<string | null>(null);
   // Set once the booking is saved; the form then shows the payment step.
   const [reservedBooking, setReservedBooking] = useState<Booking | null>(null);
-
-  useEffect(() => {
-    const userStr = localStorage.getItem('bnr-current-user');
-    if (userStr) {
-      try {
-        setCurrentUser(JSON.parse(userStr));
-      } catch {}
-    }
-    const today = new Date().toISOString().split('T')[0];
-    getDepartureBatchesByAdventure(adventureId)
-      .then((list) =>
-        setBatches(
-          list
-            .filter((b) => b.departureDate >= today && b.status !== 'cancelled' && b.status !== 'completed')
-            .sort((a, b) => a.departureDate.localeCompare(b.departureDate))
-        )
-      )
-      .catch(() => setBatches([]));
-  }, [adventureId]);
 
   const selectedBatch = batches.find((b) => b.id === batchId) || null;
   const slotsLeft = (b: DepartureBatch) => Math.max(0, b.maxCapacity - (b.bookedSlots || 0));
@@ -110,25 +111,13 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
           batchId: batchId || undefined,
           price: totalPrice,
           // Same key on every retry of this form, so a double click or retry cannot book twice.
-          idempotencyKey: idempotencyKey.current,
+          idempotencyKey,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'We couldn’t create your booking.');
 
-      if (!USE_DATABASE) {
-        // Browser-storage mode: keep a local copy, and count seats here when the booking holds them
-        // (this mode still saves bookings as confirmed, ADR-002; unpaid ones take seats at payment, ADR-029).
-        await upsertBookingLocal(batchId ? { ...data, batchId } : data);
-        if (selectedBatch && holdsSeats(data)) {
-          const booked = (selectedBatch.bookedSlots || 0) + participantCount;
-          await updateDepartureBatch(selectedBatch.id, {
-            bookedSlots: booked,
-            status: booked >= selectedBatch.maxCapacity ? 'sold_out' : booked >= selectedBatch.maxCapacity * 0.8 ? 'almost_full' : 'open',
-          }).catch(() => {});
-        }
-      }
       // The form is replaced by the payment step, so it can't book twice.
       setReservedBooking({ ...data, batchId: data.batchId ?? batchId ?? undefined });
     } catch (err: any) {
@@ -137,9 +126,7 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
     }
   };
 
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const minDate = tomorrow.toISOString().split('T')[0];
+  const minDate = addDays(today, 1);
 
   const inputClass =
     'w-full py-2.5 rounded-xl bg-white border border-forest/20 text-base text-forest outline-none focus:border-forest';
@@ -150,13 +137,13 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
   return (
     <div className="font-manrope text-ink">
       <BookingStepper current={0} />
-    {!currentUser && (
+    {!currentUser && !sessionLoading && (
       <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
           <span>Log in to book this trip.</span>
         </div>
-        <Link href={`/login?next=${encodeURIComponent(`/adventures/${adventureId}?book=1`)}`} className="font-semibold underline text-forest shrink-0">
+        <Link href={`/?auth=login&next=${encodeURIComponent(`/adventures/${adventureId}?book=1`)}`} className="font-semibold underline text-forest shrink-0">
           Log in
         </Link>
       </div>
@@ -164,7 +151,9 @@ export default function BookingForm({ adventure }: { adventure: Adventure }) {
 
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       <div className="grid grid-cols-1 gap-4">
-        {batches.length > 0 ? (
+        {loadingDates ? (
+          <div role="status" aria-label="Loading departure dates" className="h-[104px] rounded-xl bg-forest/5 animate-pulse" />
+        ) : batches.length > 0 ? (
           <fieldset>
             <legend className="block text-sm font-semibold text-forest mb-1.5">Departure</legend>
             {/* Full-width strip of date tiles; drag, wheel or swipe to see more */}

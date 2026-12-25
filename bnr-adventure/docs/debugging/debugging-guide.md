@@ -1,23 +1,15 @@
 # Debugging guide
 
-## Step 1: Identify the data mode
-
-Many problems depend on the data mode. Do this first.
-
-1. Open `.env`. Read `NEXT_PUBLIC_USE_DATABASE`.
-2. If you changed it, restart `npm run dev`. The value is fixed at build time.
-3. In the browser console, a call to `/api/rpc` in the Network tab means database mode. No RPC calls means browser-storage mode.
-
 ## Frontend debugging
 
 ### Browser developer tools
 
 | Tool | Use |
 |---|---|
-| Console | Page errors. React warnings. `localStorage read error` and `localStorage write error` from `db.local.ts`. |
+| Console | Page errors. React warnings. |
 | Network | API calls, status codes, and JSON bodies. Filter by `api`. |
 | Application → Cookies | Look for `bnr-token`. It is `HttpOnly`, so JavaScript cannot read it. |
-| Application → Local Storage | `bnr-current-user` (profile cache). In browser-storage mode, all `bnr-*` data keys. |
+| Application → Local Storage | `bnr-current-user` (profile cache, display only). `bnr-packing-<bookingId>` (packing checklist ticks). |
 
 ### Read an RPC call
 
@@ -30,9 +22,12 @@ Many problems depend on the data mode. Do this first.
 
 | Symptom | Probable cause | Action |
 |---|---|---|
-| User looks logged in, then the page goes to `/login` | Cached profile exists, but `GET /api/auth/me` returns 401 | Log in again. Examine the cookie and `JWT_SECRET`. |
+| User looks logged in, then the login panel opens (`/?auth=login`) | Cached profile exists, but `GET /api/auth/me` returns 401 | Log in again. Examine the cookie and `JWT_SECRET`. A cookie that can never work again was removed by that 401; one kept after a database error works again once the database answers. |
 | Page shows old profile data | `bnr-current-user` is old | Log out and log in. Or remove the key. |
+| A list shows old rows for a moment | SWR shows the cached result first, then refreshes it | Expected. A full page reload clears the cache. |
 | A page shows "You're offline" | `navigator.onLine` is false, or `fetch` failed with a `TypeError` | Examine the network. See `src/frontend/lib/friendlyError.ts`. |
+| A page shows "This is taking too long" | An RPC read took more than 20 s (`READ_TIMEOUT_MS` in `src/frontend/data/rpc.ts`) | Examine the connection, then the server and database response times. |
+| The "You're offline" page (`offline.html`) shows while online | The server could not be reached at all; the service worker shows it only when the page request fails | Examine the server. In the browser, DevTools > Application > Service workers shows `sw.js`. |
 | Hover styles do not show on a touch device | Expected. `hoverOnlyWhenSupported` is on. | None |
 | Layout is different below 768 px | Expected. `phone` screen and `MobileShell`. | Test at both widths. |
 
@@ -131,7 +126,7 @@ FROM "PaymentReceipt" r JOIN "Booking" k ON k.id = r."bookingId"
 WHERE r.status = 'verified' AND (k.status <> 'confirmed' OR k."paymentStatus" <> 'verified');
 ```
 
-Duplicate reviews ([KI-25](known-issues.md#ki-25)):
+Duplicate reviews saved before [KI-25](known-issues.md#ki-25) was fixed:
 
 ```sql
 SELECT "bookingId", "userId", COUNT(*) FROM "Review"

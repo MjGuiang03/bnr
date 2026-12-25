@@ -1,6 +1,6 @@
 // Departure batches
 import { prisma } from '@/backend/db/prisma';
-import type { DepartureBatch } from '@/shared/types';
+import type { DepartureBatch, DepartureManifest, ManifestBooking } from '@/shared/types';
 import { out, outAll, pick, BATCH_FIELDS, batchStatus } from './shared';
 import { hasBookingsMessage, isForeignKeyViolation } from './adventures';
 
@@ -63,4 +63,27 @@ export async function deleteDepartureBatch(id: string): Promise<boolean> {
     if (isForeignKeyViolation(err)) throw new Error(hasBookingsMessage(1, 'departure'));
     throw err;
   }
+}
+
+/**
+ * The joiner list of one departure: its bookings that are not cancelled, newest first, with the
+ * waiver fields the list shows. Old bookings saved without a departure count for every departure
+ * of their trip, as on the old page.
+ */
+export async function getDepartureManifest(batchId: string): Promise<DepartureManifest> {
+  const batch = await prisma.departureBatch.findUnique({ where: { id: batchId }, select: { adventureId: true } });
+  if (!batch) return { bookings: [] };
+  const rows = await prisma.booking.findMany({
+    where: { status: { not: 'cancelled' }, OR: [{ batchId }, { batchId: null, adventureId: batch.adventureId }] },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      participantNames: true,
+      checkedIn: true,
+      waiver: { select: { emergencyContactName: true, emergencyContactPhone: true, relationship: true, medicalConditions: true } },
+    },
+  });
+  return {
+    bookings: rows.map(({ waiver, ...b }) => ({ ...out<Omit<ManifestBooking, 'waiver'>>(b), waiver: waiver ? out<ManifestBooking['waiver'] & object>(waiver) : null })),
+  };
 }

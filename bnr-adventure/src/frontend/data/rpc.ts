@@ -20,7 +20,27 @@ import type {
   SystemConfig,
   SupportTicket,
   VideoItem,
+  DashboardSummary,
+  ReportRange,
+  ReportsSummary,
+  BookingTab,
+  BookingList,
+  BookingDetail,
+  UserFilter,
+  UserList,
+  AuditFilter,
+  AuditLogList,
+  NotificationFilter,
+  NotificationList,
+  StaffOption,
+  AdventureOption,
+  AdventureAdminView,
+  DepartureManifest,
+  MyBookingsView,
+  BookingView,
+  BookingPrep,
 } from '@/shared/types';
+import { SLOW_MESSAGE } from '@/frontend/lib/friendlyError';
 
 export class RpcError extends Error {
   constructor(message: string, public status: number) {
@@ -28,17 +48,42 @@ export class RpcError extends Error {
   }
 }
 
-async function rpc<T>(fn: string, ...args: unknown[]): Promise<T> {
-  const res = await fetch('/api/rpc', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
-    body: JSON.stringify({ fn, args }),
-  });
+/**
+ * How long a read (get… or list…) may take before it gives up. On a stalled connection the page then
+ * shows an error with a retry button instead of a spinner that never stops, and SWR retries it.
+ * Writes have no limit: a write that is cut off may still have been saved on the server, and a large
+ * receipt upload can take minutes on a slow phone connection.
+ */
+export const READ_TIMEOUT_MS = 20_000;
+
+const isTimeout = (err: unknown) => err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError');
+const tooSlow = () => new RpcError(SLOW_MESSAGE, 408);
+
+/** An AbortSignal that fires after `ms`, or undefined in a browser too old to make one. */
+export const timeoutSignal = (ms: number) =>
+  typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;
+
+export async function rpc<T>(fn: string, ...args: unknown[]): Promise<T> {
+  const read = /^(get|list)/.test(fn);
+  let res: Response;
+  try {
+    res = await fetch('/api/rpc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ fn, args }),
+      signal: read ? timeoutSignal(READ_TIMEOUT_MS) : undefined,
+    });
+  } catch (err) {
+    if (isTimeout(err)) throw tooSlow();
+    throw err;
+  }
   let body: any = null;
   try {
     body = await res.json();
-  } catch {
+  } catch (err) {
+    // The limit can also run out while the answer is still arriving.
+    if (isTimeout(err)) throw tooSlow();
     /* empty or non-JSON body */
   }
   if (!res.ok) {
@@ -58,9 +103,16 @@ export const createAdventure = (adventure: Omit<Adventure, 'id' | 'createdAt' | 
   rpc<Adventure>('createAdventure', adventure);
 export const updateAdventure = (id: string, updates: Partial<Adventure>) => rpc<Adventure | null>('updateAdventure', id, updates);
 export const deleteAdventure = (id: string) => rpc<boolean>('deleteAdventure', id);
+/** Admin: /admin/adventures/[id] in one read (trip, departures, bookings with contacts). */
+export const getAdventureAdminView = (id: string) => rpc<AdventureAdminView>('getAdventureAdminView', id);
+/** Admin: every trip that is not deleted (id, title) for the trip pickers. */
+export const getAdventureOptions = () => rpc<AdventureOption[]>('getAdventureOptions');
 
 // --- Users ---
-export const getAllUsers = () => rpc<User[]>('getAllUsers');
+/** Staff: admins and coordinators (id, name, role) for the trip leader pickers. */
+export const getStaffOptions = () => rpc<StaffOption[]>('getStaffOptions');
+/** Admin: one page of /admin/users with the count of each role. */
+export const listUsers = (opts: { role?: UserFilter; q?: string; page?: number }) => rpc<UserList>('listUsers', opts);
 export const getUserById = (id: string) => rpc<User | null>('getUserById', id);
 export async function updateUser(userId: string, data: Partial<Omit<User, 'id'>>): Promise<User | null> {
   const user = await rpc<User | null>('updateUser', userId, data);
@@ -72,12 +124,19 @@ export const updateUserRole = (userId: string, role: UserRole) => rpc<boolean>('
 
 // --- Bookings (created through POST /api/bookings) ---
 export const getBookingById = (id: string) => rpc<Booking | null>('getBookingById', id);
-export const getAllBookings = () => rpc<Booking[]>('getAllBookings');
+/** /my-bookings and /profile in one read: own bookings and reviews, booked trips, departures of unpaid bookings. */
+export const getMyBookingsView = () => rpc<MyBookingsView>('getMyBookingsView');
+/** /bookings/[id] and its payment page in one read: booking, trip, departure, hotline. */
+export const getBookingView = (id: string) => rpc<BookingView>('getBookingView', id);
+/** /bookings/[id]/prep in one read: the booking view and the waiver. */
+export const getBookingPrep = (id: string) => rpc<BookingPrep>('getBookingPrep', id);
 export const getBookingsByUser = (userId: string) => rpc<Booking[]>('getBookingsByUser', userId);
 export const updateBookingStatus = (id: string, status: 'confirmed' | 'pending' | 'completed' | 'cancelled') =>
   rpc<boolean>('updateBookingStatus', id, status);
-/** No longer needed: bookings live on the server. Kept so older callers compile. */
-export async function upsertBookingLocal(_booking: Booking): Promise<void> {}
+/** Admin: one page of /admin/bookings with the tab counts. tab 'auto' opens "To review" while receipts wait. */
+export const listBookings = (opts: { tab: BookingTab | 'auto'; q?: string; page?: number }) => rpc<BookingList>('listBookings', opts);
+/** Admin: the booking dialog (booking, joiner, receipts without images, paid, deposit percent). */
+export const getBookingDetail = (id: string) => rpc<BookingDetail | null>('getBookingDetail', id);
 
 // --- Announcements ---
 export const createAnnouncement = (
@@ -90,20 +149,26 @@ export const getAllAnnouncements = () => rpc<Announcement[]>('getAllAnnouncement
 export const deleteAnnouncement = (id: string) => rpc<boolean>('deleteAnnouncement', id);
 
 // --- Signed-in profile cache (display only; the server trusts the httpOnly cookie) ---
-const CURRENT_USER_KEY = 'bnr-current-user';
+export const PROFILE_KEY = 'bnr-current-user';
+/** Fired on window with the new profile (or null) whenever it changes; src/frontend/data/swr.tsx listens. */
+export const SESSION_EVENT = 'bnr:session';
 export function setCurrentUser(user: User | null): void {
   if (typeof window === 'undefined') return;
-  if (user) localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  const raw = user ? JSON.stringify(user) : null;
+  if (raw === localStorage.getItem(PROFILE_KEY)) return; // unchanged: no events, no re-renders
+  if (raw) localStorage.setItem(PROFILE_KEY, raw);
   else {
-    localStorage.removeItem(CURRENT_USER_KEY);
+    localStorage.removeItem(PROFILE_KEY);
     sessionStorage.removeItem('user');
   }
   window.dispatchEvent(new Event('storage'));
+  // Signing out clears every cached page so the next person on this device sees none of it.
+  window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail: user }));
 }
 export function getCurrentUser(): User | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(CURRENT_USER_KEY);
+    const raw = localStorage.getItem(PROFILE_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
     return null;
@@ -137,7 +202,6 @@ export const getUserStats = (userId: string) =>
   rpc<{ totalBookings: number; completedTrips: number }>('getUserStats', userId);
 
 // --- Payments ---
-export const getAllPaymentReceipts = () => rpc<PaymentReceipt[]>('getAllPaymentReceipts');
 export const getPaymentReceiptById = (id: string) => rpc<PaymentReceipt | null>('getPaymentReceiptById', id);
 export const getPaymentReceiptsByBookingId = (bookingId: string) =>
   rpc<PaymentReceipt[]>('getPaymentReceiptsByBookingId', bookingId);
@@ -157,11 +221,15 @@ export const createDepartureBatch = (batch: Omit<DepartureBatch, 'id' | 'bookedS
 export const updateDepartureBatch = (id: string, updates: Partial<DepartureBatch>) =>
   rpc<DepartureBatch | null>('updateDepartureBatch', id, updates);
 export const deleteDepartureBatch = (id: string) => rpc<boolean>('deleteDepartureBatch', id);
+/** Staff: the joiner list of one departure (bookings with the waiver fields the list shows). */
+export const getDepartureManifest = (batchId: string) => rpc<DepartureManifest>('getDepartureManifest', batchId);
 
 // --- Notifications ---
-export const getAllNotifications = (userId?: string) => rpc<Notification[]>('getAllNotifications', userId);
 export const markNotificationAsRead = (id: string) => rpc<boolean>('markNotificationAsRead', id);
-export const markAllNotificationsAsRead = (userId: string) => rpc<boolean>('markAllNotificationsAsRead', userId);
+/** The signed-in user's notifications, one page at a time, with the count of each type and of unread ones. */
+export const listNotifications = (opts: { type?: NotificationFilter; page?: number }) => rpc<NotificationList>('listNotifications', opts);
+// The server marks the session user's notifications; the id is not needed.
+export const markAllNotificationsAsRead = (_userId?: string) => rpc<boolean>('markAllNotificationsAsRead');
 // The server uses the session's user; the id is for browser-storage mode.
 export const getUnreadNotificationCount = (_userId?: string) => rpc<number>('getUnreadNotificationCount');
 export const updateNotificationPrefs = (_userId: string, prefs: NotificationPrefs) => rpc<User | null>('updateNotificationPrefs', prefs);
@@ -169,7 +237,6 @@ export const createPushSubscription = (sub: PushSubscriptionInput) => rpc<boolea
 export const deletePushSubscription = (endpoint: string) => rpc<boolean>('deletePushSubscription', endpoint);
 
 // --- Waivers & check-in ---
-export const getAllWaivers = () => rpc<BookingWaiver[]>('getAllWaivers');
 export const getWaiverByBookingId = (bookingId: string) => rpc<BookingWaiver | null>('getWaiverByBookingId', bookingId);
 export const submitWaiver = (waiver: Omit<BookingWaiver, 'id' | 'signedAt'>) => rpc<BookingWaiver>('submitWaiver', waiver);
 export const toggleBookingCheckIn = (bookingId: string, checkedIn: boolean) =>
@@ -184,9 +251,17 @@ export const toggleSavedAdventure = (userId: string, adventureId: string) =>
 export const getAllReviews = (adventureId?: string) => rpc<Review[]>('getAllReviews', adventureId);
 export const createReview = (review: Omit<Review, 'id' | 'createdAt'>) => rpc<Review>('createReview', review);
 
+// --- Admin dashboard and reports ---
+export const getDashboardSummary = () => rpc<DashboardSummary>('getDashboardSummary');
+export const getReportsSummary = (range: ReportRange) => rpc<ReportsSummary>('getReportsSummary', range);
+/** CSV text of the bookings made in the period. */
+export const exportBookingsCsv = (range: ReportRange) => rpc<string>('exportBookingsCsv', range);
+
 // --- Audit logs ---
-export const getAllAuditLogs = () => rpc<AuditLog[]>('getAllAuditLogs');
-export const createAuditLog = (log: Omit<AuditLog, 'id' | 'timestamp'>) => rpc<AuditLog>('createAuditLog', log);
+/** Admin: one page of the audit log, newest first. */
+export const listAuditLogs = (opts: { category?: AuditFilter; q?: string; page?: number }) => rpc<AuditLogList>('listAuditLogs', opts);
+/** Admin: the matching audit entries as CSV (at most 10,000, newest first). */
+export const exportAuditLogsCsv = (opts: { category?: AuditFilter; q?: string }) => rpc<string>('exportAuditLogsCsv', opts);
 
 // --- System config ---
 export const getSystemConfig = () => rpc<SystemConfig>('getSystemConfig');

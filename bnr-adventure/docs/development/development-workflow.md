@@ -13,7 +13,7 @@ A formal branch policy is **not documented**.
 
 1. Get the latest changes from the remote repository.
 2. Run `npm install` if `package.json` or `package-lock.json` changed.
-3. Run `npx prisma migrate deploy` if new folders are in `prisma/migrations/` (database mode only).
+3. Run `npx prisma migrate deploy` if new folders are in `prisma/migrations/`.
 4. Start the server with `npm run dev`.
 5. Make your change.
 6. Do the checks in [Before you commit](#before-you-commit).
@@ -22,14 +22,11 @@ A formal branch policy is **not documented**.
 
 ### Data functions
 
-The browser and the server use two facades with the same function names. When you add or change a data function, change all related files:
+When you add or change a data function, change these files:
 
-1. `src/backend/data/prisma/`: database implementation.
-2. `src/shared/localStore/index.ts`: browser-storage implementation.
-3. `src/backend/data/index.ts`: add the name to the export list.
-4. `src/frontend/data/rpc.ts`: add the browser function that calls `rpc('<name>', ...)`.
-5. `src/frontend/data/client.ts`: add the name to the export list.
-6. `src/app/api/rpc/route.ts`: add a handler with the correct access check.
+1. `src/backend/data/prisma/<domain>.ts`: the database implementation. `src/backend/data/prisma/index.ts` and `src/backend/data/index.ts` re-export it.
+2. `src/frontend/data/rpc.ts`: add the browser function that calls `rpc('<name>', ...)`. `src/frontend/data/client.ts` re-exports it.
+3. `src/app/api/rpc/route.ts`: add a handler with the correct access check.
 
 > **WARNING:** If you add a handler to `src/app/api/rpc/route.ts` with no access check, any visitor can call it. Use `needUser`, `ownBooking`, `selfOrStaff`, `needStaff`, or `needAdmin`.
 

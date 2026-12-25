@@ -1,29 +1,31 @@
 // Payment receipts
 import { prisma } from '@/backend/db/prisma';
 import type { PaymentReceipt, PaymentReceiptStatus } from '@/shared/types';
-import { out, outAll } from './shared';
+import { out } from './shared';
 import { isUniqueViolation, lockBooking, changeBooking } from './bookings';
+import { receiptViewUrl } from '@/backend/services/receipts';
 
-export async function getAllPaymentReceipts(): Promise<PaymentReceipt[]> {
-  return outAll<PaymentReceipt>(await prisma.paymentReceipt.findMany({ orderBy: { submittedAt: 'desc' } }));
-}
+// The stored image is never loaded here: an inline receipt is a data URL of up to 5 MB (ADR-026).
+// Every receipt gets receiptViewUrl instead, which checks access and serves the image.
+const NO_IMAGE = { receiptUrl: true } as const;
+const outReceipt = (row: any): PaymentReceipt => out<PaymentReceipt>({ ...row, receiptUrl: receiptViewUrl(row.id) });
 
 export async function getPaymentReceiptById(id: string): Promise<PaymentReceipt | null> {
-  return out<PaymentReceipt>(await prisma.paymentReceipt.findUnique({ where: { id } }));
+  const row = await prisma.paymentReceipt.findUnique({ where: { id }, omit: NO_IMAGE });
+  return row && outReceipt(row);
 }
 
 export async function getPaymentReceiptsByBookingId(bookingId: string): Promise<PaymentReceipt[]> {
-  return outAll<PaymentReceipt>(
-    await prisma.paymentReceipt.findMany({ where: { bookingId }, orderBy: { submittedAt: 'desc' } })
-  );
+  const rows = await prisma.paymentReceipt.findMany({ where: { bookingId }, omit: NO_IMAGE, orderBy: { submittedAt: 'desc' } });
+  return rows.map(outReceipt);
 }
 
 /** The earlier receipt sent with this idempotency key, if it was for this booking. */
 async function receiptForKey(bookingId: string, key: string): Promise<PaymentReceipt | null> {
-  const existing = await prisma.paymentReceipt.findUnique({ where: { idempotencyKey: key } });
+  const existing = await prisma.paymentReceipt.findUnique({ where: { idempotencyKey: key }, omit: NO_IMAGE });
   if (!existing) return null;
   if (existing.bookingId !== bookingId) throw new Error('This payment request was already used. Refresh the page and try again.');
-  return out<PaymentReceipt>(existing);
+  return outReceipt(existing);
 }
 
 export async function createPaymentReceipt(
@@ -62,6 +64,7 @@ export async function createPaymentReceipt(
           status: 'submitted',
           idempotencyKey: key || null,
         },
+        omit: NO_IMAGE,
       });
       // Sending a receipt is what takes the booking's seats (ADR-029); a second receipt keeps the ones it holds.
       // Too few seats left throws, so the receipt is not saved either.
@@ -80,7 +83,7 @@ export async function createPaymentReceipt(
   }
 
   // The route or RPC handler tells every admin a receipt is waiting (notify.receiptSubmitted).
-  return out<PaymentReceipt>(row);
+  return outReceipt(row);
 }
 
 export async function updatePaymentReceiptStatus(
@@ -88,7 +91,7 @@ export async function updatePaymentReceiptStatus(
   status: PaymentReceiptStatus,
   rejectionReason?: string
 ): Promise<PaymentReceipt | null> {
-  const existing = await prisma.paymentReceipt.findUnique({ where: { id } });
+  const existing = await prisma.paymentReceipt.findUnique({ where: { id }, select: { bookingId: true } });
   if (!existing) return null;
 
   const reason = status === 'rejected' ? rejectionReason?.trim() || 'Payment details could not be verified.' : null;
@@ -102,6 +105,7 @@ export async function updatePaymentReceiptStatus(
         verifiedAt: status === 'verified' ? new Date() : null,
         rejectionReason: reason,
       },
+      omit: NO_IMAGE,
     });
     if (!booking) return updated;
     if (status === 'verified') {
@@ -121,5 +125,5 @@ export async function updatePaymentReceiptStatus(
     }
     return updated;
   });
-  return out<PaymentReceipt>(row);
+  return outReceipt(row);
 }

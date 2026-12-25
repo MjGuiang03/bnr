@@ -20,7 +20,7 @@ Dates are given only when git or a migration name shows them. "Present in the wo
 | ID | Title | Category | Status | Reason known |
 |---|---|---|---|---|
 | [ADR-001](records/ADR-001-nextjs-app-router-monolith.md) | One Next.js App Router application | Architecture | Accepted | No |
-| [ADR-002](records/ADR-002-dual-data-mode.md) | Two data modes | Architecture | Accepted | Partly |
+| [ADR-002](records/ADR-002-dual-data-mode.md) | Two data modes | Architecture | Superseded by ADR-032 | Partly |
 | [ADR-003](records/ADR-003-single-rpc-endpoint.md) | One RPC endpoint | Architecture | Accepted | Partly |
 | [ADR-004](records/ADR-004-postgresql-with-prisma.md) | PostgreSQL with Prisma | Database | Accepted | No |
 | [ADR-005](records/ADR-005-denormalized-snapshot-fields.md) | Copied fields in records | Database | Accepted (inferred) | No |
@@ -50,6 +50,10 @@ Dates are given only when git or a migration name shows them. "Present in the wo
 | [ADR-029](records/ADR-029-seats-taken-at-payment.md) | Seats are taken when the booking is paid for | Feature | Accepted | Yes |
 | [ADR-030](records/ADR-030-private-review-feedback.md) | Reviews are private feedback for admins | Feature | Accepted | Yes |
 | [ADR-031](records/ADR-031-next-16-and-prisma-7.md) | Next.js 16 and Prisma 7, not Prisma 8 | Technology | Accepted | Yes |
+| [ADR-032](records/ADR-032-database-only.md) | Database only; browser-storage mode removed | Architecture | Accepted | Yes |
+| [ADR-033](records/ADR-033-caching-swr-and-next-data-cache.md) | Caching with SWR and the Next.js data cache, no Redis | Architecture | Accepted | Yes |
+| [ADR-034](records/ADR-034-hybrid-pagination-one-pager.md) | Hybrid pagination with one shared pager | Feature | Accepted | Yes |
+| [ADR-035](records/ADR-035-server-rendered-public-pages.md) | Server-rendered public pages | Architecture | Accepted | Yes |
 
 ## By category
 
@@ -63,8 +67,7 @@ Dates are given only when git or a migration name shows them. "Present in the wo
 
 Open:
 
-1. ADR-002: Must browser-storage mode stay? It doubles the data code. Recommendation (2026-12-18): remove it later and use database mode only, with a Neon branch or a local PostgreSQL database for development. This removes KI-01 and KI-20. Waiting for the developer.
-2. Coordinator role: what must coordinators see and do? Deferred by the developer on 2026-12-18. See [KI-04](../debugging/known-issues.md#ki-04).
+1. Coordinator role: what must coordinators see and do? Deferred by the developer on 2026-12-18. See [KI-04](../debugging/known-issues.md#ki-04).
 
 Answered on 2026-12-18:
 
@@ -73,6 +76,7 @@ Answered on 2026-12-18:
 | Cascade delete or soft delete for adventures? | Soft delete | [ADR-024](records/ADR-024-soft-delete-adventures.md) |
 | Joiner limit: 10 or 30? | The admin sets it on each trip ("Seats per departure"), not in Settings | [ADR-028](records/ADR-028-joiner-limit-from-trip-seats.md) (replaces ADR-025) |
 | Public bucket for payment receipts? | No. Use a private bucket | [ADR-026](records/ADR-026-private-bucket-for-payment-receipts.md) |
+| Must browser-storage mode stay? (answered 2026-12-24) | No. Use the database in every environment | [ADR-032](records/ADR-032-database-only.md) |
 | Hosting on Vercel and Neon? | Yes | [ADR-027](records/ADR-027-hosting-vercel-and-neon.md) |
 
 ## ADR template

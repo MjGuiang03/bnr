@@ -17,16 +17,17 @@ This module uploads files to Cloudflare R2 and manages videos. The browser uploa
 | File | Content |
 |---|---|
 | `src/backend/services/r2.ts` | `isR2Configured`, `isR2PrivateConfigured`, `createR2PresignedUploadUrl`, `createR2PresignedReadUrl`, `deleteR2Object`, `buildR2PublicUrl` |
-| `src/backend/services/receipts.ts` | `receiptKeyPrefix`, `privateReceiptViewUrl`, `isReceiptKey`, `resolveReceiptUpload` |
+| `src/backend/services/receipts.ts` | `receiptKeyPrefix`, `privateReceiptViewUrl`, `receiptViewUrl`, `isReceiptKey`, `resolveReceiptUpload` |
 | `src/shared/config/uploadLimits.ts` | `MAX_VIDEO_BYTES` = 100 MB, `MAX_IMAGE_BYTES` = 10 MB, `uploadSizeError`, `formatMB` |
 | `src/app/api/media/presign/route.ts` | `POST`: sign an upload URL |
 | `src/app/api/media/route.ts` | `DELETE`: delete an R2 object |
 | `src/app/api/media/private/route.ts` | `GET`: open a receipt through a 60-second signed link |
-| `src/app/admin/videos/page.tsx` | Video list, upload, edit, delete |
+| `src/app/api/media/receipt/route.ts` | `GET`: open a receipt by ID (private bucket, inline image, or older link) |
+| `src/app/admin/videos/page.tsx` | Video list (12 a page, filter by placement), upload, show or hide, delete. The tiles use `preload="none"`: a video downloads only when played. |
 | `src/frontend/components/admin/AdventureMediaFields.tsx` | Adventure photo and video upload |
 | `src/app/admin/settings/page.tsx` | QR image upload |
 | `src/app/(member)/bookings/[id]/payment/page.tsx` | Receipt upload |
-| `src/frontend/components/adventures/AdventureGallery.tsx` | Shows photos and video on the detail page |
+| `src/frontend/components/adventures/AdventureGallery.tsx` | Shows photos and video on the detail page. On wide screens the thumbnail strip loads 96 px copies through `next/image`; the main view keeps the photo's own address |
 
 ## 4. Important functions
 
@@ -50,9 +51,11 @@ This module uploads files to Cloudflare R2 and manages videos. The browser uploa
 |---|---|---|
 | POST | `/api/media/presign` | User. Non-admins: folder `receipts` only. |
 | GET | `/api/media/private?key=<key>` | Staff, or the traveler who uploaded the receipt |
+| GET | `/api/media/receipt?id=<receiptId>` | Staff, or the traveler whose booking it is |
 | DELETE | `/api/media?key=<key>` | Admin |
 | RPC | `getAllVideos` | Public (non-staff: active only) |
 | RPC | `createVideo`, `updateVideo`, `deleteVideo` | Admin. Not audited. |
+| RPC | `getAdventureOptions` | Admin. Trip picker of the add form. |
 
 See [API reference](../api/api-reference.md#media).
 
@@ -121,7 +124,7 @@ sequenceDiagram
 
 ### Delete
 
-When an admin deletes a video that has an `r2Key`, the videos page calls `DELETE /api/media?key=...` and RPC `deleteVideo`.
+When an admin deletes a video, the videos page calls RPC `deleteVideo`. When that succeeds and the video has an `r2Key`, the page then calls `DELETE /api/media?key=...`. The file goes last, so a failed delete never leaves a video without its file. An error from the file delete is ignored (R2 may not be set up locally).
 
 ## 10. Error handling
 

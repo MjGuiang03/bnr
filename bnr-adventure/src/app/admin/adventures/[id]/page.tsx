@@ -1,17 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, CalendarDays, Clock, Edit, MapPin, Users, CheckCircle2, ListChecks, ChevronRight, Truck, Phone, Trash2, Footprints } from 'lucide-react';
 import Dialog from '@/frontend/components/ui/Dialog';
-import { getAdventureById, getDepartureBatchesByAdventure, getAllBookings, getAllUsers, updateDepartureBatch, deleteDepartureBatch } from '@/frontend/data/client';
+import { updateDepartureBatch, deleteDepartureBatch } from '@/frontend/data/client';
+import { setRpc, useRpc } from '@/frontend/data/hooks';
+import { departureRemoved, departureSaved } from '@/frontend/data/tripCache';
 import { useConfirm } from '@/frontend/components/ui/useConfirm';
-import { ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
-import { Adventure, Booking, DepartureBatch, User, durationText } from '@/shared/types';
-import { friendlyError } from '@/frontend/lib/friendlyError';
+import { friendlyError, ruleOrFriendlyError } from '@/frontend/lib/friendlyError';
+import { canOptimize } from '@/frontend/lib/images';
+import { DepartureBatch, TripBookingRow, durationText } from '@/shared/types';
 import LoadError from '@/frontend/components/admin/LoadError';
 import { TripEditorSkeleton } from '@/frontend/components/skeletons/AdminSkeletons';
+import { todayPH, tripDay } from '@/shared/lib/tripDate';
 
 const BATCH_STATUS: Record<DepartureBatch['status'], { label: string; tone: string }> = {
   open: { label: 'Open', tone: 'bg-emerald-50 text-emerald-700' },
@@ -28,120 +32,30 @@ const fmtShort = (iso: string) => {
   return d.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', ...year });
 };
 
-// Read-only overview of one trip for admins: details, every departure date, and who booked each one.
-export default function AdminTripDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const [adventure, setAdventure] = useState<Adventure | null>(null);
-  const [batches, setBatches] = useState<DepartureBatch[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [users, setUsers] = useState<Map<string, User>>(new Map());
-  // The departure whose joiner list is open.
-  const [openBatch, setOpenBatch] = useState<DepartureBatch | null>(null);
-  const [dateBusy, setDateBusy] = useState(false);
-  const [dateError, setDateError] = useState('');
-  const { confirm, confirmDialog } = useConfirm();
+const NO_DEPARTURES: DepartureBatch[] = [];
+const NO_BOOKINGS: TripBookingRow[] = [];
 
-  // Managing one date (status, remove) happens in its joiner dialog.
-  const changeDateStatus = async (batch: DepartureBatch, status: DepartureBatch['status']) => {
-    setDateBusy(true);
-    setDateError('');
-    try {
-      const saved = await updateDepartureBatch(batch.id, { status });
-      const next = { ...batch, ...(saved ?? {}), status };
-      setBatches((list) => list.map((b) => (b.id === batch.id ? next : b)));
-      setOpenBatch(next);
-    } catch (err) {
-      setDateError(ruleOrFriendlyError(err, 'We couldn’t change this date. Try again.'));
-    } finally {
-      setDateBusy(false);
-    }
-  };
-  const removeDate = async (batch: DepartureBatch) => {
-    if (!(await confirm({ title: 'Remove this date?', message: 'Dates with bookings can’t be removed. Mark them cancelled instead.', confirmLabel: 'Remove', danger: true }))) return;
-    setDateBusy(true);
-    setDateError('');
-    try {
-      await deleteDepartureBatch(batch.id);
-      setBatches((list) => list.filter((b) => b.id !== batch.id));
-      setOpenBatch(null);
-    } catch (err) {
-      setDateError(ruleOrFriendlyError(err, 'We couldn’t remove this date. Try again.'));
-    } finally {
-      setDateBusy(false);
-    }
-  };
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const load = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [adv, batchList, bookingList, userList] = await Promise.all([
-        getAdventureById(id),
-        getDepartureBatchesByAdventure(id),
-        getAllBookings(),
-        getAllUsers().catch(() => [] as User[]),
-      ]);
-      setUsers(new Map(userList.map((u) => [u.id, u])));
-      setAdventure(adv ?? null);
-      setBatches([...batchList].sort((a, b) => a.departureDate.localeCompare(b.departureDate)));
-      setBookings(bookingList.filter((b) => b.adventureId === id));
-    } catch (err) {
-      setError(friendlyError(err, 'We couldn’t load this trip.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (id) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  const today = new Date().toISOString().slice(0, 10);
-  const upcoming = batches.filter((b) => b.departureDate.slice(0, 10) >= today && b.status !== 'cancelled');
-  const past = batches.filter((b) => !upcoming.includes(b));
-  const bookingsByBatch = useMemo(() => {
-    const map = new Map<string, Booking[]>();
-    for (const b of bookings) {
-      if (!b.batchId || b.status === 'cancelled') continue;
-      map.set(b.batchId, [...(map.get(b.batchId) ?? []), b]);
-    }
-    return map;
-  }, [bookings]);
-
-  if (loading) return <TripEditorSkeleton />;
-  if (error) return <div className="p-6"><LoadError message={error} onRetry={load} /></div>;
-
-  if (!adventure) {
-    return (
-      <div className="max-w-2xl mx-auto py-10 px-4 text-center">
-        <h2 className="font-display text-2xl font-medium text-forest">Trip not found</h2>
-        <p className="text-xs text-muted mt-2 mb-6">This trip doesn’t exist or was deleted.</p>
-        <Link href="/admin/adventures" className="inline-flex rounded-xl bg-forest px-4 py-2 text-xs font-medium text-white">
-          Back to adventures
-        </Link>
-      </div>
-    );
-  }
-
-  const booked = upcoming.reduce((n, b) => n + b.bookedSlots, 0);
-  const capacity = upcoming.reduce((n, b) => n + b.maxCapacity, 0);
-  const activeBookings = bookings.filter((b) => b.status !== 'cancelled');
-  const photos = [adventure.imageUrl, ...(adventure.images ?? [])].filter(Boolean);
-
-  const BatchTable = ({ list }: { list: DepartureBatch[] }) => (
+/** Rows of departure dates. A row opens that date's joiner list. */
+const DepartureList = memo(function DepartureList({
+  list,
+  bookingsByBatch,
+  onOpen,
+}: {
+  list: DepartureBatch[];
+  bookingsByBatch: Map<string, TripBookingRow[]>;
+  onOpen: (id: string) => void;
+}) {
+  return (
     <ul className="divide-y divide-forest/10">
       {list.map((b) => {
         const meta = BATCH_STATUS[b.status] ?? BATCH_STATUS.open;
-        const joiners = bookingsByBatch.get(b.id) ?? [];
+        const joiners = bookingsByBatch.get(b.id) ?? NO_BOOKINGS;
         const pct = b.maxCapacity ? Math.round((b.bookedSlots / b.maxCapacity) * 100) : 0;
         return (
           <li key={b.id}>
             <button
               type="button"
-              onClick={() => setOpenBatch(b)}
+              onClick={() => onOpen(b.id)}
               aria-label={`See joiners for ${fmtShort(b.departureDate)}`}
               className="flex w-full items-center gap-4 px-5 py-2.5 text-left transition-colors hover:bg-sand/50 phone:flex-wrap phone:gap-x-3 phone:gap-y-1 phone:px-4"
             >
@@ -175,6 +89,102 @@ export default function AdminTripDetailPage() {
       })}
     </ul>
   );
+});
+
+// Read-only overview of one trip for admins: details, every departure date, and who booked each one.
+// One request (getAdventureAdminView) instead of every booking and every user.
+export default function AdminTripDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const view = useRpc(id ? 'getAdventureAdminView' : null, [id ?? ''], {
+    // The edit form reads the same trip, so it opens at once from here.
+    onSuccess: (v) => {
+      if (v.adventure) void setRpc('getAdventureById', [v.adventure.id], v.adventure);
+    },
+  });
+  const adventure = view.data?.adventure ?? null;
+  const batches = view.data?.departures ?? NO_DEPARTURES;
+  const bookings = view.data?.bookings ?? NO_BOOKINGS;
+
+  // The departure whose joiner list is open (by id, so a new status shows in the open dialog).
+  const [openBatchId, setOpenBatchId] = useState<string | null>(null);
+  const openBatch = batches.find((b) => b.id === openBatchId) ?? null;
+  const [dateBusy, setDateBusy] = useState(false);
+  const [dateError, setDateError] = useState('');
+  const { confirm, confirmDialog } = useConfirm();
+
+  // Managing one date (status, remove) happens in its joiner dialog. The change goes into this page
+  // and into the admin trip list at once.
+  const changeDateStatus = async (batch: DepartureBatch, status: DepartureBatch['status']) => {
+    setDateBusy(true);
+    setDateError('');
+    try {
+      const saved = await updateDepartureBatch(batch.id, { status });
+      await departureSaved({ ...batch, ...(saved ?? {}), status });
+    } catch (err) {
+      setDateError(ruleOrFriendlyError(err, 'We couldn’t change this date. Try again.'));
+    } finally {
+      setDateBusy(false);
+    }
+  };
+  const removeDate = async (batch: DepartureBatch) => {
+    if (!(await confirm({ title: 'Remove this date?', message: 'Dates with bookings can’t be removed. Mark them cancelled instead.', confirmLabel: 'Remove', danger: true }))) return;
+    setDateBusy(true);
+    setDateError('');
+    try {
+      await deleteDepartureBatch(batch.id);
+      setOpenBatchId(null);
+      await departureRemoved(batch);
+    } catch (err) {
+      setDateError(ruleOrFriendlyError(err, 'We couldn’t remove this date. Try again.'));
+    } finally {
+      setDateBusy(false);
+    }
+  };
+
+  const today = todayPH();
+  const { upcoming, past } = useMemo(() => {
+    const next = batches.filter((b) => tripDay(b.departureDate) >= today && b.status !== 'cancelled');
+    const shown = new Set(next);
+    // Past and cancelled dates, newest first.
+    return { upcoming: next, past: batches.filter((b) => !shown.has(b)).reverse() };
+  }, [batches, today]);
+  const bookingsByBatch = useMemo(() => {
+    const map = new Map<string, TripBookingRow[]>();
+    for (const b of bookings) {
+      if (!b.batchId) continue;
+      const group = map.get(b.batchId);
+      if (group) group.push(b);
+      else map.set(b.batchId, [b]);
+    }
+    return map;
+  }, [bookings]);
+
+  if (!view.data) {
+    if (view.error) {
+      return (
+        <div className="p-6">
+          <LoadError message={friendlyError(view.error, 'We couldn’t load this trip.')} onRetry={() => void view.mutate()} retrying={view.isValidating} />
+        </div>
+      );
+    }
+    return <TripEditorSkeleton />;
+  }
+
+  if (!adventure) {
+    return (
+      <div className="max-w-2xl mx-auto py-10 px-4 text-center">
+        <h2 className="font-display text-2xl font-medium text-forest">Trip not found</h2>
+        <p className="text-xs text-muted mt-2 mb-6">This trip doesn’t exist or was deleted.</p>
+        <Link href="/admin/adventures" className="inline-flex rounded-xl bg-forest px-4 py-2 text-xs font-medium text-white">
+          Back to adventures
+        </Link>
+      </div>
+    );
+  }
+
+  const booked = upcoming.reduce((n, b) => n + b.bookedSlots, 0);
+  const capacity = upcoming.reduce((n, b) => n + b.maxCapacity, 0);
+  const photos = [adventure.imageUrl, ...(adventure.images ?? [])].filter(Boolean);
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 phone:px-4 phone:pt-3 phone:space-y-4 font-manrope">
@@ -193,7 +203,18 @@ export default function AdminTripDetailPage() {
       {/* Overview */}
       <section className="overflow-hidden rounded-2xl border border-forest/10 bg-white">
         <div className="relative h-56 bg-forest/10 phone:h-44">
-          {photos[0] && <img src={photos[0]} alt={adventure.title} className="h-full w-full object-cover" />}
+          {photos[0] && (
+            <Image
+              src={photos[0]}
+              alt={adventure.title}
+              fill
+              sizes="(max-width: 1024px) 100vw, 1024px"
+              loading="eager"
+              fetchPriority="high"
+              unoptimized={!canOptimize(photos[0])}
+              className="object-cover"
+            />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
           <div className="absolute bottom-4 left-5 right-5 text-white phone:left-4">
             <div className="flex flex-wrap gap-1.5">
@@ -226,7 +247,7 @@ export default function AdminTripDetailPage() {
           {[
             { label: 'Upcoming dates', value: upcoming.length },
             { label: 'Seats booked (upcoming)', value: `${booked} / ${capacity}` },
-            { label: 'Active bookings', value: activeBookings.length },
+            { label: 'Active bookings', value: bookings.length },
           ].map(({ label, value }) => (
             <div key={label} className="bg-white px-5 py-4 phone:px-3">
               <p className="font-display text-2xl font-medium text-forest tabular-nums phone:text-xl">{value}</p>
@@ -245,7 +266,7 @@ export default function AdminTripDetailPage() {
           </Link>
         </div>
         {upcoming.length ? (
-          <BatchTable list={upcoming} />
+          <DepartureList list={upcoming} bookingsByBatch={bookingsByBatch} onOpen={setOpenBatchId} />
         ) : (
           <p className="px-5 py-8 text-center text-xs text-muted">No upcoming dates yet.</p>
         )}
@@ -257,7 +278,7 @@ export default function AdminTripDetailPage() {
             Past and cancelled departures ({past.length})
           </summary>
           <div className="border-t border-forest/10">
-            <BatchTable list={[...past].reverse()} />
+            <DepartureList list={past} bookingsByBatch={bookingsByBatch} onOpen={setOpenBatchId} />
           </div>
         </details>
       )}
@@ -350,7 +371,9 @@ export default function AdminTripDetailPage() {
             <h3 className="text-sm font-semibold text-forest">Photos</h3>
             <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
               {photos.map((src) => (
-                <img key={src} src={src} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                <div key={src} className="relative aspect-square overflow-hidden rounded-lg bg-forest/5">
+                  <Image src={src} alt="" fill sizes="(max-width: 640px) 33vw, 200px" unoptimized={!canOptimize(src)} className="object-cover" />
+                </div>
               ))}
             </div>
           </div>
@@ -358,13 +381,12 @@ export default function AdminTripDetailPage() {
       </section>
       <JoinersDialog
         batch={openBatch}
-        bookings={openBatch ? bookingsByBatch.get(openBatch.id) ?? [] : []}
-        users={users}
+        bookings={openBatch ? bookingsByBatch.get(openBatch.id) ?? NO_BOOKINGS : NO_BOOKINGS}
         busy={dateBusy}
         error={dateError}
         onStatus={changeDateStatus}
         onRemove={removeDate}
-        onClose={() => { setOpenBatch(null); setDateError(''); }}
+        onClose={() => { setOpenBatchId(null); setDateError(''); }}
       />
       {confirmDialog}
     </main>
@@ -379,10 +401,9 @@ const PAYMENT_LABEL: Record<string, { label: string; tone: string }> = {
 };
 
 // Everyone booked on one departure: who booked, their companions, contact, payment and waiver.
-function JoinersDialog({ batch, bookings, users, busy, error, onStatus, onRemove, onClose }: {
+function JoinersDialog({ batch, bookings, busy, error, onStatus, onRemove, onClose }: {
   batch: DepartureBatch | null;
-  bookings: Booking[];
-  users: Map<string, User>;
+  bookings: TripBookingRow[];
   busy: boolean;
   error: string;
   onStatus: (b: DepartureBatch, status: DepartureBatch['status']) => void;
@@ -431,7 +452,7 @@ function JoinersDialog({ batch, bookings, users, busy, error, onStatus, onRemove
       ) : (
         <ul className="divide-y divide-forest/10">
           {bookings.map((b) => {
-            const u = users.get(b.userId);
+            const u = b.joiner;
             const pay = PAYMENT_LABEL[b.paymentStatus || 'unpaid'] ?? PAYMENT_LABEL.unpaid;
             const names = b.participantNames.filter(Boolean);
             return (
