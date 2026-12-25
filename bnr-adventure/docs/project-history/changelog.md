@@ -83,6 +83,7 @@ Format: each entry has the sections Added, Changed, Fixed, Removed, Technical Ch
 - Links and redirects that pointed at the old `/login` go straight to the login panel (`/?auth=login&next=`), one redirect fewer: the member and admin sign-in checks, the booking pages, the password pages, the footer and the phone tab bar.
 - `GET /api/auth/me` removes a session cookie that can never work again (bad or expired signature, account deleted, password changed) when it answers 401, so `/` shows the landing page again in that browser. A check that could not run (database down) keeps the cookie.
 - The first row of photos on Explore and `/home` loads first. `/home` asks for photos sized for its 340 px cards.
+- The trip page's thumbnail strip (wide screens) loads 96 px copies through `next/image` in place of the full photos. A trip with 7 photos now downloads about 190 KB of images on load.
 
 ### Fixed
 - KI-01, KI-12, KI-20 and KI-25 (see [known issues](../debugging/known-issues.md)).

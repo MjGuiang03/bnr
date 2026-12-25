@@ -27,7 +27,7 @@ This module uploads files to Cloudflare R2 and manages videos. The browser uploa
 | `src/frontend/components/admin/AdventureMediaFields.tsx` | Adventure photo and video upload |
 | `src/app/admin/settings/page.tsx` | QR image upload |
 | `src/app/(member)/bookings/[id]/payment/page.tsx` | Receipt upload |
-| `src/frontend/components/adventures/AdventureGallery.tsx` | Shows photos and video on the detail page |
+| `src/frontend/components/adventures/AdventureGallery.tsx` | Shows photos and video on the detail page. On wide screens the thumbnail strip loads 96 px copies through `next/image`; the main view keeps the photo's own address |
 
 ## 4. Important functions
 
